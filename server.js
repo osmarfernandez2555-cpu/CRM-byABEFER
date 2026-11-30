@@ -176,6 +176,7 @@ app.post('/api/ruthina/fotos', guard, wrap(async (req, res) => {
   const { session, jid } = req.body || {};
   const fotos = q.listMsgs.all(session, jid, Number.MAX_SAFE_INTEGER, 300).filter(m => !m.from_me && m.type === 'image').slice(0, 15);
   const cuenta = {};
+  const motivos = new Set();
   for (const m of fotos) {
     let r;
     try {
@@ -185,9 +186,10 @@ app.post('/api/ruthina/fotos', guard, wrap(async (req, res) => {
     } catch (e) { r = 'error'; }
     const k = String(r).split(':')[0];
     cuenta[k] = (cuenta[k] || 0) + 1;
+    if (/^(rechazada|error):/.test(String(r))) motivos.add(String(r).split(':').slice(1).join(':').trim());
   }
   const auto = await ruthinaSync.autoEnRuthina(jid);
-  res.json({ fotos: fotos.length, cuenta, auto });
+  res.json({ fotos: fotos.length, cuenta, motivos: [...motivos], auto });
 }));
 app.get('/api/ara/creditos', guard, (req, res) => res.json(credito.creditos.todos.all()));
 app.get('/api/ara/leads', guard, (req, res) => res.json(q.listLeads.all()));

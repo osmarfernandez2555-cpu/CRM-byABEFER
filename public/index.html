@@ -1076,7 +1076,9 @@ $('#mkFotosBtn').onclick = async () => {
       const N = { ok: 'publicadas', pendiente: 'en revisión IA', revisar: 'en revisión manual', repetida: 'ya estaban', filtrada: 'descartadas (no son vehículos)', tope: 'sobre el tope de 15', falta_clave: 'sin subir: falta MARKET_KEY', apagado: 'sin subir: sincronización apagada', sin_telefono: 'sin teléfono', error: 'con error', rechazada: 'rechazadas' };
       const partes = Object.entries(r.cuenta).map(([k, n]) => `${n} ${N[k] || k}`).join(', ');
       const auto = r.auto ? `\n✓ Auto en Ruthina: ${r.auto.auto} (${r.auto.estado})` : r.auto === false ? '\n⚠️ El auto de este cliente NO está cargado en Ruthina: las fotos quedan guardadas pero no se ven en Tutu Market hasta que se cargue (ARA lo carga cuando tiene modelo, año y km).' : '';
-      alert(`Fotos: ${r.fotos} → ${partes}${auto}`);
+      const AYUDA = { 'Clave incorrecta': 'MARKET_KEY del CRM no coincide con la de compara-conejo (o compara-conejo no tiene MARKET_KEY ni IMPORT_KEY). Poné el mismo valor en los dos servicios.' };
+      const mot = (r.motivos || []).map(x => `\n✗ Motivo: ${x}${AYUDA[x] ? '\n   → ' + AYUDA[x] : ''}`).join('');
+      alert(`Fotos: ${r.fotos} → ${partes}${mot}${auto}`);
     }
   } catch (e) { toast('✗ ' + e.message); }
   b.textContent = '📤 Fotos a Market'; b.disabled = false;
