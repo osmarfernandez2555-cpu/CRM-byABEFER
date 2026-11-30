@@ -326,7 +326,7 @@ class WAManager extends EventEmitter {
     q.setMsgMedia.run(file, mime, sid, row.id);
     // Foto de un cliente (chat 1 a 1, de los últimos 2 días): va al Tutu Market, que descarta lo que no sea un vehículo
     if (row.type === 'image' && !row.from_me && row.jid?.endsWith('@s.whatsapp.net') && Date.now() / 1000 - (row.ts || 0) < 2 * 86400) {
-      subirFotoMarket(sid, row.jid, out, mime).catch(() => {});
+      subirFotoMarket(sid, row.jid, out, mime, row.id).catch(() => {});
     }
     this.emit('media', { sessionId: sid, id: row.id, media_file: file, media_mime: mime });
     return { ...row, media_file: file, media_mime: mime };

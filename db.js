@@ -82,6 +82,11 @@ CREATE TABLE IF NOT EXISTS leads (
 CREATE INDEX IF NOT EXISTS idx_chat_ts ON chats(session_id, last_ts);
 `);
 
+// Estado de cada foto de cliente enviada a Tutu Market
+db.exec(`CREATE TABLE IF NOT EXISTS fotos_market (
+  session_id TEXT NOT NULL, msg_id TEXT NOT NULL, jid TEXT, estado TEXT, detalle TEXT, at INTEGER,
+  PRIMARY KEY (session_id, msg_id))`);
+
 // Migraciones simples para bases creadas con la versión anterior
 try { db.exec('ALTER TABLE messages ADD COLUMN by_bot INTEGER DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE citas ADD COLUMN recordatorio INTEGER DEFAULT 0'); } catch {} // 0 pendiente, 1 enviado, -1 no corresponde
@@ -126,8 +131,12 @@ export const q = {
   setMsgMedia: db.prepare('UPDATE messages SET media_file = ?, media_mime = ? WHERE session_id = ? AND id = ?'),
   setMsgStatus: db.prepare('UPDATE messages SET status = MAX(status, ?) WHERE session_id = ? AND id = ?'),
   setMsgText: db.prepare('UPDATE messages SET text = ? WHERE session_id = ? AND id = ?'),
-  listMsgs: db.prepare(`SELECT session_id, id, jid, from_me, sender_name, ts, type, text, media_file, media_mime, file_name, seconds, ptt, status, by_bot
-    FROM messages WHERE session_id = ? AND jid = ? AND ts < ? ORDER BY ts DESC LIMIT ?`),
+  listMsgs: db.prepare(`SELECT m.session_id, m.id, m.jid, m.from_me, m.sender_name, m.ts, m.type, m.text, m.media_file, m.media_mime, m.file_name, m.seconds, m.ptt, m.status, m.by_bot,
+      f.estado AS market_estado, f.detalle AS market_detalle
+    FROM messages m LEFT JOIN fotos_market f ON f.session_id = m.session_id AND f.msg_id = m.id
+    WHERE m.session_id = ? AND m.jid = ? AND m.ts < ? ORDER BY m.ts DESC LIMIT ?`),
+  setFotoMarket: db.prepare(`INSERT INTO fotos_market (session_id, msg_id, jid, estado, detalle, at) VALUES (?,?,?,?,?,?)
+    ON CONFLICT(session_id, msg_id) DO UPDATE SET estado=excluded.estado, detalle=excluded.detalle, at=excluded.at`),
 
   getSetting: db.prepare('SELECT value FROM settings WHERE key = ?'),
   setSetting: db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),

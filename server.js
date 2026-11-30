@@ -13,6 +13,8 @@ import ara, { getSettings, saveSettings, DEFAULT_INSTRUCTIONS, DEFAULT_KNOWLEDGE
 import * as stock from './stock.js';
 import * as credito from './credito.js';
 import * as market from './market.js';
+import * as ruthinaSync from './ruthina-sync.js';
+import fs from 'fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -169,6 +171,24 @@ app.post('/api/ara/test-market', guard, wrap(async (req, res) => {
   const autos = await market.autosMarket(getSettings(), { force: true });
   res.json({ ok: true, total: autos.length });
 }));
+// Volver a subir a Tutu Market todas las fotos que mandó el cliente en este chat
+app.post('/api/ruthina/fotos', guard, wrap(async (req, res) => {
+  const { session, jid } = req.body || {};
+  const fotos = q.listMsgs.all(session, jid, Number.MAX_SAFE_INTEGER, 300).filter(m => !m.from_me && m.type === 'image').slice(0, 15);
+  const cuenta = {};
+  for (const m of fotos) {
+    let r;
+    try {
+      const row = await wa.downloadMedia(session, m.id);
+      const buf = fs.readFileSync(path.join(DATA_DIR, 'media', row.media_file));
+      r = await ruthinaSync.subirFotoMarket(session, jid, buf, row.media_mime, m.id, { forzar: true });
+    } catch (e) { r = 'error'; }
+    const k = String(r).split(':')[0];
+    cuenta[k] = (cuenta[k] || 0) + 1;
+  }
+  const auto = await ruthinaSync.autoEnRuthina(jid);
+  res.json({ fotos: fotos.length, cuenta, auto });
+}));
 app.get('/api/ara/creditos', guard, (req, res) => res.json(credito.creditos.todos.all()));
 app.get('/api/ara/leads', guard, (req, res) => res.json(q.listLeads.all()));
 
@@ -186,6 +206,7 @@ for (const ev of ['session', 'message', 'media', 'status', 'refresh', 'removed',
 for (const ev of ['bot', 'cita', 'citas', 'lead', 'actions', 'araerror', 'credito', 'recordatorio', 'tutumatch']) {
   ara.on(ev, (data) => io.emit(ev, data));
 }
+ruthinaSync.eventos.on('fotomarket', (d) => io.emit('fotomarket', d));
 wa.on('message', (data) => { try { ara.onMessage(data); } catch (e) { console.error('ARA onMessage', e); } });
 
 server.listen(PORT, () => {

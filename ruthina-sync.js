@@ -8,6 +8,8 @@
 //   RUTHINA_URL  (opcional) por defecto https://compara-conejo-production.up.railway.app
 //   RUTHINA_SYNC=0  apaga todo esto
 import db, { q } from './db.js';
+import { EventEmitter } from 'events';
+export const eventos = new EventEmitter();
 
 db.exec(`CREATE TABLE IF NOT EXISTS ruthina_envios (
   session_id TEXT NOT NULL, jid TEXT NOT NULL, tipo TEXT NOT NULL, ruthina_id INTEGER, updated_at INTEGER,
@@ -34,9 +36,29 @@ function sesionDeAra(sid) {
   return !s.sessions?.length || s.sessions.includes(sid);
 }
 
-// 1) Foto de un cliente -> Tutu Market
-export async function subirFotoMarket(sid, jid, buf, mime) {
-  if (!activo() || !sesionDeAra(sid)) return 'apagado';
+// Qué significa cada resultado (se muestra debajo de la foto en el panel)
+const DETALLE = {
+  ok: 'Publicada en Tutu Market', revisar: 'En revisión manual en Tutu Market', pendiente: 'Subida, la está revisando la IA de Tutu Market',
+  repetida: 'Ya estaba subida', tope: 'Ese cliente ya tiene 15 fotos (tope)', filtrada: 'Tutu Market la descartó: no es un vehículo',
+  apagado: 'No se sube: ARA no trabaja en este celular (o RUTHINA_SYNC=0)', sin_telefono: 'No se sube: chat sin número de teléfono',
+  falta_clave: 'No se sube: falta la variable MARKET_KEY en Railway', formato: 'No se sube: formato de imagen no admitido',
+};
+function registrar(sid, jid, msgId, res) {
+  if (!msgId) return;
+  const [estado, ...resto] = String(res).split(':');
+  const detalle = DETALLE[estado] || (estado === 'rechazada' ? 'Tutu Market rechazó la foto: ' + resto.join(':') : estado === 'error' ? 'Error al subir: ' + resto.join(':') : res);
+  q.setFotoMarket.run(sid, msgId, jid, estado, detalle, Date.now());
+  eventos.emit('fotomarket', { sessionId: sid, id: msgId, estado, detalle });
+}
+
+// 1) Foto de un cliente -> Tutu Market (forzar: desde el botón del panel, sin mirar celular ni antigüedad)
+export async function subirFotoMarket(sid, jid, buf, mime, msgId, { forzar = false } = {}) {
+  const r = await subirFotoMarketReal(sid, jid, buf, mime, forzar);
+  registrar(sid, jid, msgId, r);
+  return r;
+}
+async function subirFotoMarketReal(sid, jid, buf, mime, forzar) {
+  if (!activo() || (!forzar && !sesionDeAra(sid))) return 'apagado';
   const tel = telDe(jid);
   if (!jid?.endsWith('@s.whatsapp.net') || !telValido(tel)) return 'sin_telefono';
   const key = String(process.env.MARKET_KEY || '').trim();
@@ -51,7 +73,7 @@ export async function subirFotoMarket(sid, jid, buf, mime) {
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { console.error('[Ruthina] El Market rechazó la foto:', d.error || r.status); return 'rechazada:' + (d.error || r.status); }
-    const est = d.repetida ? 'repetida' : d.ignorada ? 'tope' : d.estado || 'ok';
+    const est = d.repetida ? 'repetida' : d.ignorada ? 'tope' : d.filtrada ? 'filtrada' : d.estado || 'ok';
     console.log(`[Ruthina] Foto de ${tel} -> Market: ${est}${d.filtrada ? ' (no es un vehículo, no se publica)' : ''}`);
     return est;
   } catch (e) { console.error('[Ruthina] No se pudo subir la foto:', e.message); return 'error:' + e.message; }
@@ -109,4 +131,16 @@ export async function enviarClienteCompra(sid, jid, d) {
     console.log(`[Ruthina] Cliente ${tel} cargado en Ruthina: ${nombre} · ${modelo}`);
     return true;
   } catch (e) { console.error('[Ruthina] No se pudo cargar el cliente:', e.message); return false; }
+}
+
+// ¿El auto de este cliente está cargado en el stock de Ruthina? (sin eso las fotos no se ven en el Market)
+export async function autoEnRuthina(jid) {
+  const t = telDe(jid).slice(-10);
+  try {
+    const r = await fetch(ruthinaUrl() + '/api/stock', { signal: AbortSignal.timeout(20000) });
+    const rows = await r.json();
+    if (!Array.isArray(rows)) return null;
+    const a = rows.find(x => String(x.telefono || '').replace(/\D/g, '').slice(-10) === t && !/vendid|baja/i.test(x.estado || ''));
+    return a ? { id: a.id, auto: [a.marca, a.modelo, a.version, a.anio].filter(Boolean).join(' '), estado: a.estado } : false;
+  } catch { return null; }
 }
