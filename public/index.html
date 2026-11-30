@@ -59,6 +59,12 @@ body.rail-open{--railw:220px}
 .rail-row{display:flex;align-items:center;gap:10px;color:#c9d3dc;font-size:13px;font-weight:600;cursor:pointer;border-radius:14px;padding:2px 6px}
 .rail-row:hover{background:#223040}
 .rail-sep{align-self:center}
+.cel-actual{flex:1;min-width:0;cursor:pointer;line-height:1.1}
+.cel-actual .cel-lbl{display:block;font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px}
+.cel-actual h2{display:flex;align-items:center;gap:6px}
+.cel-actual h2 small{font-size:12px;font-weight:500;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.cel-dot{width:9px;height:9px;border-radius:50%;background:#8a96a3;flex:none}
+.cel-dot.on{background:var(--green)}
 .rail-toggle{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:18px;cursor:pointer;display:grid;place-items:center;flex:none}
 .rail-toggle:hover{background:#f1f4f6}
 .rail-sep{width:30px;height:1px;background:#2f3f50}
@@ -295,7 +301,10 @@ select.inp{padding:8px 10px}
     <div class="list-head">
       <div class="list-title">
         <button class="rail-toggle" id="railToggle" title="Mostrar u ocultar los celulares">☰</button>
-        <h2 id="listTitle">Todos los chats</h2>
+        <div class="cel-actual" id="celActual" title="Tocá para elegir otro celular">
+          <span class="cel-lbl">📱 Estás viendo</span>
+          <h2 id="listTitle">Todos los celulares</h2>
+        </div>
         <button class="btn sm ghost" id="newChatBtn" title="Nuevo chat">+ Nuevo</button>
       </div>
       <label class="search"><svg class="icon"><use href="#i-search"/></svg><input class="inp" id="search" placeholder="Buscar nombre o número"></label>
@@ -557,6 +566,7 @@ $('#loginForm').onsubmit = async (e) => {
 function setRail(open) { document.body.classList.toggle('rail-open', open); store.set('railOpen', open); }
 setRail(store.get('railOpen', false));
 $('#railToggle').onclick = () => setRail(!document.body.classList.contains('rail-open'));
+$('#celActual').onclick = () => { if (S.me.admin) setRail(!document.body.classList.contains('rail-open')); };
 
 async function init() {
   const me = await api('/api/me').catch(() => ({}));
@@ -682,7 +692,9 @@ function renderRail() {
   }
   $('#railOut').onclick = async () => { await api('/api/logout', { method: 'POST' }); location.reload(); };
   const cur = S.sessions.find(s => s.id === S.current);
-  $('#listTitle').textContent = cur ? cur.name : 'Todos los chats';
+  $('#listTitle').innerHTML = cur
+    ? `<span class="cel-dot ${cur.status === 'open' ? 'on' : ''}"></span>${esc(cur.name)}${cur.phone ? ` <small>+${esc(cur.phone)}</small>` : ''}`
+    : `Todos los celulares <small>(${S.sessions.length})</small>`;
 }
 
 // ================== Lista de chats ==================
