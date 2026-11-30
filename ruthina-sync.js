@@ -68,7 +68,8 @@ async function subirFotoMarketReal(sid, jid, buf, mime, forzar) {
   try {
     const r = await fetch(ruthinaUrl() + '/api/market/fotos-wa', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-market-key': key },
-      body: JSON.stringify({ telefono: tel, mime: m, base64: Buffer.from(buf).toString('base64') }),
+      // stock_id: el auto que el cliente está cargando ahora en este chat (las fotos van a ese auto y no a otro suyo)
+      body: JSON.stringify({ telefono: tel, mime: m, base64: Buffer.from(buf).toString('base64'), stock_id: q.autoActual.get(sid, jid)?.stock_id || null }),
       signal: AbortSignal.timeout(60000),
     });
     const d = await r.json().catch(() => ({}));
@@ -80,7 +81,7 @@ async function subirFotoMarketReal(sid, jid, buf, mime, forzar) {
 }
 
 // 2) Auto que el cliente quiere vender o dejar en consignación -> stock de Ruthina
-export async function cargarAutoAStock({ tel, nombre, marca, modelo, version, anio, km, precio, estadoGeneral, color, moneda, detalles, consignacion }) {
+export async function cargarAutoAStock({ stockId, tel, nombre, marca, modelo, version, anio, km, precio, estadoGeneral, color, moneda, detalles, consignacion }) {
   if (!activo()) return { ok: false, error: 'sincronización apagada' };
   tel = telDe(tel);
   const mod = limpio(modelo);
@@ -95,10 +96,15 @@ export async function cargarAutoAStock({ tel, nombre, marca, modelo, version, an
       + (limpio(detalles) ? ' Detalles: ' + limpio(detalles) : ''),
     ubicacion: `${limpio(nombre) || 'Sin nombre'} - ${tel}`, telefono: tel,
   };
+  const key = String(process.env.MARKET_KEY || '').trim();
   try {
-    const r = await fetch(ruthinaUrl() + '/api/stock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+    // Con MARKET_KEY: cada auto del cliente es un auto aparte (con stock_id se actualiza ese mismo; sin stock_id se crea uno nuevo).
+    // Sin MARKET_KEY queda el método viejo (/api/stock), que junta los autos de igual marca, modelo y año.
+    const r = key
+      ? await fetch(ruthinaUrl() + '/api/market/auto-wa', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-market-key': key }, body: JSON.stringify({ ...body, stock_id: stockId || null }), signal: AbortSignal.timeout(30000) })
+      : await fetch(ruthinaUrl() + '/api/stock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
     const d = await r.json().catch(() => ({}));
-    if (d.ok) { console.log(`[Ruthina] Auto de ${tel} cargado al stock (${d.accion}): ${body.marca} ${body.modelo}`); return { ok: true, accion: d.accion }; }
+    if (d.ok) { console.log(`[Ruthina] Auto de ${tel} cargado al stock (${d.accion}${d.id ? ' #' + d.id : ''}): ${body.marca} ${body.modelo}`); return { ok: true, accion: d.accion, id: d.id || null }; }
     console.error('[Ruthina] Error al cargar el auto:', d.error || r.status);
     return { ok: false, error: d.error || 'Ruthina respondió ' + r.status };
   } catch (e) { console.error('[Ruthina] No se pudo cargar el auto:', e.message); return { ok: false, error: e.message }; }
@@ -143,4 +149,29 @@ export async function autoEnRuthina(jid) {
     const a = rows.find(x => String(x.telefono || '').replace(/\D/g, '').slice(-10) === t && !/vendid|baja/i.test(x.estado || ''));
     return a ? { id: a.id, auto: [a.marca, a.modelo, a.version, a.anio].filter(Boolean).join(' '), estado: a.estado } : false;
   } catch { return null; }
+}
+
+// ── Panel "Autos y fotos" del chat: ver, borrar y mover fotos entre los autos del cliente ──
+async function marketReq(path, opts = {}) {
+  const key = String(process.env.MARKET_KEY || '').trim();
+  if (!key) throw new Error('Falta la variable MARKET_KEY en Railway');
+  const r = await fetch(ruthinaUrl() + path, { ...opts, headers: { ...(opts.headers || {}), 'x-market-key': key }, signal: AbortSignal.timeout(30000) });
+  return r;
+}
+export async function fotosDeCliente(jid) {
+  const r = await marketReq('/api/market/fotos-wa/de/' + telDe(jid));
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Ruthina respondió ' + r.status);
+  return d;
+}
+export async function fotoMarket(id) {
+  const r = await marketReq('/api/market/foto/' + (parseInt(id) || 0));
+  if (!r.ok) throw new Error('No existe esa foto');
+  return { mime: r.headers.get('content-type') || 'image/jpeg', buf: Buffer.from(await r.arrayBuffer()) };
+}
+export async function accionFoto(id, accion, body) {
+  const r = await marketReq(`/api/market/fotos-wa/${parseInt(id) || 0}/${accion}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) throw new Error(d.error || 'Ruthina respondió ' + r.status);
+  return d;
 }

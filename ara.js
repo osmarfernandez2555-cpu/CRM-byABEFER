@@ -254,6 +254,7 @@ const TOOLS = [
         estado_general: { type: 'string', description: 'Estado que cuenta el cliente (chapa, pintura, mecánica, cubiertas, service, detalles)' },
         detalles: { type: 'string', description: 'Todo lo demás útil: único dueño, papeles al día, GNC, acepta permuta, ciudad, etc.' },
         consignacion: { type: 'string', enum: ['acepta', 'lo piensa', 'no quiere'], description: 'Qué dijo sobre dejarlo en consignación con Tutu' },
+        auto_nuevo: { type: 'boolean', description: 'true SOLO si es OTRO vehículo distinto de los que ya cargaste en esta charla (el cliente confirmó que tiene otro auto). false o vacío para sumar datos al auto actual.' },
       },
       required: ['modelo'],
     },
@@ -327,6 +328,7 @@ class Ara extends EventEmitter {
     const { iso, largo } = nowParts();
     const lead = ctx.sid !== 'sim' ? q.getLead.get(ctx.sid, ctx.jid) : null;
     const citas = ctx.sid !== 'sim' ? q.citasDeChat.all(ctx.sid, ctx.jid) : [];
+    const autosCargados = ctx.sid !== 'sim' ? q.autosChat.all(ctx.sid, ctx.jid).map(a => a.auto) : [];
     const fijo = `${s.instructions}
 
 === CONOCIMIENTO (única fuente de datos de stock, precios y condiciones) ===
@@ -349,6 +351,8 @@ ${s.marketEnabled ? `- SI QUIERE VENDER, seguí estos pasos en orden, de a uno, 
      - Consigna física: el auto queda en las instalaciones de Tutu Automotores, en el Polo 52.
      Preguntale "¿Te interesa alguna de las dos?" y en ese mismo turno usá oferta_consignacion_enviada.
   5) Si dice que sí: agendá la cita para peritarlo. Si dice que no: respondé exactamente "¡Genial, [nombre]! 🙌 Tu auto ya está cargado en Tutu Market. Cuando tengamos un comprador nos comunicamos con vos." (si no responde, el sistema lo manda solo).
+  6) Cuando terminaste con ese auto (agendó la cita o dijo que no), preguntale "¿Querés cargar otro auto?". Si dice que sí, repetí los pasos 2 a 5 con el auto nuevo.
+- VARIOS AUTOS: cada vehículo se carga por separado. Si el cliente te pasa datos o fotos de un auto distinto al que venías cargando, confirmá primero ("¿Es otro auto? ¿Lo cargo como uno nuevo?") y cuando diga que sí usá cargar_consignacion con auto_nuevo = true. Pedile marca, modelo y año del auto nuevo ANTES de las fotos, así las fotos quedan en el auto correcto. Nunca mezcles los datos de dos autos.
 ` : ''}${s.stockEnabled || s.marketEnabled ? `- STOCK: antes de recomendar un auto o dar un precio, usá buscar_stock. Devuelve dos listas: "web" (autos de Tutu publicados en la web, con precio y link) y "red_tutu_match" (autos de la red Tutu Match / Tutu Market, sin precio). Mostrá SIEMPRE primero las opciones de la web; después ofrecé las de la red Tutu Match con su link, aclarando que el precio te lo confirma un asesor. Cuando pidan un modelo, mandá todas las opciones que haya (si son muchas, las de la web y las mejores de la red). Nunca ofrezcas un auto que no aparezca en esas listas.
 ${s.sendPhotos ? '- Si el cliente pide fotos o se interesa por una unidad concreta, usá enviar_fotos_auto (las fotos se mandan solas; después no repitas el link).\n' : ''}` : ''}${credito.ruthinaConfig(s).listo ? `- CRÉDITO: si el cliente quiere financiar o pregunta si le dan crédito, ofrecé consultarlo en el momento, sin compromiso: pedile el DNI del titular y consultalo con calificar_credito. El sexo del titular deducilo del nombre; si no te das cuenta, preguntalo con naturalidad.
 - Nunca digas montos, cuotas, tasas ni nombres de bancos (ni los que aprobaron ni los que rechazaron). Si tiene crédito, decile: "¡Felicitaciones, [nombre]! Tenés crédito aprobado" y enseguida tratá de agendar la cita en el Polo 52, ofreciendo dos opciones concretas de día y horario.
@@ -379,7 +383,7 @@ ${s.marketEnabled ? (() => { const n = market.marketEstado().total; return n ? `
 Nombre en WhatsApp: ${ctx.nombreWa || 'desconocido'}
 Teléfono: ${ctx.telefono || 'desconocido'}
 ${lead ? 'Datos ya registrados: ' + JSON.stringify(Object.fromEntries(Object.entries(lead).filter(([k, v]) => v && !['session_id', 'jid', 'updated_at'].includes(k)))) : 'Sin datos registrados todavía.'}
-${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; return b?.needs_human ? `IMPORTANTE: antes le pasaste este cliente a un asesor (motivo: ${b.reason || 'sin detalle'}) y todavía nadie del equipo le respondió. Retomá la charla con amabilidad, pedile disculpas por la demora y ayudalo en todo lo que puedas; el equipo ya fue avisado de nuevo. No vuelvas a derivar por el mismo motivo salvo que el cliente insista en hablar con una persona.\n` : ''; })()}${citas.length ? 'Citas activas: ' + citas.map(c => `${c.fecha} ${c.hora} (${c.motivo})`).join(', ') : 'Sin citas activas.'}`;
+${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; return b?.needs_human ? `IMPORTANTE: antes le pasaste este cliente a un asesor (motivo: ${b.reason || 'sin detalle'}) y todavía nadie del equipo le respondió. Retomá la charla con amabilidad, pedile disculpas por la demora y ayudalo en todo lo que puedas; el equipo ya fue avisado de nuevo. No vuelvas a derivar por el mismo motivo salvo que el cliente insista en hablar con una persona.\n` : ''; })()}${autosCargados.length ? 'Autos de este cliente ya cargados en Tutu Market: ' + autosCargados.join(' · ') + ' (el último es el actual; las fotos que mande van a ese).\n' : ''}${citas.length ? 'Citas activas: ' + citas.map(c => `${c.fecha} ${c.hora} (${c.motivo})`).join(', ') : 'Sin citas activas.'}`;
     return [
       { type: 'text', text: fijo, cache_control: { type: 'ephemeral' } },
       { type: 'text', text: dinamico },
@@ -772,12 +776,27 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
     }
     if (name === 'cargar_consignacion') {
       if (simulate) return { ok: true, simulado: true, mensaje: 'Auto cargado (simulación, no se guardó)' };
-      const r = await ruthina.cargarAutoAStock({ tel: ctx.telefono, nombre: input.nombre || ctx.nombreWa, marca: input.marca, modelo: input.modelo, version: input.version, anio: input.anio, km: input.km, precio: input.precio_pedido, estadoGeneral: input.estado_general, color: input.color, moneda: input.moneda, detalles: input.detalles, consignacion: input.consignacion });
+      // ¿Es el mismo auto que venía cargando o uno nuevo? Nuevo si ARA lo dice o si el modelo es otro
+      const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+      const clave = norm(String(input.modelo || '').trim().split(/\s+/)[0]);   // primera palabra del modelo: "Sportage LX" -> sportage
+      const esElMismo = (auto) => !clave || norm(auto).includes(clave);
+      let actual = q.autoActual.get(sid, jid);
+      // Chats de antes de este cambio: si el cliente ya tiene ese mismo modelo en Ruthina, se sigue con ese
+      if (!actual && input.auto_nuevo !== true) {
+        const prev = await ruthina.fotosDeCliente(jid).then(d => (d.autos || []).filter(x => esElMismo(x.auto)).pop()).catch(() => null);
+        if (prev) actual = { stock_id: prev.id, auto: prev.auto };
+      }
+      const nuevo = !actual || input.auto_nuevo === true || !esElMismo(actual.auto);
+      const r = await ruthina.cargarAutoAStock({ stockId: nuevo ? null : actual.stock_id, tel: ctx.telefono, nombre: input.nombre || ctx.nombreWa, marca: input.marca, modelo: input.modelo, version: input.version, anio: input.anio, km: input.km, precio: input.precio_pedido, estadoGeneral: input.estado_general, color: input.color, moneda: input.moneda, detalles: input.detalles, consignacion: input.consignacion });
+      const desc = [input.marca, input.modelo, input.version, input.anio].filter(Boolean).join(' ');
+      if (r.ok && r.id) q.setAutoChat.run(sid, jid, r.id, !nuevo && actual?.auto && actual.auto.length > desc.length ? actual.auto : desc, Date.now());
       if (r.ok) this.emit('tutumatch', { session_id: sid, jid, nombre: input.nombre || ctx.nombreWa, auto: [input.marca, input.modelo, input.anio].filter(Boolean).join(' '), accion: r.accion });
       if (!r.ok) return { ok: false, error: r.error, instruccion: 'No le avises nada al cliente de este error; seguí la charla y, si hace falta, derivá a un asesor para que cargue el auto.' };
       q.upsertLead.run({ session_id: sid, jid, nombre: input.nombre || null, interes: 'consignacion', vehiculo_interes: null, presupuesto: null, usado_entrega: [input.marca, input.modelo, input.version, input.anio, input.km && input.km + ' km', input.precio_pedido && 'pretende ' + input.precio_pedido + (input.moneda === 'USD' ? ' USD' : '')].filter(Boolean).join(' '), financiacion: null, notas: input.consignacion ? 'Consignación: ' + input.consignacion : null, updated_at: now() });
       this.emit('lead', { session_id: sid, jid });
-      return { ok: true, mensaje: 'Auto cargado para evaluación', instruccion: 'Si todavía no mandó fotos, pedile fotos del auto (frente, costados, atrás, interior y tablero). Solo fotos del vehículo.' };
+      const autos = q.autosChat.all(sid, jid).map(a => a.auto);
+      return { ok: true, mensaje: r.accion === 'actualizado' ? 'Datos sumados al mismo auto' : 'Auto nuevo cargado para evaluación', autos_de_este_cliente: autos,
+        instruccion: 'Las fotos que mande desde ahora van a este auto (' + desc + '). Si todavía no mandó fotos de este auto, pedile fotos del auto (frente, costados, atrás, interior y tablero). Solo fotos del vehículo.' };
     }
     if (name === 'registrar_lead') {
       if (simulate) return { ok: true, simulado: true };
@@ -937,6 +956,7 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
     q.delLead.run(sid, jid);
     q.delSeguimientos.run(sid, jid);
     q.delBot.run(sid, jid);
+    q.delAutosChat.run(sid, jid);         // el próximo auto que pase se carga como uno nuevo (los anteriores quedan en Ruthina)
     q.cancelCitasChat.run(sid, jid);
     console.log(`🔄 Conversación reiniciada (${motivo}) con ${jid.split('@')[0]}: ARA arranca de cero`);
     this.emit('bot', { session_id: sid, jid, paused_until: 0, needs_human: 0 });

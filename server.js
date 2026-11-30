@@ -195,6 +195,28 @@ app.post('/api/ruthina/fotos', guard, wrap(async (req, res) => {
   const auto = await ruthinaSync.autoEnRuthina(jid);
   res.json({ fotos: fotos.length, cuenta, motivos: [...motivos], auto });
 }));
+// Autos y fotos del cliente en Tutu Market: ver, borrar y pasar fotos de un auto a otro
+app.get('/api/ruthina/autos', guard, wrap(async (req, res) => {
+  const d = await ruthinaSync.fotosDeCliente(String(req.query.jid || ''));
+  const actual = q.autoActual.get(String(req.query.session || ''), String(req.query.jid || ''));
+  res.json({ ...d, actual: actual?.stock_id || null });
+}));
+app.get('/api/ruthina/foto/:id', guard, wrap(async (req, res) => {
+  const f = await ruthinaSync.fotoMarket(req.params.id);
+  res.set('Content-Type', f.mime).set('Cache-Control', 'private, max-age=300').send(f.buf);
+}));
+for (const accion of ['borrar', 'asignar']) {
+  app.post('/api/ruthina/foto/:id/' + accion, guard, wrap(async (req, res) => {
+    res.json(await ruthinaSync.accionFoto(req.params.id, accion, { stock_id: req.body?.stock_id || null }));
+  }));
+}
+// Elegir a qué auto van las próximas fotos de este chat
+app.post('/api/ruthina/auto-actual', guard, wrap(async (req, res) => {
+  const { session, jid, stock_id, auto } = req.body || {};
+  if (!session || !jid || !stock_id) return res.status(400).json({ error: 'Faltan datos' });
+  q.setAutoChat.run(session, jid, parseInt(stock_id), String(auto || ''), Date.now());
+  res.json({ ok: true });
+}));
 app.get('/api/ara/creditos', guard, (req, res) => res.json(credito.creditos.todos.all()));
 app.get('/api/ara/leads', guard, (req, res) => res.json(q.listLeads.all()));
 

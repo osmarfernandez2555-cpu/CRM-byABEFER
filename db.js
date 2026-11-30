@@ -95,6 +95,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS seguimientos (
 // Reinicio de conversación (números de prueba): ARA ignora lo anterior a esta fecha
 db.exec(`CREATE TABLE IF NOT EXISTS reinicios (session_id TEXT NOT NULL, jid TEXT NOT NULL, at INTEGER, PRIMARY KEY (session_id, jid))`);
 
+// Autos que el cliente cargó en el chat (cada uno es un auto distinto en Ruthina / Tutu Market).
+// El último usado es el "auto actual": a ese van las fotos que manda el cliente.
+db.exec(`CREATE TABLE IF NOT EXISTS autos_chat (
+  session_id TEXT NOT NULL, jid TEXT NOT NULL, stock_id INTEGER NOT NULL, auto TEXT, at INTEGER,
+  PRIMARY KEY (session_id, jid, stock_id))`);
+
 // Migraciones simples para bases creadas con la versión anterior
 try { db.exec('ALTER TABLE messages ADD COLUMN by_bot INTEGER DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE citas ADD COLUMN recordatorio INTEGER DEFAULT 0'); } catch {} // 0 pendiente, 1 enviado, -1 no corresponde
@@ -171,6 +177,11 @@ export const q = {
   delLead: db.prepare('DELETE FROM leads WHERE session_id = ? AND jid = ?'),
   delSeguimientos: db.prepare('DELETE FROM seguimientos WHERE session_id = ? AND jid = ?'),
   delBot: db.prepare('DELETE FROM chat_bot WHERE session_id = ? AND jid = ?'),
+  autosChat: db.prepare('SELECT * FROM autos_chat WHERE session_id = ? AND jid = ? ORDER BY at'),
+  autoActual: db.prepare('SELECT * FROM autos_chat WHERE session_id = ? AND jid = ? ORDER BY at DESC LIMIT 1'),
+  setAutoChat: db.prepare(`INSERT INTO autos_chat (session_id, jid, stock_id, auto, at) VALUES (?,?,?,?,?)
+    ON CONFLICT(session_id, jid, stock_id) DO UPDATE SET auto = excluded.auto, at = excluded.at`),
+  delAutosChat: db.prepare('DELETE FROM autos_chat WHERE session_id = ? AND jid = ?'),
   prevMsg: db.prepare('SELECT ts FROM messages WHERE session_id = ? AND jid = ? AND id <> ? AND ts <= ? ORDER BY ts DESC LIMIT 1'),
   setSeguimientoForzar: db.prepare(`UPDATE seguimientos SET estado = ? WHERE session_id = ? AND jid = ? AND tipo = ?`),
   seguimientosVencidos: db.prepare(`SELECT * FROM seguimientos WHERE tipo = ? AND estado = 'pendiente' AND at <= ?`),

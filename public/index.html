@@ -301,6 +301,7 @@ select.inp{padding:8px 10px}
         <div class="t"><b id="cName"></b><span id="cSub"></span></div>
         <button class="pill off" id="resetBtn" title="ARA olvida esta conversación y arranca de cero (para pruebas)">🔄 Reiniciar</button>
         <button class="pill off" id="mkFotosBtn" title="Volver a subir a Tutu Market las fotos que mandó este cliente">📤 Fotos a Market</button>
+        <button class="pill off" id="autosBtn" title="Ver los autos de este cliente en Tutu Market y borrar o mover fotos">🚗 Autos y fotos</button>
         <button class="pill off" id="araPill" title="ARA en este chat">🤖 ARA</button>
       </div>
       <div id="msgs"></div>
@@ -344,6 +345,25 @@ select.inp{padding:8px 10px}
   </form>
 </div>
 
+
+<div class="modal hidden" id="autosModal">
+  <div class="box" style="width:min(860px,100%)">
+    <div class="box-head"><h3>🚗 Autos y fotos en Tutu Market</h3><button type="button" class="c-btn" data-close><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="box-body" id="autosBody">Cargando…</div>
+  </div>
+</div>
+<style>
+.af-auto{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:12px}
+.af-auto h4{margin:0 0 8px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.af-auto h4 .tag{font-size:11px;font-weight:600;background:#e8f5ee;color:#16794a;border-radius:6px;padding:2px 6px}
+.af-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.af-f{border-radius:10px;overflow:hidden;background:#f4f6f8;font-size:11px}
+.af-f img{width:100%;height:110px;object-fit:cover;display:block}
+.af-f .m{padding:5px 6px;display:grid;gap:4px}
+.af-f select,.af-f button{font:inherit;font-size:11px;padding:4px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer}
+.af-f button.del{background:#dc2626;color:#fff;border:0;font-weight:600}
+.af-f.no img{opacity:.45}
+</style>
 
 <!-- MODAL ARA -->
 <div class="modal hidden" id="araModal">
@@ -1098,6 +1118,40 @@ $('#mkFotosBtn').onclick = async () => {
   } catch (e) { toast('✗ ' + e.message); }
   b.textContent = '📤 Fotos a Market'; b.disabled = false;
 };
+// ---- Autos y fotos del cliente (Tutu Market) ----
+async function openAutos() {
+  const c = S.active; if (!c) return;
+  const body = $('#autosBody'); $('#autosModal').classList.remove('hidden'); body.textContent = 'Cargando…';
+  let d;
+  try { d = await api(`/api/ruthina/autos?session=${encodeURIComponent(c.session_id)}&jid=${encodeURIComponent(c.jid)}`); }
+  catch (e) { body.textContent = '✗ ' + e.message; return; }
+  const esc = (t) => String(t ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const VISTA = { frente: 'Frente', costado: 'Costado', atras: 'Atrás', interior: 'Interior', tablero: 'Tablero', motor: 'Motor', baul: 'Baúl', detalle: 'Detalle' };
+  const EST = { ok: '✅ publicada', pendiente: '⏳ revisando IA', revisar: '👀 revisión manual', rechazada: '🚫 descartada' };
+  const grupos = [...d.autos.map(a => ({ ...a, fotos: d.fotos.filter(f => f.stock_id === a.id) })),
+    { id: null, auto: 'Sin auto asignado', fotos: d.fotos.filter(f => !f.stock_id || !d.autos.some(a => a.id === f.stock_id)) }]
+    .filter(g => g.id || g.fotos.length);
+  if (!grupos.length) { body.innerHTML = '<p>Este cliente no tiene autos ni fotos en Tutu Market.</p>'; return; }
+  const opciones = (sel) => `<option value="">Mover a…</option>` + d.autos.filter(a => a.id !== sel).map(a => `<option value="${a.id}">#${a.id} ${esc(a.auto)}</option>`).join('');
+  body.innerHTML = `<p style="margin:0 0 10px;color:var(--muted)">Cada auto del cliente es una publicación aparte. Borrá las fotos que no van o pasalas al auto que corresponde. Las fotos "sin auto asignado" son de antes y se muestran en todos sus autos.</p>` +
+    grupos.map(g => `<div class="af-auto"><h4>${g.id ? `#${g.id} ${esc(g.auto)}` : '📎 ' + esc(g.auto)} ${g.id && g.id === d.actual ? '<span class="tag">las próximas fotos van acá</span>' : g.id ? `<button class="btn ghost" style="padding:3px 8px;font-size:11px" data-actual="${g.id}" data-auto="${esc(g.auto)}">Que las próximas fotos vayan acá</button>` : ''} <span style="font-weight:400;color:var(--muted)">${g.fotos.length} foto(s)</span></h4>
+      <div class="af-g">${g.fotos.map(f => `<div class="af-f ${f.estado === 'ok' ? '' : 'no'}"><a href="/api/ruthina/foto/${f.id}" target="_blank"><img src="/api/ruthina/foto/${f.id}" loading="lazy"></a>
+        <div class="m"><span>${EST[f.estado] || esc(f.estado)}${f.vista ? ' · ' + (VISTA[f.vista] || esc(f.vista)) : ''}</span>
+        ${d.autos.length > (g.id ? 1 : 0) ? `<select data-mover="${f.id}">${opciones(g.id)}</select>` : ''}
+        <button class="del" data-borrar="${f.id}">🗑 Borrar</button></div></div>`).join('') || '<span style="color:var(--muted)">Sin fotos</span>'}</div></div>`).join('');
+  body.querySelectorAll('[data-borrar]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Borrar esta foto de Tutu Market? No se puede deshacer (la foto sigue en el chat de WhatsApp).')) return;
+    try { await api(`/api/ruthina/foto/${b.dataset.borrar}/borrar`, { method: 'POST' }); toast('🗑 Foto borrada'); openAutos(); } catch (e) { toast('✗ ' + e.message); }
+  });
+  body.querySelectorAll('[data-mover]').forEach(sel => sel.onchange = async () => {
+    if (!sel.value) return;
+    try { await api(`/api/ruthina/foto/${sel.dataset.mover}/asignar`, { method: 'POST', body: { stock_id: Number(sel.value) } }); toast('✓ Foto movida'); openAutos(); } catch (e) { toast('✗ ' + e.message); }
+  });
+  body.querySelectorAll('[data-actual]').forEach(b => b.onclick = async () => {
+    try { await api('/api/ruthina/auto-actual', { method: 'POST', body: { session: c.session_id, jid: c.jid, stock_id: Number(b.dataset.actual), auto: b.dataset.auto } }); openAutos(); } catch (e) { toast('✗ ' + e.message); }
+  });
+}
+$('#autosBtn').onclick = openAutos;
 $('#araPill').onclick = async () => {
   const a = $('#araPill').dataset.a, c = S.active;
   if (!a || !c) return;
