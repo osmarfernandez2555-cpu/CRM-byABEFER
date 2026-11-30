@@ -36,7 +36,7 @@ input,textarea{font:inherit;color:inherit}
 .err{color:var(--red);font-size:13px;min-height:16px}
 
 /* ---------- Layout ---------- */
-#app{display:grid;grid-template-columns:68px 360px 1fr;grid-template-rows:minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}
+#app{display:grid;grid-template-columns:var(--railw,0px) 360px 1fr;grid-template-rows:minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}
 #rail,#list,#conv{min-height:0;height:100%;overflow:hidden}
 #rail{overflow-y:auto}
 #rail{background:var(--rail);display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:10px;overflow-y:auto}
@@ -46,16 +46,28 @@ input,textarea{font:inherit;color:inherit}
 .rail-btn .dot{position:absolute;right:-2px;bottom:-2px;width:13px;height:13px;border-radius:50%;border:2px solid var(--rail);background:#8a96a3}
 .dot.open{background:#2ee07e!important}.dot.qr{background:#f5b82e!important}.dot.connecting,.dot.reconnecting{background:#5aa9f0!important}.dot.logged_out{background:var(--red)!important}
 .rail-btn .badge{position:absolute;top:-5px;right:-6px}
-.rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;width:64px}
-.rail-name{font-size:10px;line-height:1.15;color:#9fb0c0;max-width:62px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-.rail-item.active .rail-name{color:#fff;font-weight:600}
+/* Barra de celulares: oculta por defecto; abierta (botón ☰) muestra el nombre completo de cada celular */
+body:not(.rail-open) #rail{visibility:hidden;padding:0;overflow:hidden}
+body.rail-open{--railw:220px}
+#rail{align-items:stretch;padding:12px 10px}
+.rail-item{display:flex;align-items:center;gap:10px;padding:4px 6px;border-radius:14px;cursor:pointer}
+.rail-item:hover{background:#223040}
+.rail-item.active{background:#1f3a2e}
+.rail-name{font-size:14px;line-height:1.25;color:#d5dee6;font-weight:600;word-break:break-word;flex:1;min-width:0}
+.rail-item.active .rail-name{color:#fff}
+.rail-btn{flex:none}
+.rail-row{display:flex;align-items:center;gap:10px;color:#c9d3dc;font-size:13px;font-weight:600;cursor:pointer;border-radius:14px;padding:2px 6px}
+.rail-row:hover{background:#223040}
+.rail-sep{align-self:center}
+.rail-toggle{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:18px;cursor:pointer;display:grid;place-items:center;flex:none}
+.rail-toggle:hover{background:#f1f4f6}
 .rail-sep{width:30px;height:1px;background:#2f3f50}
 .rail-bottom{margin-top:auto;display:grid;gap:10px}
 
 #list{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
 .list-head{padding:14px 14px 10px;display:grid;gap:10px;border-bottom:1px solid var(--line)}
 .list-title{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.list-title h2{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list-title h2{flex:1;min-width:0;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .search{position:relative}
 .search input{padding-left:36px;background:#f3f5f7;border-color:transparent}
 .search .icon{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--muted);width:18px;height:18px}
@@ -229,7 +241,9 @@ select.inp{padding:8px 10px}
 .sim-photos img{width:90px;height:68px;object-fit:cover;border-radius:6px}
 /* ---------- Celular ---------- */
 @media (max-width:860px){
-  #app{grid-template-columns:58px 1fr}
+  #app{grid-template-columns:1fr}
+  #rail{position:fixed;left:0;top:0;bottom:0;width:240px;z-index:30;box-shadow:4px 0 24px rgba(0,0,0,.35)}
+  body:not(.rail-open) #rail{display:none}
   .rail-btn{width:42px;height:42px}
   #conv{position:fixed;inset:0;z-index:20;display:none;height:100vh;height:100dvh}
   body.in-chat #conv{display:flex}
@@ -280,6 +294,7 @@ select.inp{padding:8px 10px}
   <section id="list">
     <div class="list-head">
       <div class="list-title">
+        <button class="rail-toggle" id="railToggle" title="Mostrar u ocultar los celulares">☰</button>
         <h2 id="listTitle">Todos los chats</h2>
         <button class="btn sm ghost" id="newChatBtn" title="Nuevo chat">+ Nuevo</button>
       </div>
@@ -538,6 +553,11 @@ $('#loginForm').onsubmit = async (e) => {
   catch (err) { $('#loginErr').textContent = err.message; }
 };
 
+// Barra de celulares: se muestra/oculta con ☰ y se recuerda
+function setRail(open) { document.body.classList.toggle('rail-open', open); store.set('railOpen', open); }
+setRail(store.get('railOpen', false));
+$('#railToggle').onclick = () => setRail(!document.body.classList.contains('rail-open'));
+
 async function init() {
   const me = await api('/api/me').catch(() => ({}));
   if (me.ok) S.me = me;
@@ -635,22 +655,26 @@ function renderRail() {
   const unreadBy = {};
   for (const c of S.chats) unreadBy[c.session_id] = (unreadBy[c.session_id] || 0) + (c.unread || 0);
   $('#rail').innerHTML = `
-    ${S.me.admin ? `<button class="rail-btn ${S.current === 'all' ? 'active' : ''}" data-s="all" title="Todos los celulares">${icon('all')}</button>
+    ${S.me.admin ? `<div class="rail-item ${S.current === 'all' ? 'active' : ''}" data-s="all"><button class="rail-btn ${S.current === 'all' ? 'active' : ''}" title="Todos los celulares">${icon('all')}</button><span class="rail-name">Todos los celulares</span></div>
     <div class="rail-sep"></div>` : ''}
     ${S.sessions.map(s => `
-      <div class="rail-item ${S.current === s.id ? 'active' : ''}">
-        <button class="rail-btn ${S.current === s.id ? 'active' : ''}" data-s="${s.id}" title="${esc(s.name)}${s.phone ? ' · +' + s.phone : ''}">
+      <div class="rail-item ${S.current === s.id ? 'active' : ''}" data-s="${s.id}" title="${esc(s.name)}${s.phone ? ' · +' + s.phone : ''}">
+        <button class="rail-btn ${S.current === s.id ? 'active' : ''}">
           ${esc(initials(s.name))}<span class="dot ${s.status}"></span>
         </button>
-        <span class="rail-name" data-s="${s.id}">${esc(s.name)}</span>
+        <span class="rail-name">${esc(s.name)}${s.phone ? `<br><span style="font-weight:400;font-size:11px;color:#8fa1b2">+${esc(s.phone)}</span>` : ''}</span>
       </div>`).join('')}
-    ${S.me.admin ? `<button class="rail-btn" id="railAdd" title="Conectar celular">${icon('plus')}</button>` : ''}
+    ${S.me.admin ? `<div class="rail-row" id="railAdd"><button class="rail-btn" title="Conectar celular">${icon('plus')}</button>Conectar celular</div>` : ''}
     <div class="rail-bottom">
-      ${S.me.admin ? `<button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" id="railAra" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>
-      <button class="rail-btn" id="railGear" title="Celulares">${icon('phone')}</button>` : ''}
-      <button class="rail-btn" id="railOut" title="Salir">${icon('out')}</button>
+      ${S.me.admin ? `<div class="rail-row" id="railAra"><button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>ARA ${S.ara.enabled ? '(prendida)' : '(apagada)'}</div>
+      <div class="rail-row" id="railGear"><button class="rail-btn" title="Celulares">${icon('phone')}</button>Celulares</div>` : ''}
+      <div class="rail-row" id="railOut"><button class="rail-btn" title="Salir">${icon('out')}</button>Salir</div>
     </div>`;
-  $('#rail').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { S.current = b.dataset.s; renderRail(); loadChats(); });
+  $('#rail').querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+    if (!S.me.admin) return;
+    S.current = b.dataset.s; renderRail(); loadChats();
+    if (matchMedia('(max-width:860px)').matches) setRail(false);   // en el celular, al elegir se cierra
+  });
   if (S.me.admin) {
     $('#railAdd').onclick = () => { openSessModal(); $('#addName').focus(); };
     $('#railGear').onclick = openSessModal;
