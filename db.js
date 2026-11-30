@@ -92,6 +92,9 @@ db.exec(`CREATE TABLE IF NOT EXISTS seguimientos (
   session_id TEXT NOT NULL, jid TEXT NOT NULL, tipo TEXT NOT NULL, at INTEGER, estado TEXT DEFAULT 'pendiente', nombre TEXT,
   PRIMARY KEY (session_id, jid, tipo))`);
 
+// Reinicio de conversación (números de prueba): ARA ignora lo anterior a esta fecha
+db.exec(`CREATE TABLE IF NOT EXISTS reinicios (session_id TEXT NOT NULL, jid TEXT NOT NULL, at INTEGER, PRIMARY KEY (session_id, jid))`);
+
 // Migraciones simples para bases creadas con la versión anterior
 try { db.exec('ALTER TABLE messages ADD COLUMN by_bot INTEGER DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE citas ADD COLUMN recordatorio INTEGER DEFAULT 0'); } catch {} // 0 pendiente, 1 enviado, -1 no corresponde
@@ -163,6 +166,12 @@ export const q = {
   setSeguimiento: db.prepare(`INSERT INTO seguimientos (session_id, jid, tipo, at, estado, nombre) VALUES (?,?,?,?,?,?)
     ON CONFLICT(session_id, jid, tipo) DO UPDATE SET at=excluded.at, estado=excluded.estado, nombre=COALESCE(excluded.nombre, seguimientos.nombre)`),
   setSeguimientoEstado: db.prepare(`UPDATE seguimientos SET estado = ? WHERE session_id = ? AND jid = ? AND tipo = ? AND estado = 'pendiente'`),
+  getReinicio: db.prepare('SELECT at FROM reinicios WHERE session_id = ? AND jid = ?'),
+  setReinicio: db.prepare('INSERT INTO reinicios (session_id, jid, at) VALUES (?,?,?) ON CONFLICT(session_id, jid) DO UPDATE SET at = excluded.at'),
+  delLead: db.prepare('DELETE FROM leads WHERE session_id = ? AND jid = ?'),
+  delSeguimientos: db.prepare('DELETE FROM seguimientos WHERE session_id = ? AND jid = ?'),
+  delBot: db.prepare('DELETE FROM chat_bot WHERE session_id = ? AND jid = ?'),
+  prevMsg: db.prepare('SELECT ts FROM messages WHERE session_id = ? AND jid = ? AND id <> ? AND ts <= ? ORDER BY ts DESC LIMIT 1'),
   setSeguimientoForzar: db.prepare(`UPDATE seguimientos SET estado = ? WHERE session_id = ? AND jid = ? AND tipo = ?`),
   seguimientosVencidos: db.prepare(`SELECT * FROM seguimientos WHERE tipo = ? AND estado = 'pendiente' AND at <= ?`),
   cancelCitasChat: db.prepare(`UPDATE citas SET estado = 'cancelada' WHERE session_id = ? AND jid = ? AND estado IN ('pendiente','confirmada')`),

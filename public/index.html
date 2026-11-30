@@ -299,6 +299,7 @@ select.inp{padding:8px 10px}
         <button class="c-btn" id="back"><svg class="icon"><use href="#i-back"/></svg></button>
         <div class="av" id="cAv"></div>
         <div class="t"><b id="cName"></b><span id="cSub"></span></div>
+        <button class="pill off" id="resetBtn" title="ARA olvida esta conversación y arranca de cero (para pruebas)">🔄 Reiniciar</button>
         <button class="pill off" id="mkFotosBtn" title="Volver a subir a Tutu Market las fotos que mandó este cliente">📤 Fotos a Market</button>
         <button class="pill off" id="araPill" title="ARA en este chat">🤖 ARA</button>
       </div>
@@ -367,6 +368,8 @@ select.inp{padding:8px 10px}
       <div class="grid2">
         <label class="field"><span>Si responde una persona, ARA se calla (horas)</span><input class="inp" type="number" min="0" id="araPause"></label>
         <label class="field"><span>Si ARA pasa a un asesor y nadie contesta, retoma a las (horas)</span><input class="inp" type="number" min="0.5" step="0.5" id="araHandoff"></label>
+        <label class="field"><span>Números de prueba: cada conversación nueva arranca de cero</span><input class="inp" id="rsNums" placeholder="Ej: 3704415138"></label>
+        <label class="field"><span>Conversación nueva = escribir después de (minutos) o mandar "reiniciar"</span><input class="inp" type="number" min="1" id="rsMin"></label>
         <label class="field"><span>Espera antes de responder (segundos)</span><input class="inp" type="number" min="2" max="60" id="araDelay"></label>
         <label class="field"><span>IA que responde</span><select class="inp" id="araModel"></select><span class="small" id="araModelInfo"></span></label>
         <label class="field"><span>Máximo de citas en el mismo horario</span><input class="inp" type="number" min="1" id="araSlot"></label>
@@ -582,6 +585,7 @@ function connectSocket() {
   socket.on('citas', () => { if (araTab === 'citas') loadCitas(); });
   socket.on('recordatorio', (c) => toast(`🔔 Recordatorio enviado a ${c.nombre || c.telefono} (cita ${c.hora})`));
   socket.on('tutumatch', (t) => toast(`🚗 ${t.nombre || 'Un cliente'}: ${t.auto} ${t.accion === 'actualizado' ? 'actualizado' : 'cargado'} en Tutu Match`));
+  socket.on('reinicio', (r) => { if (r.motivo !== 'desde el panel') toast('🔄 Conversación de prueba reiniciada: ARA arranca de cero'); });
   socket.on('credito', (c) => toast(`💳 Crédito de ${c.nombre || 'un cliente'}: ${c.resultado}`));
   socket.on('lead', () => { if (araTab === 'leads') loadLeads(); });
   socket.on('araerror', (e) => toast('⚠️ ARA no pudo responder: ' + e.error));
@@ -1053,6 +1057,7 @@ function renderPill() {
   if (!c) return;
   const now = Date.now() / 1000;
   $('#mkFotosBtn').classList.toggle('hidden', c.jid.endsWith('@g.us'));
+  $('#resetBtn').classList.toggle('hidden', c.jid.endsWith('@g.us'));
   if (c.jid.endsWith('@g.us')) { pill.className = 'pill off'; pill.textContent = '🤖 ARA no actúa en grupos'; pill.dataset.a = ''; return; }
   if (!S.ara.enabled) { pill.className = 'pill off'; pill.textContent = '🤖 ARA apagada'; pill.dataset.a = 'open'; pill.title = 'Abrir configuración de ARA'; return; }
   if (S.ara.sessions?.length && !S.ara.sessions.includes(c.session_id)) { pill.className = 'pill off'; pill.textContent = '🤖 ARA no trabaja en este celular'; pill.dataset.a = 'open'; return; }
@@ -1070,6 +1075,12 @@ function renderPill() {
   }
   pill.className = 'pill active'; pill.textContent = '🤖 ARA responde · Pausar'; pill.dataset.a = 'pause'; pill.title = 'Pausar a ARA en este chat';
 }
+$('#resetBtn').onclick = async () => {
+  const c = S.active; if (!c) return;
+  if (!confirm('¿Reiniciar la conversación con ARA? Va a olvidar todo lo anterior de este chat (datos del cliente, citas pendientes y pausas) y arranca de cero con el próximo mensaje. Los mensajes no se borran.')) return;
+  try { await api('/api/ara/reset', { method: 'POST', body: { session: c.session_id, jid: c.jid } }); toast('🔄 Listo: ARA arranca de cero en este chat'); }
+  catch (e) { toast('✗ ' + e.message); }
+};
 $('#mkFotosBtn').onclick = async () => {
   const c = S.active; if (!c) return;
   const b = $('#mkFotosBtn'); b.textContent = '📤 Subiendo…'; b.disabled = true;
@@ -1110,6 +1121,7 @@ async function openAra(tab = 'general') {
   const VOCES = [['Kore', 'Kore — mujer, firme y clara'], ['Aoede', 'Aoede — mujer, liviana'], ['Leda', 'Leda — mujer, juvenil'], ['Zephyr', 'Zephyr — mujer, luminosa'], ['Callirrhoe', 'Callirrhoe — mujer, relajada'], ['Autonoe', 'Autonoe — mujer, brillante'], ['Despina', 'Despina — mujer, suave'], ['Erinome', 'Erinome — mujer, clara'], ['Laomedeia', 'Laomedeia — mujer, animada'], ['Achernar', 'Achernar — mujer, suave'], ['Gacrux', 'Gacrux — mujer, madura'], ['Pulcherrima', 'Pulcherrima — mujer, decidida'], ['Vindemiatrix', 'Vindemiatrix — mujer, amable'], ['Sulafat', 'Sulafat — mujer, cálida'], ['Puck', 'Puck — hombre, alegre'], ['Charon', 'Charon — hombre, informativo'], ['Fenrir', 'Fenrir — hombre, enérgico'], ['Orus', 'Orus — hombre, firme']];
   $('#voiceName').innerHTML = VOCES.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
   if (!VOCES.some(([v]) => v === a.voiceName)) $('#voiceName').insertAdjacentHTML('beforeend', `<option value="${esc(a.voiceName)}">${esc(a.voiceName)}</option>`);
+  $('#rsNums').value = a.resetNumbers || ''; $('#rsMin').value = a.resetMinutes;
   $('#cfMin').value = a.consignFollowMinutes; $('#cfText').value = a.consignFollowText || '';
   $('#remOn').checked = !!a.reminderEnabled; $('#remHours').value = a.reminderHours; $('#remText').value = a.reminderText || '';
   $('#mapsUrl').value = a.mapsUrl || ''; $('#mapsOpen').href = a.mapsUrl || '#';
@@ -1185,6 +1197,7 @@ function araForm() {
     horarios, instructions: $('#araInstr').value, knowledge: $('#araKnow').value, contract: $('#ctText').value.trim(),
     skills: S.ara.skills,
     mapsUrl: $('#mapsUrl').value.trim(),
+    resetNumbers: $('#rsNums').value.trim(), resetMinutes: +$('#rsMin').value || 30,
     consignFollowMinutes: +$('#cfMin').value || 60, consignFollowText: $('#cfText').value,
     reminderEnabled: $('#remOn').checked, reminderHours: +$('#remHours').value || 2, reminderText: $('#remText').value,
     creditEnabled: $('#credOn').checked, ruthinaUrl: $('#ruthinaUrl').value.trim(),

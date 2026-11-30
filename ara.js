@@ -79,6 +79,8 @@ const DEFAULTS = {
   enabled: false,
   sessions: [],            // vacío = todos los celulares
   testNumbers: '',         // si tiene números, ARA solo responde a esos
+  resetNumbers: '3704415138', // números de prueba: cada conversación nueva arranca de cero
+  resetMinutes: 30,        // "conversación nueva" = escribir después de X minutos sin mensajes (o mandar "reiniciar")
   pauseHours: 12,          // si un humano escribe en el chat, ARA se calla estas horas
   handoffHours: 4,         // si ARA deriva a un asesor y nadie contesta en estas horas, ARA retoma
   delaySec: 8,             // espera a que el cliente termine de escribir
@@ -154,6 +156,7 @@ export function saveSettings(patch) {
   cur.handoffHours = Math.min(168, Math.max(0.5, +cur.handoffHours || 4));
   cur.delaySec = Math.min(60, Math.max(2, +cur.delaySec || 8));
   cur.maxPerSlot = Math.max(1, +cur.maxPerSlot || 3);
+  cur.resetMinutes = Math.min(1440, Math.max(1, +cur.resetMinutes || 30));
   cur.consignFollowMinutes = Math.min(1440, Math.max(10, +cur.consignFollowMinutes || 60));
   cur.reminderHours = Math.min(48, Math.max(0.5, +cur.reminderHours || 2));
   cur.mapsUrl = String(cur.mapsUrl || '').trim().replace(/[?&]g_st=[^&]*/, '');
@@ -449,7 +452,8 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
 
   // Últimos mensajes del chat en formato de la API
   async buildHistory(sid, jid, { allowAssistantLast = false } = {}) {
-    const rows = q.listMsgs.all(sid, jid, Number.MAX_SAFE_INTEGER, 30).reverse();
+    const desde = q.getReinicio.get(sid, jid)?.at || 0;
+    const rows = q.listMsgs.all(sid, jid, Number.MAX_SAFE_INTEGER, 30).reverse().filter(r => r.ts >= desde);
     const imageIds = new Set(rows.filter(r => r.type === 'image' && !r.from_me).slice(-3).map(r => r.id));
     const turns = [];
     for (const r of rows) {
@@ -835,6 +839,17 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
       }
       return;
     }
+    // Número de prueba: conversación nueva (o "reiniciar") → ARA arranca de cero
+    {
+      const s0 = getSettings();
+      const lista = String(s0.resetNumbers || '').split(/[\s,;]+/).map(x => x.replace(/\D/g, '')).filter(x => x.length >= 6);
+      const num = jid.split('@')[0];
+      if (lista.some(n => num.endsWith(n.slice(-8)))) {
+        const prev = q.prevMsg.get(sid, jid, m.id, m.ts);
+        const pide = /^\s*\/?(reiniciar|reset|reinicio)\s*$/i.test(m.text || '');
+        if (pide || !prev || m.ts - prev.ts >= s0.resetMinutes * 60) this.reiniciar(sid, jid, m.ts, pide ? 'pedido' : 'conversación nueva');
+      }
+    }
     // Respondió: se cancela el mensaje automático de cierre de la oferta de consignación
     q.setSeguimientoEstado.run('respondio', sid, jid, 'consigna');
     // Audios: transcribir para el panel aunque ARA esté apagada (si hay clave de OpenAI)
@@ -914,6 +929,18 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
       this.running.delete(k);
       if (this.pending.delete(k)) this.respond(sid, jid);
     }
+  }
+
+  // Borra todo lo que ARA sabe de este chat y la hace arrancar de cero desde el mensaje "desde"
+  reiniciar(sid, jid, desde, motivo) {
+    q.setReinicio.run(sid, jid, desde || now());
+    q.delLead.run(sid, jid);
+    q.delSeguimientos.run(sid, jid);
+    q.delBot.run(sid, jid);
+    q.cancelCitasChat.run(sid, jid);
+    console.log(`🔄 Conversación reiniciada (${motivo}) con ${jid.split('@')[0]}: ARA arranca de cero`);
+    this.emit('bot', { session_id: sid, jid, paused_until: 0, needs_human: 0 });
+    this.emit('reinicio', { session_id: sid, jid, motivo });
   }
 
   // Si el cliente no responde la oferta de consignación, mensaje de cierre a la hora

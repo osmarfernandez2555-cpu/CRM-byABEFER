@@ -166,6 +166,10 @@ app.post('/api/ara/contract', guard, upload.single('file'), wrap(async (req, res
   const st = saveSettings({ contract: text.slice(0, 60000), contractName: Buffer.from(req.file.originalname, 'latin1').toString('utf8') });
   res.json({ ok: true, chars: st.contract.length, name: st.contractName });
 }));
+app.post('/api/ara/reset', guard, wrap(async (req, res) => {
+  ara.reiniciar(req.body.session, req.body.jid, Math.floor(Date.now() / 1000), 'desde el panel');
+  res.json({ ok: true });
+}));
 app.post('/api/ara/test-ruthina', guard, wrap(async (req, res) => res.json(await credito.probarRuthina(getSettings()))));
 app.post('/api/ara/test-market', guard, wrap(async (req, res) => {
   const autos = await market.autosMarket(getSettings(), { force: true });
@@ -205,7 +209,7 @@ io.use((socket, next) => {
 for (const ev of ['session', 'message', 'media', 'status', 'refresh', 'removed', 'msgupdate']) {
   wa.on(ev, (data) => io.emit(ev, data));
 }
-for (const ev of ['bot', 'cita', 'citas', 'lead', 'actions', 'araerror', 'credito', 'recordatorio', 'tutumatch']) {
+for (const ev of ['bot', 'cita', 'citas', 'lead', 'actions', 'araerror', 'credito', 'recordatorio', 'tutumatch', 'reinicio']) {
   ara.on(ev, (data) => io.emit(ev, data));
 }
 ruthinaSync.eventos.on('fotomarket', (d) => io.emit('fotomarket', d));
