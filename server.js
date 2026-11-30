@@ -210,6 +210,12 @@ for (const accion of ['borrar', 'asignar']) {
     res.json(await ruthinaSync.accionFoto(req.params.id, accion, { stock_id: req.body?.stock_id || null }));
   }));
 }
+// Botón "Cargar auto": la IA lee la charla, carga el auto con sus datos y le pasa las fotos sin asignar
+app.post('/api/ruthina/cargar-auto', guard, wrap(async (req, res) => {
+  const { session, jid } = req.body || {};
+  if (!session || !jid) return res.status(400).json({ error: 'Faltan datos' });
+  res.json(await ara.cargarAutoDesdeChat(session, jid));
+}));
 // Elegir a qué auto van las próximas fotos de este chat
 app.post('/api/ruthina/auto-actual', guard, wrap(async (req, res) => {
   const { session, jid, stock_id, auto } = req.body || {};

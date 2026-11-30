@@ -175,3 +175,9 @@ export async function accionFoto(id, accion, body) {
   if (!r.ok || !d.ok) throw new Error(d.error || 'Ruthina respondió ' + r.status);
   return d;
 }
+export async function asignarSueltas(jid, stockId) {
+  const r = await marketReq('/api/market/fotos-wa/asignar-sueltas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ telefono: telDe(jid), stock_id: stockId }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.ok) throw new Error(d.error || 'Ruthina respondió ' + r.status);
+  return d;
+}

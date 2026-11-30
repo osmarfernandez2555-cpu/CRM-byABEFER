@@ -632,6 +632,60 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
     return { content, raw, stop_reason: content.some(b => b.type === 'tool_use') ? 'tool_use' : 'end_turn', model: id };
   }
 
+  // Botón "Cargar auto" del panel: lee la charla reciente y saca los datos del auto que el cliente quiere vender
+  async extraerAuto(sid, jid) {
+    const desde = Math.max(now() - 7 * 86400, q.getReinicio.get(sid, jid)?.at || 0);
+    const msgs = q.listMsgs.all(sid, jid, Number.MAX_SAFE_INTEGER, 150).filter(m => m.ts >= desde).reverse();
+    const linea = (m) => {
+      const quien = m.from_me ? (m.by_bot ? 'ARA' : 'Tutu') : 'Cliente';
+      const t = m.text ? String(m.text).slice(0, 600) : m.type === 'image' ? '[mandó una foto]' : m.type === 'audio' ? '[audio sin transcribir]' : '';
+      return t ? `${quien}: ${t}` : '';
+    };
+    const charla = msgs.map(linea).filter(Boolean).join('\n');
+    if (!charla) throw new Error('No hay mensajes recientes en este chat');
+    const system = 'Sos un asistente que lee una charla de WhatsApp de una concesionaria y extrae los datos del vehículo que el CLIENTE quiere vender o dejar en consignación. ' +
+      'Si en la charla hay varios autos del cliente, tomá el ÚLTIMO del que habló. No inventes nada: dejá vacío lo que no se dijo. Respondé SOLO un JSON, sin texto extra, con estas claves: ' +
+      '{"nombre":"nombre del cliente","marca":"","modelo":"","version":"","anio":"","km":"solo número","color":"","precio_pedido":"monto que pretende, solo número","moneda":"ARS o USD",' +
+      '"estado_general":"","detalles":"único dueño, GNC, papeles, ciudad, etc.","consignacion":"acepta | lo piensa | no quiere | vacío"}. Si no hay ningún auto del cliente, respondé {"modelo":""}.';
+    const s = getSettings();
+    const user = [{ role: 'user', content: [{ type: 'text', text: 'CHARLA:\n' + charla }] }];
+    let texto;
+    if (/^gemini/.test(s.model) || (!process.env.ANTHROPIC_API_KEY && this.geminiKey())) {
+      const r = await this.callGemini(/^gemini/.test(s.model) ? s.model : 'gemini-auto', [{ type: 'text', text: system }], user, []);
+      texto = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    } else {
+      const r = await this.callClaude({ model: s.model, max_tokens: 800, system, messages: user });
+      texto = (r.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    }
+    const m = String(texto || '').match(/\{[\s\S]*\}/);
+    let d = {}; try { d = JSON.parse(m ? m[0] : '{}'); } catch { throw new Error('La IA no devolvió datos legibles, probá de nuevo'); }
+    return d;
+  }
+
+  // Carga (o actualiza) el auto de la charla en Ruthina y le pasa las fotos del cliente que no tienen auto asignado
+  async cargarAutoDesdeChat(sid, jid) {
+    const d = await this.extraerAuto(sid, jid);
+    if (!String(d.modelo || '').trim()) throw new Error('No encontré en la charla los datos de un auto del cliente (marca y modelo)');
+    const chat = q.getChat.get(sid, jid);
+    const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '');
+    const clave = norm(String(d.modelo).trim().split(/\s+/)[0]);
+    const cli = await ruthina.fotosDeCliente(jid).catch(() => ({ autos: [] }));
+    const previo = (cli.autos || []).filter(x => norm(x.auto).includes(clave)).pop();
+    const r = await ruthina.cargarAutoAStock({ stockId: previo?.id || null, tel: jid, nombre: d.nombre || chat?.name, marca: d.marca, modelo: d.modelo, version: d.version, anio: d.anio, km: d.km,
+      precio: d.precio_pedido, estadoGeneral: d.estado_general, color: d.color, moneda: d.moneda, detalles: d.detalles, consignacion: ['acepta', 'lo piensa', 'no quiere'].includes(d.consignacion) ? d.consignacion : '' });
+    if (!r.ok) throw new Error(r.error || 'Ruthina no cargó el auto');
+    if (!r.id) throw new Error('Ruthina cargó el auto pero sin número: revisá que MARKET_KEY esté en las variables del CRM');
+    const desc = [d.marca, d.modelo, d.version, d.anio].filter(Boolean).join(' ');
+    q.setAutoChat.run(sid, jid, r.id, desc, Date.now());
+    const fotos = await ruthina.asignarSueltas(jid, r.id).catch(e => ({ error: e.message }));
+    q.upsertLead.run({ session_id: sid, jid, nombre: d.nombre || null, interes: 'consignacion', vehiculo_interes: null, presupuesto: null,
+      usado_entrega: [desc, d.km && d.km + ' km', d.precio_pedido && 'pretende ' + d.precio_pedido + (d.moneda === 'USD' ? ' USD' : '')].filter(Boolean).join(' '),
+      financiacion: null, notas: d.consignacion ? 'Consignación: ' + d.consignacion : null, updated_at: now() });
+    this.emit('lead', { session_id: sid, jid });
+    this.emit('tutumatch', { session_id: sid, jid, nombre: d.nombre || chat?.name, auto: [d.marca, d.modelo, d.anio].filter(Boolean).join(' '), accion: r.accion });
+    return { id: r.id, accion: r.accion, auto: desc, datos: d, fotos_asignadas: fotos.asignadas ?? 0, error_fotos: fotos.error };
+  }
+
   async runAgent(ctx, history, simulate) {
     const s = getSettings();
     const system = this.buildSystem(s, ctx);
