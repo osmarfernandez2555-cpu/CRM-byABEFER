@@ -46,6 +46,9 @@ input,textarea{font:inherit;color:inherit}
 .rail-btn .dot{position:absolute;right:-2px;bottom:-2px;width:13px;height:13px;border-radius:50%;border:2px solid var(--rail);background:#8a96a3}
 .dot.open{background:#2ee07e!important}.dot.qr{background:#f5b82e!important}.dot.connecting,.dot.reconnecting{background:#5aa9f0!important}.dot.logged_out{background:var(--red)!important}
 .rail-btn .badge{position:absolute;top:-5px;right:-6px}
+.rail-item{display:flex;flex-direction:column;align-items:center;gap:3px;width:64px}
+.rail-name{font-size:10px;line-height:1.15;color:#9fb0c0;max-width:62px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.rail-item.active .rail-name{color:#fff;font-weight:600}
 .rail-sep{width:30px;height:1px;background:#2f3f50}
 .rail-bottom{margin-top:auto;display:grid;gap:10px}
 
@@ -632,9 +635,12 @@ function renderRail() {
     <button class="rail-btn ${S.current === 'all' ? 'active' : ''}" data-s="all" title="Todos los celulares">${icon('all')}</button>
     <div class="rail-sep"></div>
     ${S.sessions.map(s => `
-      <button class="rail-btn ${S.current === s.id ? 'active' : ''}" data-s="${s.id}" title="${esc(s.name)}${s.phone ? ' · +' + s.phone : ''}">
-        ${esc(initials(s.name))}<span class="dot ${s.status}"></span>
-      </button>`).join('')}
+      <div class="rail-item ${S.current === s.id ? 'active' : ''}">
+        <button class="rail-btn ${S.current === s.id ? 'active' : ''}" data-s="${s.id}" title="${esc(s.name)}${s.phone ? ' · +' + s.phone : ''}">
+          ${esc(initials(s.name))}<span class="dot ${s.status}"></span>
+        </button>
+        <span class="rail-name" data-s="${s.id}">${esc(s.name)}</span>
+      </div>`).join('')}
     <button class="rail-btn" id="railAdd" title="Conectar celular">${icon('plus')}</button>
     <div class="rail-bottom">
       <button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" id="railAra" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>
