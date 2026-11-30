@@ -224,5 +224,6 @@ server.listen(PORT, () => {
   startStockSync();
   ara.startCreditPoller();
   ara.startReminders();
+  ara.startFollowups();
   { const c = credito.ruthinaConfig(getSettings()); console.log(c.listo ? `💳 Crédito: ARA califica clientes con Ruthina (${c.url})` : `💳 Crédito: ${c.key ? 'apagado en el panel' : 'falta RUTHINA_BOT_KEY'} — ARA no califica`); }
 });

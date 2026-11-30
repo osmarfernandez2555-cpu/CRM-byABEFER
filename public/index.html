@@ -386,6 +386,10 @@ select.inp{padding:8px 10px}
       </div>
       <label class="field"><span>Ubicación en Google Maps (ARA la manda al confirmar la cita o si preguntan cómo llegar)</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="inp" id="mapsUrl" placeholder="https://maps.app.goo.gl/..." style="flex:1;min-width:260px"><a class="btn ghost" id="mapsOpen" target="_blank" rel="noopener">Ver en el mapa</a></div></label>
+      <div class="field"><span>Cierre si no responde la oferta de consignación</span>
+        <div class="grid2"><label class="field"><span>Mandarlo a los (minutos)</span><input class="inp" type="number" min="10" id="cfMin"></label></div>
+        <label class="field"><span>Mensaje (podés usar {nombre})</span><textarea class="inp" id="cfText" rows="2"></textarea></label>
+      </div>
       <div class="field"><span>Recordatorio de citas</span>
         <label class="checks"><label><input type="checkbox" id="remOn"> Mandar un recordatorio por WhatsApp antes de cada cita</label></label>
         <div class="grid2"><label class="field"><span>Cuántas horas antes</span><input class="inp" type="number" min="0.5" max="48" step="0.5" id="remHours"></label></div>
@@ -1106,6 +1110,7 @@ async function openAra(tab = 'general') {
   const VOCES = [['Kore', 'Kore — mujer, firme y clara'], ['Aoede', 'Aoede — mujer, liviana'], ['Leda', 'Leda — mujer, juvenil'], ['Zephyr', 'Zephyr — mujer, luminosa'], ['Callirrhoe', 'Callirrhoe — mujer, relajada'], ['Autonoe', 'Autonoe — mujer, brillante'], ['Despina', 'Despina — mujer, suave'], ['Erinome', 'Erinome — mujer, clara'], ['Laomedeia', 'Laomedeia — mujer, animada'], ['Achernar', 'Achernar — mujer, suave'], ['Gacrux', 'Gacrux — mujer, madura'], ['Pulcherrima', 'Pulcherrima — mujer, decidida'], ['Vindemiatrix', 'Vindemiatrix — mujer, amable'], ['Sulafat', 'Sulafat — mujer, cálida'], ['Puck', 'Puck — hombre, alegre'], ['Charon', 'Charon — hombre, informativo'], ['Fenrir', 'Fenrir — hombre, enérgico'], ['Orus', 'Orus — hombre, firme']];
   $('#voiceName').innerHTML = VOCES.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
   if (!VOCES.some(([v]) => v === a.voiceName)) $('#voiceName').insertAdjacentHTML('beforeend', `<option value="${esc(a.voiceName)}">${esc(a.voiceName)}</option>`);
+  $('#cfMin').value = a.consignFollowMinutes; $('#cfText').value = a.consignFollowText || '';
   $('#remOn').checked = !!a.reminderEnabled; $('#remHours').value = a.reminderHours; $('#remText').value = a.reminderText || '';
   $('#mapsUrl').value = a.mapsUrl || ''; $('#mapsOpen').href = a.mapsUrl || '#';
   $('#credOn').checked = !!a.creditEnabled; $('#ruthinaUrl').value = a.ruthinaUrl || '';
@@ -1180,6 +1185,7 @@ function araForm() {
     horarios, instructions: $('#araInstr').value, knowledge: $('#araKnow').value, contract: $('#ctText').value.trim(),
     skills: S.ara.skills,
     mapsUrl: $('#mapsUrl').value.trim(),
+    consignFollowMinutes: +$('#cfMin').value || 60, consignFollowText: $('#cfText').value,
     reminderEnabled: $('#remOn').checked, reminderHours: +$('#remHours').value || 2, reminderText: $('#remText').value,
     creditEnabled: $('#credOn').checked, ruthinaUrl: $('#ruthinaUrl').value.trim(),
     voiceReplies: $('#voiceOn').checked, voiceName: $('#voiceName').value, voiceStyle: $('#voiceStyle').value.trim(),
@@ -1329,7 +1335,7 @@ function renderSim(extra = '') {
   $('#simMsgs').querySelectorAll('.player').forEach(bindPlayer);
   $('#simMsgs').scrollTop = $('#simMsgs').scrollHeight;
 }
-const NOMBRE_TOOL = { cargar_consignacion: '🚗 Cargar auto en Ruthina / Tutu Match', calificar_credito: '💳 Consultar crédito en Ruthina', buscar_stock: '🔎 Buscar en el stock', enviar_fotos_auto: '📷 Enviar fotos del auto', agendar_cita: '📅 Agendar cita', cancelar_cita: '🗑 Cancelar cita', registrar_lead: '📝 Guardar datos del cliente', derivar_a_humano: '🙋 Pasar a un asesor' };
+const NOMBRE_TOOL = { oferta_consignacion_enviada: '⏰ Oferta de consignación (cierre automático si no responde)', cargar_consignacion: '🚗 Cargar auto en Ruthina / Tutu Match', calificar_credito: '💳 Consultar crédito en Ruthina', buscar_stock: '🔎 Buscar en el stock', enviar_fotos_auto: '📷 Enviar fotos del auto', agendar_cita: '📅 Agendar cita', cancelar_cita: '🗑 Cancelar cita', registrar_lead: '📝 Guardar datos del cliente', derivar_a_humano: '🙋 Pasar a un asesor' };
 $('#simForm').onsubmit = async (e) => {
   e.preventDefault();
   const t = $('#simText').value.trim(); if (!t) return;

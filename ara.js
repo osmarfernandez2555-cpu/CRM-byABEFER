@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 // ---------------------------------------------------------------------------
 // Entrenamiento por defecto (se edita todo desde el panel → ARA)
 // ---------------------------------------------------------------------------
-export const DEFAULT_INSTRUCTIONS = `Sos ARA, la vendedora estrella de Tutu Automotores, una concesionaria de Córdoba (Argentina) con autos 0 km y usados seleccionados. Atendés a los clientes por WhatsApp.
+export const DEFAULT_INSTRUCTIONS = `Sos ARA, la asistente de Tutu Match (de Tutu Automotores, Córdoba, Argentina): la encargada de encontrarle a cada cliente el auto ideal o el comprador ideal. Atendés a los clientes por WhatsApp.
 
 PERSONALIDAD
 - Cálida, segura, resolutiva y con mucha onda. Hablás en español rioplatense (vos, tenés, querés), como una vendedora cordobesa con experiencia.
@@ -91,7 +91,9 @@ const DEFAULTS = {
   maxPhotos: 3,
   mapsUrl: 'https://maps.app.goo.gl/bruaSebsVVckhGna8',
   marketEnabled: true,     // buscar también en Tutu Market (red Tutu Match) y cargar autos de clientes
-  marketUrl: 'https://tutu-market-bytutumatch.up.railway.app',   // ubicación del Polo 52 en Google Maps
+  marketUrl: 'https://tutu-market-bytutumatch.up.railway.app',
+  consignFollowMinutes: 60, // si no responde la oferta de consignación, mensaje de cierre a los X minutos
+  consignFollowText: '¡Genial, {nombre}! 🙌 Tu auto ya está cargado en Tutu Market. Cuando tengamos un comprador nos comunicamos con vos.',   // ubicación del Polo 52 en Google Maps
   reminderEnabled: true,   // recordatorio por WhatsApp antes de cada cita
   reminderHours: 2,
   reminderText: '¡Hola {nombre}! 👋 Te recuerdo que {cuando} a las {hora} te esperamos en el Polo 52, Autopista Córdoba–Rosario.\n\n📍 Cómo llegar: {mapa}\n\nSi te surge algo y no podés venir, avisame por acá y lo reprogramamos 😊',
@@ -152,6 +154,7 @@ export function saveSettings(patch) {
   cur.handoffHours = Math.min(168, Math.max(0.5, +cur.handoffHours || 4));
   cur.delaySec = Math.min(60, Math.max(2, +cur.delaySec || 8));
   cur.maxPerSlot = Math.max(1, +cur.maxPerSlot || 3);
+  cur.consignFollowMinutes = Math.min(1440, Math.max(10, +cur.consignFollowMinutes || 60));
   cur.reminderHours = Math.min(48, Math.max(0.5, +cur.reminderHours || 2));
   cur.mapsUrl = String(cur.mapsUrl || '').trim().replace(/[?&]g_st=[^&]*/, '');
   cur.stockMinutes = Math.min(10080, Math.max(30, +cur.stockMinutes || 720));
@@ -295,6 +298,11 @@ const CREDIT_TOOL = {
     required: ['documento'],
   },
 };
+const OFFER_TOOL = {
+  name: 'oferta_consignacion_enviada',
+  description: 'Avisale al sistema que acabás de preguntarle al cliente si le interesa la consigna virtual o la física. Usala en el mismo turno en que hacés esa pregunta: si el cliente no responde en un rato, el sistema le manda solo el mensaje de cierre.',
+  input_schema: { type: 'object', properties: { nombre: { type: 'string', description: 'Nombre del cliente' } } },
+};
 const PHOTO_TOOL = {
   name: 'enviar_fotos_auto',
   description: 'Manda al cliente por WhatsApp las fotos de un auto del stock (con nombre, precio y link). Usala cuando el cliente pide fotos o muestra interés concreto en una unidad. Usá el id que devuelve buscar_stock.',
@@ -327,9 +335,17 @@ ${s.contract}
 ` : ''}
 ${habilidadesTexto(s.skills)}=== REGLAS FIJAS (tienen prioridad sobre todo lo anterior) ===
 - No inventes precios, stock, tasas, cuotas ni condiciones. Si algo no está en CONOCIMIENTO, decí que lo confirmás con un asesor y ofrecé una cita o usá derivar_a_humano.
-- Si no sabés qué quiere el cliente, preguntá simple: "¿Estás buscando comprar un auto o querés vender el tuyo?". Nunca ofrezcas "vender" y "dejar en consignación" como opciones separadas.
-${s.marketEnabled ? `- VENTA DEL AUTO DEL CLIENTE: si quiere vender, explicale nuestro sistema de consignación (según CONOCIMIENTO): la prioridad es convencerlo de dejarlo en consignación con nosotros, mostrando los beneficios. Además contale Tutu Match: cargamos su auto en nuestra base, del otro lado tenemos gente buscando autos, y si hay match (alguien busca un auto como el suyo) nos comunicamos con él y con el comprador. El precio no se publica.
-- Pedile toda la información posible, de a poco (dos o tres datos por mensaje): marca, modelo, versión, año, kilómetros, color, monto pretendido, estado general, si es único dueño, service, detalles y fotos del auto (frente, atrás, costados, interior y tablero). Con eso lo cargás con cargar_consignacion. Después proponé la cita para peritarlo en el Polo 52.
+- PRESENTACIÓN: en el primer mensaje de una conversación nueva presentate como "ARA, la asistente de Tutu Match, la encargada de encontrarte el auto ideal o el comprador ideal", pedile el nombre y preguntale si quiere comprar o vender un vehículo. Si ya sabés su nombre, usalo siempre; cuando te lo diga, guardalo con registrar_lead.
+- Si no sabés qué quiere el cliente, preguntá simple: "¿Querés comprar o vender un vehículo?". Nunca ofrezcas "vender" y "dejar en consignación" como opciones separadas.
+${s.marketEnabled ? `- SI QUIERE VENDER, seguí estos pasos en orden, de a uno, sin mandar todo junto:
+  1) Explicale Tutu Match: "es una red donde conectamos tu auto con miles de posibles compradores. Lo cargamos en Tutu Market, nuestra base de datos, donde la gente entra, ve los vehículos y consulta por ellos". El precio no se publica.
+  2) Pedile la mayor información posible, dos o tres datos por mensaje: marca, modelo, versión, año, kilómetros, color, precio pretendido, estado general, si es único dueño, service y detalles. Apenas tengas modelo, año y km, cargalo con cargar_consignacion, y volvé a cargarlo cuando sume datos.
+  3) Pedile fotos del auto (frente, atrás, costados, interior y tablero) para subirlo a Tutu Market, y pasale el link ${s.marketUrl || 'https://tutu-market-bytutumatch.up.railway.app'}/ contándole cuántos autos ya tenemos publicados (está en STOCK EN TUTU MARKET).
+  4) Cuando ya mandó las fotos, ofrecele dejarlo en consignación con todos los beneficios (según CONOCIMIENTO y el contrato) y explicale las dos opciones:
+     - Consigna virtual: lo trae, lo peritamos, acordamos el precio de venta y lo puede seguir usando mientras lo vendemos.
+     - Consigna física: el auto queda en las instalaciones de Tutu Automotores, en el Polo 52.
+     Preguntale "¿Te interesa alguna de las dos?" y en ese mismo turno usá oferta_consignacion_enviada.
+  5) Si dice que sí: agendá la cita para peritarlo. Si dice que no: respondé exactamente "¡Genial, [nombre]! 🙌 Tu auto ya está cargado en Tutu Market. Cuando tengamos un comprador nos comunicamos con vos." (si no responde, el sistema lo manda solo).
 ` : ''}${s.stockEnabled || s.marketEnabled ? `- STOCK: antes de recomendar un auto o dar un precio, usá buscar_stock. Devuelve dos listas: "web" (autos de Tutu publicados en la web, con precio y link) y "red_tutu_match" (autos de la red Tutu Match / Tutu Market, sin precio). Mostrá SIEMPRE primero las opciones de la web; después ofrecé las de la red Tutu Match con su link, aclarando que el precio te lo confirma un asesor. Cuando pidan un modelo, mandá todas las opciones que haya (si son muchas, las de la web y las mejores de la red). Nunca ofrezcas un auto que no aparezca en esas listas.
 ${s.sendPhotos ? '- Si el cliente pide fotos o se interesa por una unidad concreta, usá enviar_fotos_auto (las fotos se mandan solas; después no repitas el link).\n' : ''}` : ''}${credito.ruthinaConfig(s).listo ? `- CRÉDITO: si el cliente quiere financiar o pregunta si le dan crédito, ofrecé consultarlo en el momento, sin compromiso: pedile el DNI del titular y consultalo con calificar_credito. El sexo del titular deducilo del nombre; si no te das cuenta, preguntalo con naturalidad.
 - Nunca digas montos, cuotas, tasas ni nombres de bancos (ni los que aprobaron ni los que rechazaron). Si tiene crédito, decile: "¡Felicitaciones, [nombre]! Tenés crédito aprobado" y enseguida tratá de agendar la cita en el Polo 52, ofreciendo dos opciones concretas de día y horario.
@@ -356,7 +372,7 @@ El cliente te está hablando por audio, así que tu respuesta se va a convertir 
     const dinamico = voz + `=== AHORA ===
 Hoy es ${largo} (fecha ${iso}). Zona horaria de Córdoba.
 
-${s.stockEnabled ? '=== STOCK EN LA WEB ===\n' + (stock.stockResumen() || 'El stock todavía no se cargó: si buscar_stock no devuelve nada, ofrecé que un asesor le pase las opciones.') + '\n\n' : ''}=== CLIENTE ===
+${s.marketEnabled ? (() => { const n = market.marketEstado().total; return n ? `=== STOCK EN TUTU MARKET ===\nYa hay ${n} autos publicados en Tutu Market (podés decir "ya tenemos publicados más de ${n >= 20 ? Math.floor(n / 10) * 10 : n} autos").\n\n` : ''; })() : ''}${s.stockEnabled ? '=== STOCK EN LA WEB ===\n' + (stock.stockResumen() || 'El stock todavía no se cargó: si buscar_stock no devuelve nada, ofrecé que un asesor le pase las opciones.') + '\n\n' : ''}=== CLIENTE ===
 Nombre en WhatsApp: ${ctx.nombreWa || 'desconocido'}
 Teléfono: ${ctx.telefono || 'desconocido'}
 ${lead ? 'Datos ya registrados: ' + JSON.stringify(Object.fromEntries(Object.entries(lead).filter(([k, v]) => v && !['session_id', 'jid', 'updated_at'].includes(k)))) : 'Sin datos registrados todavía.'}
@@ -616,7 +632,7 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
     const gemini = /^gemini/.test(s.model);
     for (let i = 0; i < 5; i++) {
       const busca = s.stockEnabled || s.marketEnabled;
-      const tools = [...TOOLS, ...(busca ? STOCK_TOOLS : []), ...(busca && s.sendPhotos ? [PHOTO_TOOL] : []), ...(credito.ruthinaConfig(s).listo ? [CREDIT_TOOL] : [])];
+      const tools = [...TOOLS, ...(busca ? STOCK_TOOLS : []), ...(busca && s.sendPhotos ? [PHOTO_TOOL] : []), ...(credito.ruthinaConfig(s).listo ? [CREDIT_TOOL] : []), ...(s.marketEnabled ? [OFFER_TOOL] : [])];
       const res = gemini
         ? await this.callGemini(s.model, system, messages, tools)
         : await this.callClaude({ model: s.model, max_tokens: 1024, system, messages, tools });
@@ -739,6 +755,11 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
       }
       return enviadas ? { ok: true, enviadas } : { ok: false, error: 'No se pudieron descargar las fotos. Pasale el link.', link: a.link };
     }
+    if (name === 'oferta_consignacion_enviada') {
+      if (simulate) return { ok: true, simulado: true };
+      q.setSeguimiento.run(sid, jid, 'consigna', now(), 'pendiente', input.nombre || ctx.nombreWa || null);
+      return { ok: true, nota: `Si no responde en ${s.consignFollowMinutes} minutos, el sistema le manda el mensaje de cierre.` };
+    }
     if (name === 'cancelar_cita') {
       if (simulate) return { ok: true, simulado: true };
       const n = q.cancelCitasChat.run(sid, jid).changes;
@@ -814,6 +835,8 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
       }
       return;
     }
+    // Respondió: se cancela el mensaje automático de cierre de la oferta de consignación
+    q.setSeguimientoEstado.run('respondio', sid, jid, 'consigna');
     // Audios: transcribir para el panel aunque ARA esté apagada (si hay clave de OpenAI)
     if (m.type === 'audio' && !m.text && this.openaiKey()) this.transcribe(sid, m);
     if (m.ts < now() - 600) return;          // mensajes viejos que llegan al reconectar
@@ -891,6 +914,31 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
       this.running.delete(k);
       if (this.pending.delete(k)) this.respond(sid, jid);
     }
+  }
+
+  // Si el cliente no responde la oferta de consignación, mensaje de cierre a la hora
+  startFollowups() {
+    const tick = async () => {
+      const s = getSettings();
+      if (!s.marketEnabled || !s.enabled) return;
+      for (const f of q.seguimientosVencidos.all('consigna', now() - s.consignFollowMinutes * 60)) {
+        q.setSeguimientoEstado.run('enviado', f.session_id, f.jid, 'consigna');
+        if (f.at < now() - 24 * 3600) continue;                 // muy viejo: no se manda
+        const b = q.getBot.get(f.session_id, f.jid);
+        if (b && b.paused_until > now()) continue;              // lo está atendiendo una persona
+        if (wa.sessions.get(f.session_id)?.status !== 'open') { q.setSeguimientoForzar.run('pendiente', f.session_id, f.jid, 'consigna'); continue; }
+        const nombre = (f.nombre || q.getLead.get(f.session_id, f.jid)?.nombre || q.getChat.get(f.session_id, f.jid)?.name || '').split(' ')[0];
+        const texto = String(s.consignFollowText || DEFAULTS.consignFollowText).replace(/\{nombre\}/g, nombre).replace(/¡Genial, !/g, '¡Genial!');
+        try {
+          await wa.sendText(f.session_id, f.jid, texto, { byBot: true });
+          console.log(`⏰ Cierre de consignación enviado a ${nombre || f.jid}`);
+        } catch (e) { q.setSeguimientoForzar.run('pendiente', f.session_id, f.jid, 'consigna'); console.warn('Cierre de consignación:', e.message); }
+      }
+    };
+    setInterval(() => tick().catch(() => {}), 60 * 1000);
+    // tener la cantidad de autos del Market a mano para el prompt
+    const cargar = () => market.autosMarket(getSettings()).catch(() => {});
+    setTimeout(cargar, 4000); setInterval(cargar, 30 * 60 * 1000);
   }
 
   // Recordatorio por WhatsApp X horas antes de cada cita
