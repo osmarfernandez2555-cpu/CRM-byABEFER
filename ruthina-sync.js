@@ -219,6 +219,10 @@ async function barridoLeads() {
     if (n) console.log(`[Ruthina] Barrido de leads: ${n} tarjeta(s) cargadas o actualizadas`);
   } catch (e) { console.error('[Ruthina] Barrido de leads:', e.message); }
 }
+// Una sola vez: las tarjetas ya cargadas se actualizan con los datos completos (DNI, crédito, cita)
+try {
+  if (!q.getSetting.get('ruthina_resync_v2')) { db.prepare('UPDATE ruthina_envios SET updated_at = 0').run(); q.setSetting.run('ruthina_resync_v2', '1'); }
+} catch (e) { console.error('[Ruthina] resync:', e.message); }
 setTimeout(barridoLeads, 60 * 1000);
 setInterval(barridoLeads, 10 * 60 * 1000);
 
