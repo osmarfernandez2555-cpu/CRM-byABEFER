@@ -383,7 +383,11 @@ ${s.marketEnabled ? (() => { const n = market.marketEstado().total; return n ? `
 Nombre en WhatsApp: ${ctx.nombreWa || 'desconocido'}
 Teléfono: ${ctx.telefono || 'desconocido'}
 ${lead ? 'Datos ya registrados: ' + JSON.stringify(Object.fromEntries(Object.entries(lead).filter(([k, v]) => v && !['session_id', 'jid', 'updated_at'].includes(k)))) : 'Sin datos registrados todavía.'}
-${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; return b?.needs_human ? `IMPORTANTE: antes le pasaste este cliente a un asesor (motivo: ${b.reason || 'sin detalle'}) y todavía nadie del equipo le respondió. Retomá la charla con amabilidad, pedile disculpas por la demora y ayudalo en todo lo que puedas; el equipo ya fue avisado de nuevo. No vuelvas a derivar por el mismo motivo salvo que el cliente insista en hablar con una persona.\n` : ''; })()}${autosCargados.length ? 'Autos de este cliente ya cargados en Tutu Market: ' + autosCargados.join(' · ') + ' (el último es el actual; las fotos que mande van a ese).\n' : ''}${citas.length ? 'Citas activas: ' + citas.map(c => `${c.fecha} ${c.hora} (${c.motivo})`).join(', ') : 'Sin citas activas.'}`;
+${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un asesor (motivo: ${ctx.derivado.motivo}) y está esperando que le escriban. Escuchá con atención el mensaje nuevo (texto o audio) y decidí:
+- Si es un TEMA NUEVO, distinto del motivo de la derivación (por ejemplo pregunta por otro auto, la ubicación, horarios, crédito), atendelo normalmente como siempre. Si ese tema nuevo también necesita un asesor, usá derivar_a_humano con el nuevo motivo.
+- Si es el MISMO tema, o pregunta cuándo le van a responder, o solo insiste: ${ctx.derivado.recordado ? 'ya se lo recordaste antes, así que respondé exactamente [SILENCIO].' : 'recordale una sola vez, con amabilidad y en un mensaje corto, que ya lo pasaste con un asesor y que le escribe a la brevedad. Empezá tu respuesta con la etiqueta [RECORDATORIO] (el sistema la saca antes de mandarla).'} No vuelvas a derivar por el mismo motivo.
+- Si es solo un "ok", "gracias" o un saludo de cierre, respondé exactamente [SILENCIO].
+` : ''}${(() => { const b = ctx.sid !== 'sim' && !ctx.derivado ? q.getBot.get(ctx.sid, ctx.jid) : null; return b?.needs_human ? `IMPORTANTE: antes le pasaste este cliente a un asesor (motivo: ${b.reason || 'sin detalle'}) y todavía nadie del equipo le respondió. Retomá la charla con amabilidad, pedile disculpas por la demora y ayudalo en todo lo que puedas; el equipo ya fue avisado de nuevo. No vuelvas a derivar por el mismo motivo salvo que el cliente insista en hablar con una persona.\n` : ''; })()}${autosCargados.length ? 'Autos de este cliente ya cargados en Tutu Market: ' + autosCargados.join(' · ') + ' (el último es el actual; las fotos que mande van a ese).\n' : ''}${citas.length ? 'Citas activas: ' + citas.map(c => `${c.fecha} ${c.hora} (${c.motivo})`).join(', ') : 'Sin citas activas.'}`;
     return [
       { type: 'text', text: fijo, cache_control: { type: 'ephemeral' } },
       { type: 'text', text: dinamico },
@@ -933,8 +937,13 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
     if (!/@(s\.whatsapp\.net|lid)$/.test(jid)) return false; // nunca en grupos
     if (!this.matchesTest(s, jid)) return false;
     const b = q.getBot.get(sid, jid);
-    if (b && b.paused_until > now()) return false;
+    if (b && b.paused_until > now()) return !!(b.needs_human && b.paused_until !== FOREVER);   // derivado a un asesor: ARA escucha igual
     return true;
+  }
+  // Derivado a un asesor y todavía dentro de las horas de espera
+  enDerivacion(sid, jid) {
+    const b = q.getBot.get(sid, jid);
+    return b && b.needs_human && b.paused_until > now() ? b : null;
   }
 
   // Llamado por cada mensaje nuevo (entrante o saliente)
@@ -976,7 +985,7 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
     if (m.ts < now() - 600) return;          // mensajes viejos que llegan al reconectar
     if (!this.canReply(sid, jid)) return;
     const bh = q.getBot.get(sid, jid);
-    if (bh?.needs_human) {
+    if (bh?.needs_human && bh.paused_until <= now()) {
       const key = sid + '|' + jid + '|' + bh.paused_until;
       this._avisados = this._avisados || new Set();
       if (!this._avisados.has(key)) {
@@ -1010,9 +1019,17 @@ ${(() => { const b = ctx.sid !== 'sim' ? q.getBot.get(ctx.sid, ctx.jid) : null; 
       const s0 = getSettings();
       const ultimo = q.listMsgs.all(sid, jid, Number.MAX_SAFE_INTEGER, 30).find(r => !r.from_me);
       const voz = !!(s0.voiceReplies && ultimo?.type === 'audio' && this.geminiKey());
-      const ctx = { sid, jid, voz, telefono: '+' + jid.split('@')[0], nombreWa: chat?.name || q.getContact.get(sid, jid)?.name };
+      const deriv = this.enDerivacion(sid, jid);
+      const ctx = { sid, jid, voz, telefono: '+' + jid.split('@')[0], nombreWa: chat?.name || q.getContact.get(sid, jid)?.name,
+        derivado: deriv ? { motivo: deriv.reason || 'sin detalle', recordado: !!deriv.recordado } : null };
       await wa.typing(sid, jid, true, voz ? 'recording' : 'composing');
-      const { text, actions } = await this.runAgent(ctx, history, false);
+      let { text, actions } = await this.runAgent(ctx, history, false);
+      // Derivado: si le recordó que ya lo pasó con un asesor, no se lo vuelve a decir (una sola vez por derivación)
+      if (deriv && /\[RECORDATORIO\]/i.test(text || '')) {
+        text = text.replace(/\[RECORDATORIO\]\s*/gi, '').trim();
+        if (deriv.recordado) text = '[SILENCIO]';
+        else { q.setRecordado.run(sid, jid); console.log(`🙋 ARA le recordó a ${ctx.nombreWa || jid.split('@')[0]} que ya está derivado con un asesor`); }
+      }
       if (actions.length) this.emit('actions', { session_id: sid, jid, actions });
       // Si mientras pensaba escribió una persona, no mandamos nada
       const b = q.getBot.get(sid, jid);

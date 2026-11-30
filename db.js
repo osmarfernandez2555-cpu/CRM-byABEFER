@@ -103,6 +103,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS autos_chat (
 
 // Migraciones simples para bases creadas con la versión anterior
 try { db.exec('ALTER TABLE messages ADD COLUMN by_bot INTEGER DEFAULT 0'); } catch {}
+try { db.exec('ALTER TABLE chat_bot ADD COLUMN recordado INTEGER DEFAULT 0'); } catch {} // ya le recordó al cliente que lo derivó
 try { db.exec('ALTER TABLE citas ADD COLUMN recordatorio INTEGER DEFAULT 0'); } catch {} // 0 pendiente, 1 enviado, -1 no corresponde
 
 export const q = {
@@ -166,7 +167,8 @@ export const q = {
 
   getBot: db.prepare('SELECT * FROM chat_bot WHERE session_id = ? AND jid = ?'),
   setBot: db.prepare(`INSERT INTO chat_bot (session_id, jid, paused_until, needs_human, reason) VALUES (@session_id, @jid, @paused_until, @needs_human, @reason)
-    ON CONFLICT(session_id, jid) DO UPDATE SET paused_until = excluded.paused_until, needs_human = excluded.needs_human, reason = excluded.reason`),
+    ON CONFLICT(session_id, jid) DO UPDATE SET paused_until = excluded.paused_until, needs_human = excluded.needs_human, reason = excluded.reason, recordado = 0`),
+  setRecordado: db.prepare('UPDATE chat_bot SET recordado = 1 WHERE session_id = ? AND jid = ?'),
 
   addCita: db.prepare(`INSERT INTO citas (session_id, jid, nombre, telefono, fecha, hora, motivo, vehiculo, notas, estado, created_at)
     VALUES (@session_id, @jid, @nombre, @telefono, @fecha, @hora, @motivo, @vehiculo, @notas, 'pendiente', @created_at)`),
