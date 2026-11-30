@@ -132,6 +132,12 @@ export const q = {
       unread = chats.unread + excluded.unread`),
   setChatName: db.prepare('UPDATE chats SET name = ? WHERE session_id = ? AND jid = ?'),
   resetUnread: db.prepare('UPDATE chats SET unread = 0 WHERE session_id = ? AND jid = ?'),
+  setUnread: db.prepare('UPDATE chats SET unread = ? WHERE session_id = ? AND jid = ?'),
+  // Arreglo del historial: queda leído en el CRM todo chat donde la última palabra la tuvo una persona (desde el celular o el panel)
+  // o donde el último mensaje del cliente ya figura como leído (tildes azules del celular)
+  limpiarLeidos: db.prepare(`UPDATE chats SET unread = 0 WHERE unread > 0 AND (
+      (SELECT m.from_me = 1 AND COALESCE(m.by_bot,0) = 0 FROM messages m WHERE m.session_id = chats.session_id AND m.jid = chats.jid ORDER BY m.ts DESC LIMIT 1)
+      OR (SELECT m.status >= 4 FROM messages m WHERE m.session_id = chats.session_id AND m.jid = chats.jid AND m.from_me = 0 ORDER BY m.ts DESC LIMIT 1))`),
   listChats: db.prepare(`SELECT c.*, s.name AS session_name, b.paused_until, b.needs_human,
       (SELECT m.id FROM messages m WHERE m.session_id = c.session_id AND m.jid = c.jid ORDER BY m.ts DESC LIMIT 1) AS last_id,
       (SELECT m.status FROM messages m WHERE m.session_id = c.session_id AND m.jid = c.jid ORDER BY m.ts DESC LIMIT 1) AS last_status

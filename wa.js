@@ -90,6 +90,7 @@ class WAManager extends EventEmitter {
   emitState(id) { this.emit('session', this.state(id)); }
 
   async startAll() {
+    try { const n = q.limpiarLeidos.run().changes; if (n) console.log(`👁️ ${n} chat(s) marcados como leídos (ya estaban leídos en el celular)`); } catch (e) { console.error('limpiarLeidos', e.message); }
     for (const r of q.listSessions.all()) {
       // Solo reconecta automáticamente los que ya estaban vinculados
       if (fs.existsSync(path.join(DATA_DIR, 'auth', r.id, 'creds.json'))) this.start(r.id).catch(e => logger.error(e));
@@ -155,6 +156,8 @@ class WAManager extends EventEmitter {
         if (phone) q.setSessionPhone.run(phone, id);
         this.emitState(id);
         this.loadGroups(id, sock).catch(() => {});
+        // Pedirle al celular el estado de sus chats (leídos/no leídos marcados en el teléfono)
+        setTimeout(() => sock.resyncAppState?.(['regular_high', 'regular_low', 'regular'], false).catch(() => {}), 15000);
       }
       if (u.connection === 'close') {
         const code = u.lastDisconnect?.error?.output?.statusCode;
@@ -184,13 +187,18 @@ class WAManager extends EventEmitter {
       for (const m of messages || []) {
         try { await this.saveMessage(id, sock, m, { live: false }); } catch {}
       }
+      // El historial trae cuántos no leídos tiene cada chat EN EL CELULAR: el CRM queda igual (0 = leído en el celular)
       for (const c of chats || []) {
-        if (!c.unreadCount) continue;
+        if (!c?.id || typeof c.unreadCount !== 'number') continue;
         const jid = await this.resolveJid(sock, c.id);
-        q.upsertChat.run({ session_id: id, jid, name: null, is_group: jid.endsWith('@g.us') ? 1 : 0, last_ts: 0, last_preview: null, last_from_me: 0, unread: 0 });
-        const ch = q.getChat.get(id, jid);
-        if (ch && ch.unread === 0) q.upsertChat.run({ ...ch, unread: c.unreadCount, last_ts: 0 });
+        const n = Math.max(0, c.unreadCount);
+        if (!q.getChat.get(id, jid)) {
+          if (!n) continue;
+          q.upsertChat.run({ session_id: id, jid, name: null, is_group: jid.endsWith('@g.us') ? 1 : 0, last_ts: 0, last_preview: null, last_from_me: 0, unread: 0 });
+        }
+        q.setUnread.run(n, id, jid);
       }
+      q.limpiarLeidos.run();
       this.emit('refresh', { sessionId: id });
     });
 
@@ -302,6 +310,8 @@ class WAManager extends EventEmitter {
       });
     }
     if (!inserted || !live) return;
+    // Una persona respondió (desde el celular o el panel, no ARA): ese chat ya está leído
+    if (fromMe && !row.by_bot) q.resetUnread.run(sid, jid);
 
     const { raw, ...pub } = row;
     this.emit('message', { message: pub, chat: { ...q.getChat.get(sid, jid), session_name: q.getSession.get(sid)?.name } });
