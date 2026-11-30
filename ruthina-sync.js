@@ -39,7 +39,7 @@ function sesionDeAra(sid) {
 // Qué significa cada resultado (se muestra debajo de la foto en el panel)
 const DETALLE = {
   ok: 'Publicada en Tutu Market', revisar: 'En revisión manual en Tutu Market', pendiente: 'Subida, la está revisando la IA de Tutu Market',
-  repetida: 'Ya estaba subida', tope: 'Ese cliente ya tiene 15 fotos (tope)', filtrada: 'Tutu Market la descartó: no es un vehículo',
+  repetida: 'Ya estaba subida', movida: 'Pasada al auto que corresponde', tope: 'Ese cliente ya tiene 15 fotos (tope)', filtrada: 'Tutu Market la descartó: no es un vehículo',
   apagado: 'No se sube: ARA no trabaja en este celular (o RUTHINA_SYNC=0)', sin_telefono: 'No se sube: chat sin número de teléfono',
   falta_clave: 'No se sube: falta la variable MARKET_KEY en Railway', formato: 'No se sube: formato de imagen no admitido',
 };
@@ -52,12 +52,12 @@ function registrar(sid, jid, msgId, res) {
 }
 
 // 1) Foto de un cliente -> Tutu Market (forzar: desde el botón del panel, sin mirar celular ni antigüedad)
-export async function subirFotoMarket(sid, jid, buf, mime, msgId, { forzar = false } = {}) {
-  const r = await subirFotoMarketReal(sid, jid, buf, mime, forzar);
+export async function subirFotoMarket(sid, jid, buf, mime, msgId, { forzar = false, stockId = null } = {}) {
+  const r = await subirFotoMarketReal(sid, jid, buf, mime, forzar, stockId);
   registrar(sid, jid, msgId, r);
   return r;
 }
-async function subirFotoMarketReal(sid, jid, buf, mime, forzar) {
+async function subirFotoMarketReal(sid, jid, buf, mime, forzar, stockId) {
   if (!activo() || (!forzar && !sesionDeAra(sid))) return 'apagado';
   const tel = telDe(jid);
   if (!jid?.endsWith('@s.whatsapp.net') || !telValido(tel)) return 'sin_telefono';
@@ -69,12 +69,12 @@ async function subirFotoMarketReal(sid, jid, buf, mime, forzar) {
     const r = await fetch(ruthinaUrl() + '/api/market/fotos-wa', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-market-key': key },
       // stock_id: el auto que el cliente está cargando ahora en este chat (las fotos van a ese auto y no a otro suyo)
-      body: JSON.stringify({ telefono: tel, mime: m, base64: Buffer.from(buf).toString('base64'), stock_id: q.autoActual.get(sid, jid)?.stock_id || null }),
+      body: JSON.stringify({ telefono: tel, mime: m, base64: Buffer.from(buf).toString('base64'), stock_id: stockId || q.autoActual.get(sid, jid)?.stock_id || null }),
       signal: AbortSignal.timeout(60000),
     });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { console.error('[Ruthina] El Market rechazó la foto:', d.error || r.status); return 'rechazada:' + (d.error || r.status); }
-    const est = d.repetida ? 'repetida' : d.ignorada ? 'tope' : d.filtrada ? 'filtrada' : d.estado || 'ok';
+    const est = d.movida ? 'movida' : d.repetida ? 'repetida' : d.ignorada ? 'tope' : d.filtrada ? 'filtrada' : d.estado || 'ok';
     console.log(`[Ruthina] Foto de ${tel} -> Market: ${est}${d.filtrada ? ' (no es un vehículo, no se publica)' : ''}`);
     return est;
   } catch (e) { console.error('[Ruthina] No se pudo subir la foto:', e.message); return 'error:' + e.message; }

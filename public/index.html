@@ -1133,7 +1133,7 @@ async function openAutos() {
     .filter(g => g.id || g.fotos.length);
   if (!grupos.length) grupos.push({ id: null, auto: 'Sin autos ni fotos todavía', fotos: [] });
   const opciones = (sel) => `<option value="">Mover a…</option>` + d.autos.filter(a => a.id !== sel).map(a => `<option value="${a.id}">#${a.id} ${esc(a.auto)}</option>`).join('');
-  const barra = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><button class="btn" id="cargarAutoBtn">🤖 Cargar auto desde la charla</button><span style="color:var(--muted);font-size:12px">La IA lee los últimos mensajes, carga el auto con sus datos (o actualiza si ya existe ese modelo) y le pasa las fotos sin auto asignado.</span></div>`;
+  const barra = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><button class="btn" id="cargarAutoBtn">🤖 Cargar autos desde la charla</button><span style="color:var(--muted);font-size:12px">La IA lee la charla y las fotos de los últimos 2 días, carga cada auto con sus datos (o actualiza el que ya existe) y pone cada foto en su auto.</span></div>`;
   body.innerHTML = barra + `<p style="margin:0 0 10px;color:var(--muted)">Cada auto del cliente es una publicación aparte. Borrá las fotos que no van o pasalas al auto que corresponde. Las fotos "sin auto asignado" son de antes y se muestran en todos sus autos.</p>` +
     grupos.map(g => `<div class="af-auto"><h4>${g.id ? `#${g.id} ${esc(g.auto)}` : '📎 ' + esc(g.auto)} ${g.id && g.id === d.actual ? '<span class="tag">las próximas fotos van acá</span>' : g.id ? `<button class="btn ghost" style="padding:3px 8px;font-size:11px" data-actual="${g.id}" data-auto="${esc(g.auto)}">Que las próximas fotos vayan acá</button>` : ''} <span style="font-weight:400;color:var(--muted)">${g.fotos.length} foto(s)</span></h4>
       <div class="af-g">${g.fotos.map(f => `<div class="af-f ${f.estado === 'ok' ? '' : 'no'}"><a href="/api/ruthina/foto/${f.id}" target="_blank"><img src="/api/ruthina/foto/${f.id}" loading="lazy"></a>
@@ -1149,13 +1149,11 @@ async function openAutos() {
     try { await api(`/api/ruthina/foto/${sel.dataset.mover}/asignar`, { method: 'POST', body: { stock_id: Number(sel.value) } }); toast('✓ Foto movida'); openAutos(); } catch (e) { toast('✗ ' + e.message); }
   });
   $('#cargarAutoBtn').onclick = async () => {
-    const b = $('#cargarAutoBtn'); b.disabled = true; b.textContent = '🤖 Leyendo la charla…';
+    const b = $('#cargarAutoBtn'); b.disabled = true; b.textContent = '🤖 Mirando la charla y las fotos…';
     try {
       const r = await api('/api/ruthina/cargar-auto', { method: 'POST', body: { session: c.session_id, jid: c.jid } });
-      const D = r.datos || {};
-      alert(`${r.accion === 'actualizado' ? '✓ Auto actualizado' : '✓ Auto nuevo cargado'} en Ruthina (#${r.id}): ${r.auto}\n` +
-        [D.km && `Km: ${D.km}`, D.color && `Color: ${D.color}`, D.precio_pedido && `Pretende: ${D.precio_pedido} ${D.moneda || ''}`, D.consignacion && `Consigna: ${D.consignacion}`].filter(Boolean).join(' · ') +
-        `\nFotos sin asignar que pasaron a este auto: ${r.fotos_asignadas}${r.error_fotos ? ' (error: ' + r.error_fotos + ')' : ''}`);
+      alert(`La IA miró ${r.fotos_leidas} foto(s) de los últimos 2 días.\n\n` + r.autos.map(a => a.error ? `✗ ${a.auto}: ${a.error}` : `${a.accion === 'guardado' ? '✓ Nuevo' : '✓ Actualizado'} #${a.id} ${a.auto} → ${a.fotos} foto(s)`).join('\n') +
+        (r.sin_auto ? `\n\n${r.sin_auto} foto(s) no son de ningún auto: quedaron como estaban.` : ''));
     } catch (e) { alert('✗ ' + e.message); }
     openAutos();
   };

@@ -214,7 +214,7 @@ for (const accion of ['borrar', 'asignar']) {
 app.post('/api/ruthina/cargar-auto', guard, wrap(async (req, res) => {
   const { session, jid } = req.body || {};
   if (!session || !jid) return res.status(400).json({ error: 'Faltan datos' });
-  res.json(await ara.cargarAutoDesdeChat(session, jid));
+  res.json(await ara.ordenarAutosDesdeChat(session, jid));
 }));
 // Elegir a qué auto van las próximas fotos de este chat
 app.post('/api/ruthina/auto-actual', guard, wrap(async (req, res) => {
