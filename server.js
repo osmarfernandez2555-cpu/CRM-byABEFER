@@ -293,7 +293,7 @@ const emitir = (ev, d) => {
   else if (ev === 'citas' || ev === 'arasettings') io.emit(ev, d);   // avisos sin datos de clientes
   else io.to('admin').emit(ev, d);
 };
-for (const ev of ['session', 'message', 'media', 'status', 'refresh', 'removed', 'msgupdate']) {
+for (const ev of ['session', 'message', 'media', 'status', 'refresh', 'removed', 'msgupdate', 'chatread']) {
   wa.on(ev, (data) => emitir(ev, data));
 }
 for (const ev of ['bot', 'cita', 'citas', 'lead', 'actions', 'araerror', 'credito', 'recordatorio', 'tutumatch', 'reinicio']) {

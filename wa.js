@@ -202,6 +202,20 @@ class WAManager extends EventEmitter {
         if (update?.status != null) {
           q.setMsgStatus.run(update.status, id, key.id);
           this.emit('status', { sessionId: id, id: key.id, status: update.status });
+          // Mensaje del cliente marcado como leído (status 4) = lo leyeron en el celular: se marca leído también en el CRM
+          if (update.status >= 4 && !key.fromMe) {
+            const row = q.getMsg.get(id, key.id);
+            if (row?.jid) this.leidoEnCelular(id, row.jid);
+          }
+        }
+      }
+    });
+    // Chat leído en el celular (WhatsApp sincroniza unreadCount = 0 a los dispositivos vinculados)
+    sock.ev.on('chats.update', async (ups) => {
+      for (const c of ups || []) {
+        if (c?.id && c.unreadCount === 0) {
+          const jid = await this.resolveJid(sock, c.id).catch(() => c.id);
+          this.leidoEnCelular(id, jid);
         }
       }
     });
@@ -393,16 +407,18 @@ class WAManager extends EventEmitter {
     return this.afterSend(sid, sock, sent, buf);
   }
 
+  // Abrir un chat en el CRM: se marca leído SOLO en el CRM. No se manda el "visto" a WhatsApp,
+  // así en el celular el chat sigue como no leído (y el cliente no ve los tildes azules).
   async markRead(sid, jid) {
-    const chat = q.getChat.get(sid, jid);
     q.resetUnread.run(sid, jid);
-    const s = this.sessions.get(sid);
-    if (!chat?.unread || s?.status !== 'open') return;
-    const rows = q.listMsgs.all(sid, jid, Number.MAX_SAFE_INTEGER, Math.min(chat.unread, 50)).filter(r => !r.from_me);
-    const keys = rows.map(r => {
-      try { return JSON.parse(q.getMsg.get(sid, r.id).raw, BufferJSON.reviver).key; } catch { return null; }
-    }).filter(Boolean);
-    if (keys.length) await s.sock.readMessages(keys).catch(() => {});
+  }
+
+  // Lo leyeron en el celular: también queda leído en el CRM
+  leidoEnCelular(sid, jid) {
+    const ch = q.getChat.get(sid, jid);
+    if (!ch?.unread) return;
+    q.resetUnread.run(sid, jid);
+    this.emit('chatread', { sessionId: sid, jid });
   }
 
   async checkNumber(sid, phone) {

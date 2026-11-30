@@ -602,6 +602,7 @@ function connectSocket() {
   socket.on('message', ({ message, chat }) => {
     const i = S.chats.findIndex(c => c.session_id === chat.session_id && c.jid === chat.jid);
     if (i >= 0) S.chats.splice(i, 1);
+    chat.last_id = message.id; chat.last_status = message.status;
     if (S.current === 'all' || S.current === chat.session_id) S.chats.unshift(chat);
     const isActive = S.active && S.active.session_id === message.session_id && S.active.jid === message.jid;
     if (isActive) {
@@ -646,7 +647,13 @@ function connectSocket() {
   socket.on('lead', () => { if (araTab === 'leads') loadLeads(); });
   socket.on('araerror', (e) => toast('⚠️ ARA no pudo responder: ' + e.error));
   socket.on('arasettings', (st) => { S.ara.enabled = st.enabled; renderRail(); renderPill(); });
+  socket.on('chatread', ({ sessionId, jid }) => {
+    const c = S.chats.find(x => x.session_id === sessionId && x.jid === jid);
+    if (c && c.unread) { c.unread = 0; renderChats(); renderRail(); }
+  });
   socket.on('status', ({ sessionId, id, status }) => {
+    const lc = S.chats.find(x => x.session_id === sessionId && x.last_id === id);
+    if (lc) { lc.last_status = Math.max(lc.last_status || 0, status); renderChats(); }
     const m = S.msgs.find(x => x.session_id === sessionId && x.id === id);
     if (m) { m.status = Math.max(m.status || 0, status); const el = document.querySelector(`[data-mid="${CSS.escape(id)}"] .ticks`); if (el) el.outerHTML = ticks(m); }
   });
@@ -723,7 +730,7 @@ function renderChats() {
       <div class="chat-main">
         <div class="row"><span class="chat-name">${esc(name)}</span><span class="chat-time ${c.unread ? 'unread' : ''}">${c.last_ts ? fmtTime(c.last_ts, true) : ''}</span></div>
         <div class="row" style="margin-top:3px">
-          <span class="chat-prev">${c.last_from_me ? '✓ ' : ''}${esc(c.last_preview || '')}</span>
+          <span class="chat-prev">${c.last_from_me ? ticks({ from_me: 1, status: c.last_status }) + ' ' : ''}${esc(c.last_preview || '')}</span>
           ${c.needs_human ? '<span class="tag human">🙋 Asesor</span>' : ''}
           ${multi ? `<span class="tag">${esc(c.session_name || '')}</span>` : ''}
           ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}

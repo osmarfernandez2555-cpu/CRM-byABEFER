@@ -132,7 +132,10 @@ export const q = {
       unread = chats.unread + excluded.unread`),
   setChatName: db.prepare('UPDATE chats SET name = ? WHERE session_id = ? AND jid = ?'),
   resetUnread: db.prepare('UPDATE chats SET unread = 0 WHERE session_id = ? AND jid = ?'),
-  listChats: db.prepare(`SELECT c.*, s.name AS session_name, b.paused_until, b.needs_human FROM chats c
+  listChats: db.prepare(`SELECT c.*, s.name AS session_name, b.paused_until, b.needs_human,
+      (SELECT m.id FROM messages m WHERE m.session_id = c.session_id AND m.jid = c.jid ORDER BY m.ts DESC LIMIT 1) AS last_id,
+      (SELECT m.status FROM messages m WHERE m.session_id = c.session_id AND m.jid = c.jid ORDER BY m.ts DESC LIMIT 1) AS last_status
+    FROM chats c
     JOIN sessions s ON s.id = c.session_id
     LEFT JOIN chat_bot b ON b.session_id = c.session_id AND b.jid = c.jid
     WHERE (@session_id IS NULL OR c.session_id = @session_id) AND c.last_ts > 0
