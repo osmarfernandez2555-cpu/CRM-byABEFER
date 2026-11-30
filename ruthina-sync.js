@@ -110,17 +110,22 @@ export async function cargarAutoAStock({ stockId, tel, nombre, marca, modelo, ve
   } catch (e) { console.error('[Ruthina] No se pudo cargar el auto:', e.message); return { ok: false, error: e.message }; }
 }
 
-// 3) Cliente que quiere comprar -> tarjeta en el buscador de clientes de Ruthina (crea o actualiza la misma)
-export async function enviarClienteCompra(sid, jid, d) {
+// 3) Todo contacto que atiende ARA (Tutu Match) -> tarjeta en el buscador de clientes de Ruthina, SIN asesor asignado,
+//    para que Abel lo derive a un vendedor. Crea o actualiza siempre la misma tarjeta.
+//    Compra: modelo que busca. Venta/consignación/tasación: queda como "Vende: <auto>" (el auto va aparte al stock).
+export async function enviarClienteCompra(sid, jid, d, nombreWa) {
   if (!activo()) return false;
   const tel = telDe(jid);
-  const modelo = limpio(d.vehiculo_interes);
-  const nombre = limpio(d.nombre);
-  if (!jid?.endsWith('@s.whatsapp.net') || !telValido(tel) || !modelo || !nombre) return false;
+  if (!jid?.endsWith('@s.whatsapp.net') || !telValido(tel)) return false;
+  d = d || {};
+  const vende = /consign|tasa|vend/i.test(d.interes || '') || (!limpio(d.vehiculo_interes) && !!limpio(d.usado_entrega) && !/compra|financ/i.test(d.interes || ''));
+  const nombre = limpio(d.nombre) || limpio(nombreWa) || `Sin nombre (${tel})`;
+  const modelo = vende ? ('Vende: ' + (limpio(d.usado_entrega) || 'auto a definir')).slice(0, 120) : (limpio(d.vehiculo_interes) || 'Sin especificar');
+  const etiqueta = vende ? 'QUIERE VENDER / CONSIGNAR' : /financ/i.test(d.interes || '') ? 'QUIERE FINANCIAR' : /compra/i.test(d.interes || '') ? 'QUIERE COMPRAR' : 'CONSULTA';
   const body = {
     nombre, telefono: tel, modelo, presupuesto: soloNum(d.presupuesto) || '',
-    notas: ['Cargado automático por ARA (WhatsApp)', limpio(d.financiacion) && 'Financiación: ' + limpio(d.financiacion), limpio(d.notas)].filter(Boolean).join(' | '),
-    tiene_permuta: limpio(d.usado_entrega) ? 'si' : 'no', auto_permuta: limpio(d.usado_entrega),
+    notas: [`🤖 Lead de ARA / Tutu Match (WhatsApp): ${etiqueta}`, limpio(d.financiacion) && 'Financiación: ' + limpio(d.financiacion), limpio(d.notas)].filter(Boolean).join(' | '),
+    tiene_permuta: !vende && limpio(d.usado_entrega) ? 'si' : 'no', auto_permuta: !vende ? limpio(d.usado_entrega) : '',
   };
   try {
     const previo = db.prepare('SELECT ruthina_id FROM ruthina_envios WHERE session_id=? AND jid=? AND tipo=?').get(sid, jid, 'compra');
@@ -134,10 +139,36 @@ export async function enviarClienteCompra(sid, jid, d) {
     if (!r.ok) { console.error('[Ruthina] Error al cargar el cliente:', dd.error || r.status); return false; }
     db.prepare(`INSERT INTO ruthina_envios (session_id, jid, tipo, ruthina_id, updated_at) VALUES (?,?,?,?,?)
       ON CONFLICT(session_id, jid, tipo) DO UPDATE SET ruthina_id=excluded.ruthina_id, updated_at=excluded.updated_at`).run(sid, jid, 'compra', dd.id || null, Date.now());
-    console.log(`[Ruthina] Cliente ${tel} cargado en Ruthina: ${nombre} · ${modelo}`);
+    console.log(`[Ruthina] Lead ${tel} cargado en Ruthina (${etiqueta}): ${nombre} · ${modelo}`);
     return true;
   } catch (e) { console.error('[Ruthina] No se pudo cargar el cliente:', e.message); return false; }
 }
+
+// Red de seguridad: cada 10 minutos carga en Ruthina los contactos que ARA atendió y todavía no son una tarjeta
+// (aunque ARA no haya llegado a registrar datos), y actualiza las tarjetas cuyos datos cambiaron.
+async function barridoLeads() {
+  if (!activo()) return;
+  try {
+    const desde = Math.floor(Date.now() / 1000) - 2 * 86400;
+    const hace15 = Math.floor(Date.now() / 1000) - 15 * 60;
+    const atendidos = db.prepare(`SELECT DISTINCT session_id, jid FROM messages WHERE by_bot = 1 AND ts > ? AND jid LIKE '%@s.whatsapp.net'`).all(desde);
+    let n = 0;
+    for (const { session_id: sid, jid } of atendidos) {
+      if (!sesionDeAra(sid)) continue;
+      const lead = q.getLead.get(sid, jid);
+      const env = db.prepare('SELECT updated_at FROM ruthina_envios WHERE session_id=? AND jid=? AND tipo=?').get(sid, jid, 'compra');
+      const ultimo = db.prepare('SELECT MAX(ts) AS t FROM messages WHERE session_id=? AND jid=?').get(sid, jid)?.t || 0;
+      if (ultimo > hace15) continue;                                   // la charla sigue activa: se espera a que termine
+      if (env && (!lead || (lead.updated_at || 0) * 1000 <= env.updated_at)) continue; // ya está cargado y sin cambios
+      const nombreWa = q.getChat.get(sid, jid)?.name || q.getContact.get(sid, jid)?.name;
+      if (await enviarClienteCompra(sid, jid, lead || {}, nombreWa)) n++;
+      if (n >= 20) break;
+    }
+    if (n) console.log(`[Ruthina] Barrido de leads: ${n} tarjeta(s) cargadas o actualizadas`);
+  } catch (e) { console.error('[Ruthina] Barrido de leads:', e.message); }
+}
+setTimeout(barridoLeads, 60 * 1000);
+setInterval(barridoLeads, 10 * 60 * 1000);
 
 // ¿El auto de este cliente está cargado en el stock de Ruthina? (sin eso las fotos no se ven en el Market)
 export async function autoEnRuthina(jid) {

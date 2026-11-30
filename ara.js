@@ -910,7 +910,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       });
       this.emit('lead', { session_id: sid, jid });
       const L = q.getLead.get(sid, jid);
-      if (L && L.interes === 'compra') ruthina.enviarClienteCompra(sid, jid, L).catch(() => {});
+      if (L) ruthina.enviarClienteCompra(sid, jid, L, ctx.nombreWa).catch(() => {});   // todo lead (compra o venta) va a Ruthina para derivarlo a un vendedor
       return { ok: true };
     }
     if (name === 'derivar_a_humano') {
