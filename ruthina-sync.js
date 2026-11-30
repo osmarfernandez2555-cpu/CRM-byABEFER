@@ -112,7 +112,7 @@ export async function cargarAutoAStock({ stockId, tel, nombre, marca, modelo, ve
 
 // Datos que ARA ya juntó de este cliente: DNI y resultado del crédito (titular y segundo DNI) y la cita agendada.
 function datosCompletos(sid, jid) {
-  const out = { dniTitular: '', sexo: '', garante: null, lineas: [] };
+  const out = { dniTitular: '', sexo: '', garante: null, lineas: [], visita: '' };
   try {
     const filas = db.prepare('SELECT * FROM creditos WHERE session_id=? AND jid=? ORDER BY id DESC').all(sid, jid);
     const ultimo = (rol) => filas.find(f => (f.rol || 'titular') === rol);
@@ -136,16 +136,17 @@ function datosCompletos(sid, jid) {
     const citas = q.citasDeChat.all(sid, jid) || [];
     for (const c of citas) {
       const [a, m, d] = String(c.fecha || '').split('-');
+      if (!out.visita) out.visita = `${d}/${m}/${a} a las ${c.hora} hs`;
       out.lineas.unshift(`📅 CITA AGENDADA: ${d}/${m}/${a} a las ${c.hora} hs en el Polo 52${c.motivo ? ' · ' + c.motivo : ''}${c.vehiculo ? ' · ' + c.vehiculo : ''}${c.notas ? ' · ' + c.notas : ''}`);
     }
   } catch (e) { console.error('[Ruthina] datos del cliente:', e.message); }
   return out;
 }
 // Cita y crédito en Observaciones de la tarjeta (reemplaza solo las líneas de ARA, no toca las de los bancos ni las del vendedor)
-async function ponerObservaciones(id, lineas) {
-  if (!id || !lineas?.length) return;
+async function ponerObservaciones(id, lineas, visita = '') {
+  if (!id) return;
   try {
-    await fetch(`${ruthinaUrl()}/api/clientes/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ obs_ara: lineas.join('\n') }), signal: AbortSignal.timeout(30000) });
+    await fetch(`${ruthinaUrl()}/api/clientes/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ obs_ara: (lineas || []).join('\n'), visita_ara: visita }), signal: AbortSignal.timeout(30000) });
   } catch (e) { console.error('[Ruthina] No se pudieron poner las observaciones:', e.message); }
 }
 
@@ -168,7 +169,7 @@ export async function enviarClienteCompra(sid, jid, d, nombreWa) {
     notas: [`🤖 Lead de ARA / Tutu Match (WhatsApp): ${etiqueta}`, limpio(d.financiacion) && 'Financiación: ' + limpio(d.financiacion), limpio(d.notas)].filter(Boolean).join(' | '),
     tiene_permuta: limpio(d.usado_entrega) ? 'si' : 'no', auto_permuta: limpio(d.usado_entrega),
   };
-  const { dniTitular, sexo, garante, lineas } = datosCompletos(sid, jid);
+  const { dniTitular, sexo, garante, lineas, visita } = datosCompletos(sid, jid);
   if (dniTitular) { body.dni = dniTitular; if (sexo) body.sexo = sexo; }
   if (garante) { body.tiene_garantes = 'si'; body.dni_garante = garante.dni; body.nombre_garante = garante.nombre || ''; }
   try {
@@ -178,7 +179,7 @@ export async function enviarClienteCompra(sid, jid, d, nombreWa) {
       const pd = await pr.json().catch(() => ({}));
       if (pr.ok && pd.updated !== 0) {
         db.prepare('UPDATE ruthina_envios SET updated_at=? WHERE session_id=? AND jid=? AND tipo=?').run(Date.now(), sid, jid, 'compra');
-        await ponerObservaciones(previo.ruthina_id, lineas);
+        await ponerObservaciones(previo.ruthina_id, lineas, visita);
         return true;
       }
     }
@@ -188,7 +189,7 @@ export async function enviarClienteCompra(sid, jid, d, nombreWa) {
     db.prepare(`INSERT INTO ruthina_envios (session_id, jid, tipo, ruthina_id, updated_at) VALUES (?,?,?,?,?)
       ON CONFLICT(session_id, jid, tipo) DO UPDATE SET ruthina_id=excluded.ruthina_id, updated_at=excluded.updated_at`).run(sid, jid, 'compra', dd.id || null, Date.now());
     console.log(`[Ruthina] Lead ${tel} cargado en Ruthina (${etiqueta}): ${nombre} · ${modelo}`);
-    await ponerObservaciones(dd.id, lineas);
+    await ponerObservaciones(dd.id, lineas, visita);
     return true;
   } catch (e) { console.error('[Ruthina] No se pudo cargar el cliente:', e.message); return false; }
 }
