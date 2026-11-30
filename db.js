@@ -103,6 +103,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS autos_chat (
 
 // Migraciones simples para bases creadas con la versión anterior
 try { db.exec('ALTER TABLE messages ADD COLUMN by_bot INTEGER DEFAULT 0'); } catch {}
+try { db.exec('ALTER TABLE leads ADD COLUMN visita TEXT'); } catch {}   // visita acordada sin hora exacta (día y mañana/tarde)
 try { db.exec('ALTER TABLE chat_bot ADD COLUMN recordado INTEGER DEFAULT 0'); } catch {} // ya le recordó al cliente que lo derivó
 try { db.exec('ALTER TABLE citas ADD COLUMN recordatorio INTEGER DEFAULT 0'); } catch {} // 0 pendiente, 1 enviado, -1 no corresponde
 

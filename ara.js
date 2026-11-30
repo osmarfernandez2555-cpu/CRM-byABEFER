@@ -219,6 +219,20 @@ const TOOLS = [
     },
   },
   {
+    name: 'registrar_visita',
+    description: 'Anota que el cliente va a venir al Polo 52 cuando NO hay un horario exacto confirmado, pero sí sabés si viene a la mañana o a la tarde. Siempre hay que saber, como mínimo, mañana o tarde: si no lo dijo, preguntaselo. Si tenés día y hora exacta, usá agendar_cita en cambio.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        franja: { type: 'string', enum: ['mañana', 'tarde'], description: 'Momento del día en que viene' },
+        fecha: { type: 'string', description: 'Fecha en formato AAAA-MM-DD, si el cliente dijo el día' },
+        nombre: { type: 'string' },
+        notas: { type: 'string', description: 'Datos útiles para el vendedor (qué auto quiere ver, etc.)' },
+      },
+      required: ['franja'],
+    },
+  },
+  {
     name: 'cancelar_cita',
     description: 'Cancela las citas pendientes de este cliente (por ejemplo para reprogramar: cancelás y agendás una nueva).',
     input_schema: { type: 'object', properties: { motivo: { type: 'string' } } },
@@ -361,6 +375,7 @@ ${s.sendPhotos ? '- Si el cliente pide fotos o se interesa por una unidad concre
 ` : ''}${s.contract ? `- CONTRATO DE CONSIGNACIÓN (CONFIDENCIAL): usalo solo para entender las condiciones y responder dudas y objeciones con tus propias palabras, en lenguaje simple. NUNCA lo envíes, no lo copies ni lo cites textual, no menciones cláusulas ni números de cláusula, no digas "según el contrato" y no ofrezcas mandarlo. Si el cliente pide ver o recibir el contrato, decile que el asesor se lo muestra y se lo explica en la agencia antes de firmar.
 - Respondé siempre con la verdad y sin contradecir el contrato. Si el cliente pregunta por costos, plazos, exclusividad, retiro del auto o cómo y cuándo cobra, contestale lo que corresponda de forma clara y breve; no escondas una condición que pregunta directamente. Usá los beneficios (precio asegurado, alistamiento y fotos profesionales, publicación en la web, redes y portales, gestoría, poder seguir usando el auto mientras se vende) para responder objeciones y convencer.
 ` : ''}- Usá registrar_lead cada vez que el cliente te dé datos útiles (nombre, interés, presupuesto, usado, financiación).
+- VISITA: cuando el cliente diga que va a venir o quiere pasar por la agencia, tenés que dejarlo registrado SIEMPRE. Con día y hora exactos, usá agendar_cita. Si no hay hora exacta, preguntale como mínimo si viene a la mañana o a la tarde y usá registrar_visita. Nunca dejes una visita sin anotar.
 - Para agendar usá agendar_cita solo después de que el cliente confirme día y hora. Después de registrarla, confirmale día, hora y la dirección.
 ${s.mapsUrl ? `- UBICACIÓN: cuando confirmes una cita o el cliente pregunte dónde están o cómo llegar, mandale el link de Google Maps: ${s.mapsUrl}` : ''}
 - NUNCA le pidas al cliente que traiga algo a la cita (título, cédula, 08, VTV, informe de dominio, DNI, recibos, llaves, ni ningún papel) ni que mande documentos. Solo tiene que venir. La ÚNICA excepción: si quiere vender o consignar su auto, sí podés pedirle fotos del VEHÍCULO (frente, costados, atrás, interior, tablero), nunca fotos de documentos ni de personas.
@@ -873,9 +888,22 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       q.setSeguimiento.run(sid, jid, 'consigna', now(), 'pendiente', input.nombre || ctx.nombreWa || null);
       return { ok: true, nota: `Si no responde en ${s.consignFollowMinutes} minutos, el sistema le manda el mensaje de cierre.` };
     }
+    if (name === 'registrar_visita') {
+      if (simulate) return { ok: true, simulado: true, mensaje: 'Visita anotada (simulación, no se guardó)' };
+      const franja = /tard/i.test(input.franja || '') ? 'tarde' : /ma(ñ|n)ana/i.test(input.franja || '') ? 'mañana' : '';
+      if (!franja) return { ok: false, error: 'Preguntale al cliente si viene a la mañana o a la tarde' };
+      let dia = '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(input.fecha || '')) { const [a, m, d] = input.fecha.split('-'); dia = `${d}/${m}/${a} `; }
+      q.upsertLead.run({ session_id: sid, jid, nombre: input.nombre || null, interes: null, vehiculo_interes: null, presupuesto: null, usado_entrega: null, financiacion: null, notas: input.notas ? String(input.notas).slice(0, 300) : null, updated_at: now() });
+      db.prepare('UPDATE leads SET visita = ? WHERE session_id = ? AND jid = ?').run(`${dia}por la ${franja}`, sid, jid);
+      this.emit('lead', { session_id: sid, jid });
+      { const L = q.getLead.get(sid, jid); if (L) ruthina.enviarClienteCompra(sid, jid, L, ctx.nombreWa).catch(() => {}); }   // la tarjeta pasa a Visita
+      return { ok: true, mensaje: 'Visita anotada', instruccion: 'Confirmale al cliente que lo esperás ' + (dia ? 'ese día ' : '') + 'por la ' + franja + ' en el Polo 52 y que un asesor lo recibe.' };
+    }
     if (name === 'cancelar_cita') {
       if (simulate) return { ok: true, simulado: true };
       const n = q.cancelCitasChat.run(sid, jid).changes;
+      db.prepare("UPDATE leads SET visita = NULL WHERE session_id = ? AND jid = ?").run(sid, jid);
       this.emit('citas', {});
       return { ok: true, canceladas: n };
     }

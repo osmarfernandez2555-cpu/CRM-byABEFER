@@ -134,6 +134,10 @@ function datosCompletos(sid, jid) {
       out.lineas.push(`💳 Segundo DNI / garante${g.nombre ? ' ' + g.nombre : ''} (DNI ${dniDe(g)}): ${estadoTxt(g)}`);
     }
     const citas = q.citasDeChat.all(sid, jid) || [];
+    if (!citas.length) {   // visita sin hora exacta: como mínimo "por la mañana" o "por la tarde"
+      const v = q.getLead.get(sid, jid)?.visita;
+      if (v) { out.visita = v; out.lineas.unshift(`📅 VISITA ACORDADA: ${v} en el Polo 52`); }
+    }
     for (const c of citas) {
       const [a, m, d] = String(c.fecha || '').split('-');
       if (!out.visita) out.visita = `${d}/${m}/${a} a las ${c.hora} hs`;
@@ -209,7 +213,7 @@ async function barridoLeads() {
       if (!lead || !(/compra|financ/i.test(lead.interes || '') || String(lead.vehiculo_interes || '').trim())) continue;   // solo compradores
       const env = db.prepare('SELECT updated_at FROM ruthina_envios WHERE session_id=? AND jid=? AND tipo=?').get(sid, jid, 'compra');
       const ultimo = db.prepare('SELECT MAX(ts) AS t FROM messages WHERE session_id=? AND jid=?').get(sid, jid)?.t || 0;
-      if (ultimo > hace15) continue;                                   // la charla sigue activa: se espera a que termine
+      if (!env && ultimo > hace15) continue;                           // tarjeta nueva: se espera a que la charla termine (las ya cargadas se actualizan enseguida)
       const cambioCred = db.prepare('SELECT MAX(updated_at) AS t FROM creditos WHERE session_id=? AND jid=?').get(sid, jid)?.t || 0;
       const cambioCita = db.prepare('SELECT MAX(created_at) AS t FROM citas WHERE session_id=? AND jid=?').get(sid, jid)?.t || 0;
       if (env && Math.max(lead.updated_at || 0, cambioCred, cambioCita) * 1000 <= env.updated_at) continue; // ya está cargado y sin cambios
