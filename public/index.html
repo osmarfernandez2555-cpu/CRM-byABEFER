@@ -266,7 +266,7 @@ select.inp{padding:8px 10px}
 <div id="login" class="hidden">
   <form id="loginForm">
     <h1>CRM WhatsApp</h1>
-    <p>Ingresá la contraseña del panel</p>
+    <p>Ingresá tu contraseña (vendedores: el nombre de su celular)</p>
     <input class="inp" type="password" id="pass" placeholder="Contraseña" autocomplete="current-password" autofocus>
     <div class="err" id="loginErr"></div>
     <button class="btn" type="submit">Entrar</button>
@@ -527,30 +527,33 @@ async function api(url, opts = {}) {
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 
 // ================== Estado ==================
-const S = { sessions: [], current: 'all', chats: [], filter: 'all', search: '', active: null, msgs: [], loadingOlder: false, noMore: false, speed: store.get('speed', 1), showQrFor: null, ara: { enabled: false } };
+const S = { me: { admin: true }, sessions: [], current: 'all', chats: [], filter: 'all', search: '', active: null, msgs: [], loadingOlder: false, noMore: false, speed: store.get('speed', 1), showQrFor: null, ara: { enabled: false } };
 let socket;
 
 // ================== Login ==================
 function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#pass').focus(); }
 $('#loginForm').onsubmit = async (e) => {
   e.preventDefault();
-  try { await api('/api/login', { method: 'POST', body: { password: $('#pass').value } }); $('#login').classList.add('hidden'); boot(); }
+  try { await api('/api/login', { method: 'POST', body: { password: $('#pass').value } }); S.me = await api('/api/me'); $('#login').classList.add('hidden'); boot(); }
   catch (err) { $('#loginErr').textContent = err.message; }
 };
 
 async function init() {
   const me = await api('/api/me').catch(() => ({}));
+  if (me.ok) S.me = me;
   me.ok ? boot() : showLogin();
 }
 
 async function boot() {
   $('#app').classList.remove('hidden');
   S.sessions = await api('/api/sessions');
+  if (!S.me.admin) S.current = S.me.session;     // el vendedor solo ve su celular
+  document.body.classList.toggle('no-admin', !S.me.admin);
   try { S.ara = await api('/api/ara/settings'); } catch {}
   renderRail();
   await loadChats();
   connectSocket();
-  if (!S.sessions.length) openSessModal();
+  if (!S.sessions.length && S.me.admin) openSessModal();
 }
 
 // ================== Tiempo real ==================
@@ -632,8 +635,8 @@ function renderRail() {
   const unreadBy = {};
   for (const c of S.chats) unreadBy[c.session_id] = (unreadBy[c.session_id] || 0) + (c.unread || 0);
   $('#rail').innerHTML = `
-    <button class="rail-btn ${S.current === 'all' ? 'active' : ''}" data-s="all" title="Todos los celulares">${icon('all')}</button>
-    <div class="rail-sep"></div>
+    ${S.me.admin ? `<button class="rail-btn ${S.current === 'all' ? 'active' : ''}" data-s="all" title="Todos los celulares">${icon('all')}</button>
+    <div class="rail-sep"></div>` : ''}
     ${S.sessions.map(s => `
       <div class="rail-item ${S.current === s.id ? 'active' : ''}">
         <button class="rail-btn ${S.current === s.id ? 'active' : ''}" data-s="${s.id}" title="${esc(s.name)}${s.phone ? ' · +' + s.phone : ''}">
@@ -641,16 +644,18 @@ function renderRail() {
         </button>
         <span class="rail-name" data-s="${s.id}">${esc(s.name)}</span>
       </div>`).join('')}
-    <button class="rail-btn" id="railAdd" title="Conectar celular">${icon('plus')}</button>
+    ${S.me.admin ? `<button class="rail-btn" id="railAdd" title="Conectar celular">${icon('plus')}</button>` : ''}
     <div class="rail-bottom">
-      <button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" id="railAra" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>
-      <button class="rail-btn" id="railGear" title="Celulares">${icon('phone')}</button>
+      ${S.me.admin ? `<button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" id="railAra" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>
+      <button class="rail-btn" id="railGear" title="Celulares">${icon('phone')}</button>` : ''}
       <button class="rail-btn" id="railOut" title="Salir">${icon('out')}</button>
     </div>`;
   $('#rail').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { S.current = b.dataset.s; renderRail(); loadChats(); });
-  $('#railAdd').onclick = () => { openSessModal(); $('#addName').focus(); };
-  $('#railGear').onclick = openSessModal;
-  $('#railAra').onclick = () => openAra();
+  if (S.me.admin) {
+    $('#railAdd').onclick = () => { openSessModal(); $('#addName').focus(); };
+    $('#railGear').onclick = openSessModal;
+    $('#railAra').onclick = () => openAra();
+  }
   $('#railOut').onclick = async () => { await api('/api/logout', { method: 'POST' }); location.reload(); };
   const cur = S.sessions.find(s => s.id === S.current);
   $('#listTitle').textContent = cur ? cur.name : 'Todos los chats';
@@ -1132,6 +1137,7 @@ async function openAutos() {
   try { d = await api(`/api/ruthina/autos?session=${encodeURIComponent(c.session_id)}&jid=${encodeURIComponent(c.jid)}`); }
   catch (e) { body.textContent = '✗ ' + e.message; return; }
   const esc = (t) => String(t ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const qs = `?session=${encodeURIComponent(c.session_id)}&jid=${encodeURIComponent(c.jid)}`;
   const VISTA = { frente: 'Frente', costado: 'Costado', atras: 'Atrás', interior: 'Interior', tablero: 'Tablero', motor: 'Motor', baul: 'Baúl', detalle: 'Detalle' };
   const EST = { ok: '✅ publicada', pendiente: '⏳ revisando IA', revisar: '👀 revisión manual', rechazada: '🚫 descartada' };
   const grupos = [...d.autos.map(a => ({ ...a, fotos: d.fotos.filter(f => f.stock_id === a.id) })),
@@ -1142,17 +1148,17 @@ async function openAutos() {
   const barra = `<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><button class="btn" id="cargarAutoBtn">🤖 Cargar autos desde la charla</button><span style="color:var(--muted);font-size:12px">La IA lee la charla y las fotos de los últimos 2 días, carga cada auto con sus datos (o actualiza el que ya existe) y pone cada foto en su auto.</span></div>`;
   body.innerHTML = barra + `<p style="margin:0 0 10px;color:var(--muted)">Cada auto del cliente es una publicación aparte. Borrá las fotos que no van o pasalas al auto que corresponde. Las fotos "sin auto asignado" son de antes y se muestran en todos sus autos.</p>` +
     grupos.map(g => `<div class="af-auto"><h4>${g.id ? `#${g.id} ${esc(g.auto)}` : '📎 ' + esc(g.auto)} ${g.id && g.id === d.actual ? '<span class="tag">las próximas fotos van acá</span>' : g.id ? `<button class="btn ghost" style="padding:3px 8px;font-size:11px" data-actual="${g.id}" data-auto="${esc(g.auto)}">Que las próximas fotos vayan acá</button>` : ''} <span style="font-weight:400;color:var(--muted)">${g.fotos.length} foto(s)</span></h4>
-      <div class="af-g">${g.fotos.map(f => `<div class="af-f ${f.estado === 'ok' ? '' : 'no'}"><a href="/api/ruthina/foto/${f.id}" target="_blank"><img src="/api/ruthina/foto/${f.id}" loading="lazy"></a>
+      <div class="af-g">${g.fotos.map(f => `<div class="af-f ${f.estado === 'ok' ? '' : 'no'}"><a href="/api/ruthina/foto/${f.id}${qs}" target="_blank"><img src="/api/ruthina/foto/${f.id}${qs}" loading="lazy"></a>
         <div class="m"><span>${EST[f.estado] || esc(f.estado)}${f.vista ? ' · ' + (VISTA[f.vista] || esc(f.vista)) : ''}</span>
         ${d.autos.length > (g.id ? 1 : 0) ? `<select data-mover="${f.id}">${opciones(g.id)}</select>` : ''}
         <button class="del" data-borrar="${f.id}">🗑 Borrar</button></div></div>`).join('') || '<span style="color:var(--muted)">Sin fotos</span>'}</div></div>`).join('');
   body.querySelectorAll('[data-borrar]').forEach(b => b.onclick = async () => {
     if (!confirm('¿Borrar esta foto de Tutu Market? No se puede deshacer (la foto sigue en el chat de WhatsApp).')) return;
-    try { await api(`/api/ruthina/foto/${b.dataset.borrar}/borrar`, { method: 'POST' }); toast('🗑 Foto borrada'); openAutos(); } catch (e) { toast('✗ ' + e.message); }
+    try { await api(`/api/ruthina/foto/${b.dataset.borrar}/borrar`, { method: 'POST', body: { session: c.session_id, jid: c.jid } }); toast('🗑 Foto borrada'); openAutos(); } catch (e) { toast('✗ ' + e.message); }
   });
   body.querySelectorAll('[data-mover]').forEach(sel => sel.onchange = async () => {
     if (!sel.value) return;
-    try { await api(`/api/ruthina/foto/${sel.dataset.mover}/asignar`, { method: 'POST', body: { stock_id: Number(sel.value) } }); toast('✓ Foto movida'); openAutos(); } catch (e) { toast('✗ ' + e.message); }
+    try { await api(`/api/ruthina/foto/${sel.dataset.mover}/asignar`, { method: 'POST', body: { session: c.session_id, jid: c.jid, stock_id: Number(sel.value) } }); toast('✓ Foto movida'); openAutos(); } catch (e) { toast('✗ ' + e.message); }
   });
   $('#cargarAutoBtn').onclick = async () => {
     const b = $('#cargarAutoBtn'); b.disabled = true; b.textContent = '🤖 Mirando la charla y las fotos…';
@@ -1171,7 +1177,7 @@ $('#autosBtn').onclick = openAutos;
 $('#araPill').onclick = async () => {
   const a = $('#araPill').dataset.a, c = S.active;
   if (!a || !c) return;
-  if (a === 'open') return openAra();
+  if (a === 'open') return S.me.admin ? openAra() : toast('La configuración de ARA la maneja el administrador');
   try { const b = await api('/api/ara/chat', { method: 'POST', body: { session: c.session_id, jid: c.jid, action: a } }); Object.assign(c, b); renderPill(); renderChats(); }
   catch (e) { toast(e.message); }
 };

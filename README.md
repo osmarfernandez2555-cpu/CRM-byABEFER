@@ -24,7 +24,8 @@ Panel web para ver y responder los WhatsApp de varios celulares desde un solo lu
 
 ## Variables de entorno
 
-- `PANEL_PASSWORD`: contraseña para entrar al panel (**obligatoria**)
+- `PANEL_PASSWORD`: contraseña del **administrador** (ve todos los celulares y la configuración de ARA) (**obligatoria**)
+  - Cada vendedor entra con el **nombre de su celular** como contraseña (ej: `ISMAEL`, sin importar mayúsculas ni acentos) y solo ve los chats de ese celular. No puede ver otros celulares, ni conectar o borrar celulares, ni abrir la configuración de ARA.
 - `DATA_DIR`: carpeta donde se guardan sesiones, base y archivos. En Railway: `/data`
 - `SESSION_SECRET` (opcional): cualquier texto largo; si lo cambiás, se cierra la sesión del panel
 - `GEMINI_API_KEY`: clave de Gemini. Si está, ARA responde con Gemini (elige sola el Flash más nuevo; se puede cambiar en ARA → General)
