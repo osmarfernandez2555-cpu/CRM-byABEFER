@@ -110,6 +110,45 @@ export async function cargarAutoAStock({ stockId, tel, nombre, marca, modelo, ve
   } catch (e) { console.error('[Ruthina] No se pudo cargar el auto:', e.message); return { ok: false, error: e.message }; }
 }
 
+// Datos que ARA ya juntó de este cliente: DNI y resultado del crédito (titular y segundo DNI) y la cita agendada.
+function datosCompletos(sid, jid) {
+  const out = { dniTitular: '', sexo: '', garante: null, lineas: [] };
+  try {
+    const filas = db.prepare('SELECT * FROM creditos WHERE session_id=? AND jid=? ORDER BY id DESC').all(sid, jid);
+    const ultimo = (rol) => filas.find(f => (f.rol || 'titular') === rol);
+    const dniDe = (f) => { const c = String(f.cuil || '').replace(/\D/g, ''); return c.length === 11 ? c.slice(2, 10) : String(f.documento || '').replace(/\D/g, ''); };
+    const sexoDe = (f) => { const c = String(f.cuil || '').replace(/\D/g, ''); return c.startsWith('20') ? 'M' : c.startsWith('27') ? 'F' : ''; };
+    const estadoTxt = (f) => {
+      let bancos = []; try { bancos = JSON.parse(f.bancos || '[]'); } catch {}
+      if (f.resultado === 'califica') return 'CRÉDITO APROBADO' + (bancos.length ? ' (' + bancos.join(', ') + ')' : '');
+      if (f.resultado === 'no_califica') return 'NO califica';
+      return f.estado === 'final' ? 'a revisar por un asesor' : 'consultando en los bancos';
+    };
+    const t = ultimo('titular'), g = ultimo('segundo');
+    if (t) {
+      out.dniTitular = dniDe(t); out.sexo = sexoDe(t);
+      out.lineas.push(`💳 Titular${t.nombre ? ' ' + t.nombre : ''} (DNI ${dniDe(t)}): ${estadoTxt(t)}`);
+    }
+    if (g) {
+      out.garante = { dni: dniDe(g), nombre: g.nombre || '' };
+      out.lineas.push(`💳 Segundo DNI / garante${g.nombre ? ' ' + g.nombre : ''} (DNI ${dniDe(g)}): ${estadoTxt(g)}`);
+    }
+    const citas = q.citasDeChat.all(sid, jid) || [];
+    for (const c of citas) {
+      const [a, m, d] = String(c.fecha || '').split('-');
+      out.lineas.unshift(`📅 CITA AGENDADA: ${d}/${m}/${a} a las ${c.hora} hs en el Polo 52${c.motivo ? ' · ' + c.motivo : ''}${c.vehiculo ? ' · ' + c.vehiculo : ''}${c.notas ? ' · ' + c.notas : ''}`);
+    }
+  } catch (e) { console.error('[Ruthina] datos del cliente:', e.message); }
+  return out;
+}
+// Cita y crédito en Observaciones de la tarjeta (reemplaza solo las líneas de ARA, no toca las de los bancos ni las del vendedor)
+async function ponerObservaciones(id, lineas) {
+  if (!id || !lineas?.length) return;
+  try {
+    await fetch(`${ruthinaUrl()}/api/clientes/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ obs_ara: lineas.join('\n') }), signal: AbortSignal.timeout(30000) });
+  } catch (e) { console.error('[Ruthina] No se pudieron poner las observaciones:', e.message); }
+}
+
 // 3) Solo la gente que quiere COMPRAR un auto (o financiar) -> tarjeta en el buscador de clientes de Ruthina, SIN asesor
 //    asignado, para que Abel la derive a un vendedor. Crea o actualiza siempre la misma tarjeta.
 //    Quien quiere vender/consignar NO entra acá (su auto va al stock y sus fotos al Market).
@@ -129,12 +168,19 @@ export async function enviarClienteCompra(sid, jid, d, nombreWa) {
     notas: [`🤖 Lead de ARA / Tutu Match (WhatsApp): ${etiqueta}`, limpio(d.financiacion) && 'Financiación: ' + limpio(d.financiacion), limpio(d.notas)].filter(Boolean).join(' | '),
     tiene_permuta: limpio(d.usado_entrega) ? 'si' : 'no', auto_permuta: limpio(d.usado_entrega),
   };
+  const { dniTitular, sexo, garante, lineas } = datosCompletos(sid, jid);
+  if (dniTitular) { body.dni = dniTitular; if (sexo) body.sexo = sexo; }
+  if (garante) { body.tiene_garantes = 'si'; body.dni_garante = garante.dni; body.nombre_garante = garante.nombre || ''; }
   try {
     const previo = db.prepare('SELECT ruthina_id FROM ruthina_envios WHERE session_id=? AND jid=? AND tipo=?').get(sid, jid, 'compra');
     if (previo?.ruthina_id) {
       const pr = await fetch(`${ruthinaUrl()}/api/clientes/${previo.ruthina_id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
       const pd = await pr.json().catch(() => ({}));
-      if (pr.ok && pd.updated !== 0) { db.prepare('UPDATE ruthina_envios SET updated_at=? WHERE session_id=? AND jid=? AND tipo=?').run(Date.now(), sid, jid, 'compra'); return true; }
+      if (pr.ok && pd.updated !== 0) {
+        db.prepare('UPDATE ruthina_envios SET updated_at=? WHERE session_id=? AND jid=? AND tipo=?').run(Date.now(), sid, jid, 'compra');
+        await ponerObservaciones(previo.ruthina_id, lineas);
+        return true;
+      }
     }
     const r = await fetch(ruthinaUrl() + '/api/clientes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
     const dd = await r.json().catch(() => ({}));
@@ -142,6 +188,7 @@ export async function enviarClienteCompra(sid, jid, d, nombreWa) {
     db.prepare(`INSERT INTO ruthina_envios (session_id, jid, tipo, ruthina_id, updated_at) VALUES (?,?,?,?,?)
       ON CONFLICT(session_id, jid, tipo) DO UPDATE SET ruthina_id=excluded.ruthina_id, updated_at=excluded.updated_at`).run(sid, jid, 'compra', dd.id || null, Date.now());
     console.log(`[Ruthina] Lead ${tel} cargado en Ruthina (${etiqueta}): ${nombre} · ${modelo}`);
+    await ponerObservaciones(dd.id, lineas);
     return true;
   } catch (e) { console.error('[Ruthina] No se pudo cargar el cliente:', e.message); return false; }
 }
@@ -162,7 +209,9 @@ async function barridoLeads() {
       const env = db.prepare('SELECT updated_at FROM ruthina_envios WHERE session_id=? AND jid=? AND tipo=?').get(sid, jid, 'compra');
       const ultimo = db.prepare('SELECT MAX(ts) AS t FROM messages WHERE session_id=? AND jid=?').get(sid, jid)?.t || 0;
       if (ultimo > hace15) continue;                                   // la charla sigue activa: se espera a que termine
-      if (env && (lead.updated_at || 0) * 1000 <= env.updated_at) continue; // ya está cargado y sin cambios
+      const cambioCred = db.prepare('SELECT MAX(updated_at) AS t FROM creditos WHERE session_id=? AND jid=?').get(sid, jid)?.t || 0;
+      const cambioCita = db.prepare('SELECT MAX(created_at) AS t FROM citas WHERE session_id=? AND jid=?').get(sid, jid)?.t || 0;
+      if (env && Math.max(lead.updated_at || 0, cambioCred, cambioCita) * 1000 <= env.updated_at) continue; // ya está cargado y sin cambios
       const nombreWa = q.getChat.get(sid, jid)?.name || q.getContact.get(sid, jid)?.name;
       if (await enviarClienteCompra(sid, jid, lead, nombreWa)) n++;
       if (n >= 20) break;

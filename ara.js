@@ -780,6 +780,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       q.upsertLead.run({ session_id: sid, jid, nombre: input.nombre || null, interes: null, vehiculo_interes: null, presupuesto: null, usado_entrega: null, financiacion: null, notas: null, updated_at: now() });
       const cita = q.getCita.get(r.lastInsertRowid);
       this.emit('cita', { ...cita, session_name: q.getSession.get(sid)?.name });
+      { const L = q.getLead.get(sid, jid); if (L) ruthina.enviarClienteCompra(sid, jid, L, ctx.nombreWa).catch(() => {}); }   // la tarjeta de Ruthina se completa con la cita
       return { ok: true, cita_id: cita.id, mensaje: 'Cita registrada', ubicacion_google_maps: s.mapsUrl || undefined };
     }
     if (name === 'calificar_credito') {
@@ -797,6 +798,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
         });
         credito.creditos.leadCredito.run(credito.textoLead(r.raw) + (input.rol === 'segundo' ? ' (2do DNI)' : ''), sid, jid);
         this.emit('credito', { session_id: sid, jid, nombre: input.nombre || ctx.nombreWa, resultado: credito.textoLead(r.raw) });
+        { const L = q.getLead.get(sid, jid); if (L) ruthina.enviarClienteCompra(sid, jid, L, ctx.nombreWa).catch(() => {}); }   // la tarjeta de Ruthina se completa con DNI y crédito
         this.emit('lead', { session_id: sid, jid });
       }
       let instruccion;
@@ -1162,6 +1164,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
           credito.creditos.leadCredito.run(credito.textoLead(r) + (c.rol === 'segundo' ? ' (2do DNI)' : ''), c.session_id, c.jid);
           this.emit('credito', { session_id: c.session_id, jid: c.jid, nombre: c.nombre, resultado: credito.textoLead(r) });
           this.emit('lead', { session_id: c.session_id, jid: c.jid });
+          { const L = q.getLead.get(c.session_id, c.jid); if (L) ruthina.enviarClienteCompra(c.session_id, c.jid, L, q.getChat.get(c.session_id, c.jid)?.name).catch(() => {}); }   // llegó el resultado final: se completa la tarjeta
           const resumen = resultado === 'califica' ? 'TIENE crédito aprobado (decile "¡Felicitaciones, [nombre]! Tenés crédito aprobado", sin montos ni bancos, y tratá de agendar la cita ya)'
             : resultado === 'no_califica' ? `NO califica${c.rol === 'segundo' ? ' (era el segundo DNI)' : ''}`
             : 'quedó para que la termine de revisar un asesor';
