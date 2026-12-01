@@ -255,7 +255,7 @@ const TOOLS = [
   },
   {
     name: 'cargar_consignacion',
-    description: 'Carga en la base de Ruthina / Tutu Match el auto que el cliente quiere vender (o dejar en consignación), para que un asesor lo evalúe, se publique en Tutu Market y se cruce con compradores. Usala apenas tengas al menos modelo, año y kilómetros, y volvé a usarla cada vez que sume datos (monto, estado, detalles) o cambie de idea sobre la consignación.',
+    description: 'Carga en la base de Ruthina / Tutu Match el auto que el cliente quiere vender (o dejar en consignación), para que un asesor lo evalúe, se publique en Tutu Market y se cruce con compradores. Usala apenas tengas al menos modelo, año y kilómetros, y VOLVÉ A USARLA cada vez que el cliente te dé un dato nuevo (km, año, versión, color, precio, estado, detalles), siempre mandando TODOS los datos que ya tenés. Completá la marca aunque no la diga si el modelo la deja clara (Duster → Renault).',
     input_schema: {
       type: 'object',
       properties: {
@@ -654,7 +654,9 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
   // "Cargar autos desde la charla": la IA lee los mensajes de los últimos 2 días JUNTO CON LAS FOTOS (cada foto en el
   // lugar de la charla donde llegó), arma la lista de autos del cliente y dice qué foto es de qué auto.
   //   soloOrdenar = true (automático): no crea autos nuevos, solo pone cada foto en el auto que ya existe.
-  async ordenarAutosDesdeChat(sid, jid, { soloOrdenar = false } = {}) {
+  //   actualizarDatos = true (automático): además actualiza marca, año, km, precio, etc. de los autos que ya existen.
+  //   sinFotos = true: lee solo el texto (más rápido y barato; no toca las fotos).
+  async ordenarAutosDesdeChat(sid, jid, { soloOrdenar = false, actualizarDatos = false, sinFotos = false } = {}) {
     const desde = now() - 2 * 86400;
     const msgs = q.listMsgs.all(sid, jid, Number.MAX_SAFE_INTEGER, 200).filter(m => m.ts >= desde).reverse();
     if (!msgs.length) throw new Error('No hay mensajes de los últimos 2 días en este chat');
@@ -663,7 +665,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     const volcar = () => { if (linea.length) content.push({ type: 'text', text: linea.join('\n') }); linea = []; };
     for (const m of msgs) {
       const quien = m.from_me ? (m.by_bot ? 'ARA' : 'Tutu') : 'Cliente';
-      if (m.type === 'image' && !m.from_me && m.media_file && n < 30) {
+      if (!sinFotos && m.type === 'image' && !m.from_me && m.media_file && n < 30) {
         let buf; try { buf = fs.readFileSync(path.join(DATA_DIR, 'media', m.media_file)); } catch { continue; }
         const mime = String(m.media_mime || 'image/jpeg').split(';')[0];
         if (!/^image\/(jpeg|png|webp)$/.test(mime) || buf.length > 6 * 1024 * 1024) continue;
@@ -682,7 +684,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     const system = 'Leés una charla de WhatsApp de una concesionaria. Cada foto del cliente aparece en el lugar de la charla donde la mandó, marcada como [F1], [F2]... y seguida de la imagen. ' +
       'Tu trabajo: 1) armar la lista de los vehículos que el CLIENTE quiere vender o dejar en consignación (puede ser uno o varios; no cuentes los autos que el cliente quiere comprar ni los que le ofrece la concesionaria); ' +
       '2) decir qué fotos son de cada vehículo. Para eso MIRÁ cada imagen (marca, modelo, carrocería, color, logo, interior) y usá también el contexto de la charla (de qué auto se hablaba cuando la mandó). ' +
-      'Una foto va en un solo vehículo. Si una foto no es de ningún vehículo del cliente (documento, persona, captura, otra cosa) o no se puede saber, ponela en "sin_auto". No inventes datos: dejá vacío lo que no se dijo. ' +
+      'Si el cliente no dijo la marca pero el modelo la deja clara (por ejemplo Duster → Renault, Hilux → Toyota, Gol → Volkswagen), completala. Una foto va en un solo vehículo. Si una foto no es de ningún vehículo del cliente (documento, persona, captura, otra cosa) o no se puede saber, ponela en "sin_auto". No inventes datos: dejá vacío lo que no se dijo. ' +
       'Respondé SOLO un JSON, sin texto extra: {"nombre":"nombre del cliente","autos":[{"marca":"","modelo":"","version":"","anio":"","km":"solo número","color":"","precio_pedido":"solo número","moneda":"ARS o USD",' +
       '"estado_general":"","detalles":"","consignacion":"acepta | lo piensa | no quiere | vacío","fotos":["F1","F3"]}],"sin_auto":["F2"]}. Ordená los autos del primero al último del que se habló.';
     const s = getSettings();
@@ -714,10 +716,16 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
           precio: a.precio_pedido, estadoGeneral: a.estado_general, color: a.color, moneda: a.moneda, detalles: a.detalles, consignacion: ['acepta', 'lo piensa', 'no quiere'].includes(a.consignacion) ? a.consignacion : '' });
         if (!r.ok || !r.id) { salida.push({ auto: [a.marca, a.modelo, a.anio].filter(Boolean).join(' '), error: r.error || 'Ruthina no devolvió el número del auto (¿falta MARKET_KEY?)' }); continue; }
         id = r.id; accion = r.accion;
+      } else if (actualizarDatos && previo) {
+        // Automático: suma los datos nuevos que dio el cliente (lo vacío no borra lo que ya estaba)
+        const r = await ruthina.cargarAutoAStock({ stockId: previo.id, tel: jid, nombre: d.nombre || chat?.name, marca: a.marca, modelo: a.modelo, version: a.version, anio: a.anio, km: a.km,
+          precio: a.precio_pedido, estadoGeneral: a.estado_general, color: a.color, moneda: a.moneda, detalles: a.detalles, consignacion: ['acepta', 'lo piensa', 'no quiere'].includes(a.consignacion) ? a.consignacion : '' });
+        if (r.ok) accion = 'actualizado';
       }
       if (!id) continue;
       usados.add(id);
-      const desc = previo && soloOrdenar ? previo.auto : [a.marca, a.modelo, a.version, a.anio].filter(Boolean).join(' ');
+      const nuevoDesc = [a.marca, a.modelo, a.version, a.anio].filter(Boolean).join(' ');
+      const desc = previo && soloOrdenar && !actualizarDatos ? previo.auto : (nuevoDesc.length >= (previo?.auto || '').length ? nuevoDesc : previo.auto);
       q.setAutoChat.run(sid, jid, id, desc, Date.now() + i);       // el último del que se habló queda como auto actual
       let movidas = 0;
       for (const f of (Array.isArray(a.fotos) ? a.fotos : []).map(k => fotos[k]).filter(Boolean)) {
@@ -734,6 +742,22 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       this.emit('lead', { session_id: sid, jid });
     }
     return { autos: salida, sin_auto: (d.sin_auto || []).length, fotos_leidas: n };
+  }
+
+  // Automático: 3 minutos después del último mensaje de un cliente que tiene autos cargados, se leen los
+  // últimos 2 días de charla y se completan los datos del auto en Ruthina / Tutu Market (km, año, marca, precio…).
+  // Así no depende de que ARA se acuerde de volver a cargarlo.
+  programarSyncDatos(sid, jid) {
+    if (!q.autosChat.all(sid, jid).length) return;
+    this._sync = this._sync || new Map();
+    const k = sid + '|' + jid;
+    clearTimeout(this._sync.get(k));
+    this._sync.set(k, setTimeout(() => {
+      this._sync.delete(k);
+      this.ordenarAutosDesdeChat(sid, jid, { soloOrdenar: true, actualizarDatos: true, sinFotos: true })
+        .then(r => { const a = r.autos.filter(x => x.accion === 'actualizado'); if (a.length) console.log(`🚗 Datos del auto de ${jid.split('@')[0]} actualizados desde la charla: ` + a.map(x => x.auto).join(', ')); })
+        .catch(e => console.log('🚗 No se pudieron actualizar los datos del auto:', e.message));
+    }, 3 * 60 * 1000));
   }
 
   // Automático: si un cliente con 2 o más autos manda fotos, a los 2 minutos de la última foto la IA las acomoda en el auto que corresponde
@@ -960,7 +984,9 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       q.upsertLead.run({ session_id: sid, jid, nombre: input.nombre || null, interes: 'consignacion', vehiculo_interes: null, presupuesto: null, usado_entrega: [input.marca, input.modelo, input.version, input.anio, input.km && input.km + ' km', input.precio_pedido && 'pretende ' + input.precio_pedido + (input.moneda === 'USD' ? ' USD' : '')].filter(Boolean).join(' '), financiacion: null, notas: input.consignacion ? 'Consignación: ' + input.consignacion : null, updated_at: now() });
       this.emit('lead', { session_id: sid, jid });
       const autos = q.autosChat.all(sid, jid).map(a => a.auto);
+      const faltan = [['marca', 'marca'], ['anio', 'año'], ['km', 'kilómetros'], ['precio_pedido', 'precio pretendido'], ['version', 'versión'], ['color', 'color']].filter(([k]) => !String(input[k] || '').trim()).map(([, l]) => l);
       return { ok: true, mensaje: r.accion === 'actualizado' ? 'Datos sumados al mismo auto' : 'Auto nuevo cargado para evaluación', autos_de_este_cliente: autos,
+        faltan, importante: faltan.length ? `Todavía faltan: ${faltan.join(', ')}. Pedíselos de a poco y, cada vez que te dé uno, volvé a usar cargar_consignacion con TODOS los datos que ya tenés (no solo el nuevo).` : 'Ya están los datos principales.',
         instruccion: 'Las fotos que mande desde ahora van a este auto (' + desc + '). Si todavía no mandó fotos de este auto, pedile fotos del auto (frente, costados, atrás, interior y tablero). Solo fotos del vehículo.' };
     }
     if (name === 'registrar_lead') {
@@ -1011,6 +1037,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
   // Llamado por cada mensaje nuevo (entrante o saliente)
   onMessage({ message: m }) {
     if (m && !m.from_me && m.type === 'image' && m.jid?.endsWith('@s.whatsapp.net')) this.programarOrden(m.session_id, m.jid);
+    if (m && !m.from_me && m.jid?.endsWith('@s.whatsapp.net') && (m.text || m.type === 'audio')) this.programarSyncDatos(m.session_id, m.jid);
     const { session_id: sid, jid } = m;
     if (m.from_me) {
       // Un humano escribió (desde el panel o desde el celular): ARA se corre
