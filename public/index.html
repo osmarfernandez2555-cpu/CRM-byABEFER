@@ -254,6 +254,51 @@ select.inp{padding:8px 10px}
 .car .p{font-weight:700;color:var(--green-d);white-space:nowrap}
 .sim-photos{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .sim-photos img{width:90px;height:68px;object-fit:cover;border-radius:6px}
+/* ---------- Embudo (columnas) ---------- */
+.et-green{--et:#0b6e3a;--et-bg:#e3f6ec}.et-blue{--et:#1d5fa8;--et-bg:#e3f0fd}.et-violet{--et:#4a33b8;--et-bg:#efeaff}.et-amber{--et:#865700;--et-bg:#fff4d6}
+.et-red{--et:#b3261e;--et-bg:#fdecea}.et-gray{--et:#47525c;--et-bg:#eef1f4}.et-teal{--et:#0b6b63;--et-bg:#e0f5f3}.et-rose{--et:#a3214f;--et-bg:#fde8f0}
+.tag.et{background:var(--et-bg);color:var(--et);font-weight:700;max-width:120px}
+.et-dot{width:9px;height:9px;border-radius:50%;background:var(--et,#8a96a3);flex:none}
+.etapa-pill{display:inline-flex;align-items:center;gap:6px;padding:0 4px 0 12px;background:var(--et-bg,#f1f4f6);color:var(--et,var(--text));cursor:pointer}
+.etapa-pill select{appearance:none;-webkit-appearance:none;border:0;background:transparent;font:inherit;font-weight:700;color:inherit;padding:7px 22px 7px 0;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 10l5 5 5-5z' fill='%235f6a74'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 2px center;background-size:18px}
+.etapa-pill select:focus-visible{outline:none}
+.etapa-pill:focus-within{outline:2px solid var(--green);outline-offset:2px}
+#board{grid-column:2 / -1;grid-row:1;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg)}
+body.board-open #list,body.board-open #conv,body.board-open #tasks{display:none}
+.b-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.b-tools .search{min-width:220px}
+.b-cols{flex:1;min-height:0;display:flex;gap:14px;padding:16px 20px 20px;overflow-x:auto;overscroll-behavior:contain;align-items:stretch}
+.b-col{flex:0 0 290px;display:flex;flex-direction:column;min-height:0;background:#e7ebef;border-radius:var(--r);transition:box-shadow .15s,background .15s}
+.b-col.over{background:#dfe9e3;box-shadow:inset 0 0 0 2px var(--green)}
+.b-col h3{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:700;padding:12px 14px 8px}
+.b-col h3 .n{margin-left:auto;font-size:12px;font-weight:700;color:var(--muted);background:#fff;border-radius:999px;padding:1px 8px;font-variant-numeric:tabular-nums}
+.b-list{flex:1;min-height:60px;overflow-y:auto;padding:4px 10px 12px;display:grid;gap:8px;align-content:start}
+.b-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:4px;cursor:grab;box-shadow:0 1px 2px rgba(15,30,45,.04)}
+.b-card:hover{border-color:#cfd6dd}
+.b-card.dragging{opacity:.45}
+.b-card .top{display:flex;gap:8px;align-items:baseline}
+.b-card .nm{font-weight:700;font-size:14px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.b-card .hr{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+.b-card .pv{font-size:12.5px;color:#47525c;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.b-card .ft{display:flex;gap:6px;align-items:center;margin-top:2px}
+.b-card .ft .badge{margin-left:auto}
+.b-card select.mv{font:inherit;font-size:12px;border:1px solid var(--line);border-radius:8px;padding:3px 6px;background:#fff;color:#47525c;max-width:150px}
+.b-empty{font-size:12.5px;color:var(--muted);text-align:center;padding:14px 6px;border:1.5px dashed #cfd6dd;border-radius:10px}
+.b-more{font-size:12px;color:var(--muted);text-align:center;padding:6px}
+.b-edit{margin:12px 20px 0;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:grid;gap:10px;box-shadow:0 4px 16px rgba(15,30,45,.08)}
+.b-edit h3{font-size:15px}
+.b-row{display:grid;grid-template-columns:120px 1fr auto auto auto;gap:8px;align-items:center}
+.b-row .c-btn{width:36px;height:36px}
+.b-row select,.b-row input{padding:8px 10px}
+@media (max-width:860px){
+  #board{position:fixed;inset:0;z-index:25;padding-bottom:env(safe-area-inset-bottom)}
+  .b-cols{padding:12px;scroll-snap-type:x mandatory}
+  .b-col{flex-basis:84vw;scroll-snap-align:start}
+  .b-row{grid-template-columns:1fr 1fr;}
+  .b-tools .search{min-width:0;flex:1}
+}
+
 /* ---------- Tareas y calendario ---------- */
 #tasks{grid-column:2 / -1;grid-row:1;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg)}
 body.tasks-open #list,body.tasks-open #conv{display:none}
@@ -395,6 +440,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zm9 1.5V8h3.5zM8 11v2h8v-2zm0 4v2h6v-2z"/></symbol>
   <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 2h6v2h-1v5.4l5.6 9.4A2 2 0 0 1 17.9 22H6.1a2 2 0 0 1-1.7-3.2L10 9.4V4H9zm3 9-3 5h6z"/></symbol>
   <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M11 2h2l1.6 5.4L20 9v2l-5.4 1.6L13 18h-2l-1.6-5.4L4 11V9l5.4-1.6zm7 13h1.5l.6 2 2 .6V19l-2 .6-.6 2H18l-.6-2-2-.6v-1.4l2-.6z"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><path d="M3 4h5v16H3zm6.5 0h5v11h-5zM16 4h5v8h-5z"/></symbol>
   <symbol id="i-cal" viewBox="0 0 24 24"><path d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2zm12 8H5v9h14zM5 8h14V6H5z"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M15.4 6.4 14 5l-7 7 7 7 1.4-1.4L9.8 12z"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="M8.6 6.4 10 5l7 7-7 7-1.4-1.4 5.6-5.6z"/></symbol>
@@ -449,6 +495,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
         <div class="av" id="cAv"></div>
         <div class="t"><b id="cName"></b><span id="cSub"></span></div>
         <div class="c-acts" role="toolbar" aria-label="Acciones del chat">
+        <label class="pill etapa-pill" id="etapaPill" title="Columna del embudo para esta conversación"><span class="et-dot" aria-hidden="true"></span><select id="etapaSel" aria-label="Columna del embudo"></select></label>
         <button class="pill off" id="resetBtn" title="ARA olvida esta conversación y arranca de cero (para pruebas)"><span class="ic"><svg class="icon"><use href="#i-refresh"/></svg>Reiniciar</span></button>
         <button class="pill off" id="mkFotosBtn" title="Volver a subir a Tutu Market las fotos que mandó este cliente"><span class="ic"><svg class="icon"><use href="#i-upload"/></svg>Fotos a Market</span></button>
         <button class="pill off" id="taskBtn" title="Agendar una tarea con este cliente (te avisa el Vigilante)"><span class="ic"><svg class="icon"><use href="#i-cal"/></svg>Tarea</span></button>
@@ -466,6 +513,21 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
       </div>
     </div>
   </main>
+  <section id="board" class="hidden" aria-label="Embudo de conversaciones">
+    <div class="t-head">
+      <button class="rail-toggle" id="bRail" aria-label="Mostrar u ocultar los celulares" title="Mostrar u ocultar los celulares"><svg class="icon"><use href="#i-menu"/></svg></button>
+      <button class="c-btn" id="bBack" aria-label="Volver a los chats" title="Volver a los chats"><svg class="icon"><use href="#i-back"/></svg></button>
+      <h2>Embudo</h2>
+      <span class="small" id="bCel"></span>
+      <span class="sp"></span>
+      <div class="b-tools">
+        <label class="search"><svg class="icon"><use href="#i-search"/></svg><input class="inp" id="bSearch" placeholder="Buscar nombre o número…" autocomplete="off"></label>
+        <button class="btn ghost" id="bEditBtn" hidden><span class="ic"><svg class="icon"><use href="#i-edit"/></svg>Editar columnas</span></button>
+      </div>
+    </div>
+    <div id="bEdit"></div>
+    <div class="b-cols" id="bCols"></div>
+  </section>
   <section id="tasks" class="hidden" aria-label="Tareas">
     <div class="t-head">
       <button class="rail-toggle" id="tRail" aria-label="Mostrar u ocultar los celulares" title="Mostrar u ocultar los celulares"><svg class="icon"><use href="#i-menu"/></svg></button>
@@ -757,6 +819,8 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? 
 // ================== Estado ==================
 const S = { me: { admin: true }, sessions: [], current: 'all', chats: [], filter: 'all', search: '', active: null, msgs: [], loadingOlder: false, noMore: false, speed: store.get('speed', 1), showQrFor: null, ara: { enabled: false } };
 let socket;
+const E = { etapas: [], colores: [] };                 // columnas del embudo
+const etapaDe = (id) => E.etapas.find(e => e.id === id);
 const T = { tareas: [], vencidas: [], tel: '', form: null, pendHoy: 0, y: 0, m: 0, sel: '' };
 
 // ================== Login ==================
@@ -785,6 +849,7 @@ async function boot() {
   if (!S.me.admin) S.current = S.me.session;     // el vendedor solo ve su celular
   document.body.classList.toggle('no-admin', !S.me.admin);
   try { S.ara = await api('/api/ara/settings'); } catch {}
+  try { Object.assign(E, await api('/api/etapas')); } catch {}
   renderRail();
   await loadChats();
   connectSocket();
@@ -792,6 +857,7 @@ async function boot() {
   contarTareas(); setInterval(contarTareas, 5 * 60 * 1000);
   const h = location.hash.slice(1);
   if (h === 'tareas') openTasks();
+  else if (h === 'embudo') openBoard();
   else if (h.startsWith('chat=')) { const [sid, ...j] = decodeURIComponent(h.slice(5)).split('|'); if (sid && j.length) openChat(sid, j.join('|')); }
 }
 
@@ -810,8 +876,14 @@ function connectSocket() {
   socket.on('refresh', () => loadChats());
   socket.on('message', ({ message, chat }) => {
     const i = S.chats.findIndex(c => c.session_id === chat.session_id && c.jid === chat.jid);
-    if (i >= 0) S.chats.splice(i, 1);
+    if (i >= 0) { const viejo = S.chats.splice(i, 1)[0]; if (chat.etapa === undefined) chat.etapa = viejo.etapa ?? null; }
     chat.last_id = message.id; chat.last_status = message.status;
+    if (document.body.classList.contains('board-open') && !chat.jid.endsWith('@g.us')) {
+      const bi = B.chats.findIndex(x => x.session_id === chat.session_id && x.jid === chat.jid);
+      const prev = bi >= 0 ? B.chats.splice(bi, 1)[0] : null;
+      if (S.current === 'all' || S.current === chat.session_id) B.chats.unshift({ ...prev, ...chat, etapa: chat.etapa ?? prev?.etapa ?? null });
+      clearTimeout(B._t); B._t = setTimeout(renderBoard, 300);
+    }
     if (S.current === 'all' || S.current === chat.session_id) S.chats.unshift(chat);
     const isActive = S.active && S.active.session_id === message.session_id && S.active.jid === message.jid;
     if (isActive) {
@@ -856,6 +928,13 @@ function connectSocket() {
   socket.on('lead', () => { if (araTab === 'leads') loadLeads(); });
   socket.on('araerror', (e) => toast('⚠️ ARA no pudo responder: ' + e.error));
   socket.on('arasettings', (st) => { S.ara.enabled = st.enabled; renderRail(); renderPill(); });
+  socket.on('etapa', ({ session_id, jid, etapa, etapa_at }) => {
+    for (const lista of [S.chats, B.chats]) { const c = lista.find(x => x.session_id === session_id && x.jid === jid); if (c) { c.etapa = etapa; c.etapa_at = etapa_at; } }
+    renderChats();
+    if (S.active && S.active.session_id === session_id && S.active.jid === jid) { S.active.etapa = etapa; renderEtapaSel(S.active); }
+    if (document.body.classList.contains('board-open')) renderBoard();
+  });
+  socket.on('etapas', ({ etapas }) => { E.etapas = etapas; renderChats(); if (S.active) renderEtapaSel(S.active); if (document.body.classList.contains('board-open')) loadBoard(); });
   socket.on('chatread', ({ sessionId, jid }) => {
     const c = S.chats.find(x => x.session_id === sessionId && x.jid === jid);
     if (c && c.unread) { c.unread = 0; renderChats(); renderRail(); }
@@ -895,15 +974,18 @@ function renderRail() {
       ${S.me.admin ? `<div class="rail-row" id="railAra"><button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>ARA ${S.ara.enabled ? '(prendida)' : '(apagada)'}</div>
       <div class="rail-row" id="railVig"><button class="rail-btn" title="Vigilante: clientes sin respuesta" aria-label="Vigilante">${icon('eye')}</button>Vigilante</div>
       <div class="rail-row" id="railGear"><button class="rail-btn" title="Celulares">${icon('phone')}</button>Celulares</div>` : ''}
+      <div class="rail-row" id="railBoard"><button class="rail-btn" title="Embudo: conversaciones en columnas" aria-label="Embudo">${icon('board')}</button>Embudo</div>
       <div class="rail-row" id="railTasks"><button class="rail-btn" title="Tareas y calendario" aria-label="Tareas">${icon('cal')}</button>Tareas${T.pendHoy ? `<span class="cnt">${T.pendHoy}</span>` : ''}</div>
       <div class="rail-row" id="railOut"><button class="rail-btn" title="Salir">${icon('out')}</button>Salir</div>
     </div>`;
   $('#rail').querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
     if (!S.me.admin) return;
     S.current = b.dataset.s; renderRail(); loadChats();
+    if (document.body.classList.contains('board-open')) openBoard();
     if (matchMedia('(max-width:860px)').matches) setRail(false);   // en el celular, al elegir se cierra
   });
   $('#railTasks').onclick = () => { openTasks(); if (matchMedia('(max-width:860px)').matches) setRail(false); };
+  $('#railBoard').onclick = () => { openBoard(); if (matchMedia('(max-width:860px)').matches) setRail(false); };
   if (S.me.admin) {
     $('#railAdd').onclick = () => { openSessModal(); $('#addName').focus(); };
     $('#railGear').onclick = openSessModal;
@@ -945,6 +1027,7 @@ function renderChats() {
         <div class="row" style="margin-top:3px">
           <span class="chat-prev">${c.last_from_me ? ticks({ from_me: 1, status: c.last_status }) + ' ' : ''}${esc(c.last_preview || '')}</span>
           ${c.needs_human ? `<span class="tag human">${ic('headset', 'Asesor')}</span>` : ''}
+          ${c.etapa && etapaDe(c.etapa) ? `<span class="tag et et-${etapaDe(c.etapa).color}">${esc(etapaDe(c.etapa).nombre)}</span>` : ''}
           ${multi ? `<span class="tag">${esc(c.session_name || '')}</span>` : ''}
           ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}
         </div>
@@ -965,6 +1048,7 @@ document.querySelectorAll('.chip').forEach(ch => ch.onclick = () => {
 function setHash(h) { const u = location.pathname + location.search + (h ? '#' + h : ''); if (location.hash.slice(1) !== h) history.replaceState(null, '', u); }
 async function openChat(sid, jid) {
   if (document.body.classList.contains('tasks-open') && closeTasks() === false) return;
+  if (document.body.classList.contains('board-open')) closeBoard();
   setHash('chat=' + encodeURIComponent(sid + '|' + jid));
   stopAllAudio();
   if (rec.active) cancelRec();
@@ -977,6 +1061,7 @@ async function openChat(sid, jid) {
   $('#cName').textContent = name;
   const sess = S.sessions.find(s => s.id === sid);
   $('#cSub').textContent = (jid.endsWith('@g.us') ? 'Grupo' : fmtPhone(jid)) + ' · vía ' + (sess?.name || '') + (sess && sess.status !== 'open' ? ' (desconectado)' : '');
+  renderEtapaSel(chat);
   if (chat.paused_until === undefined) api(`/api/ara/chat?session=${sid}&jid=${encodeURIComponent(jid)}`).then(b => { Object.assign(chat, { paused_until: b.paused_until, needs_human: b.needs_human }); renderPill(); }).catch(() => {});
   renderPill();
   $('#msgs').innerHTML = '<div class="load-more">Cargando…</div>';
@@ -1325,6 +1410,7 @@ document.addEventListener('keydown', (e) => {
   const top = abiertos[abiertos.length - 1];
   if (top) { top.querySelector('[data-close]')?.click(); e.preventDefault(); }
   else if (document.body.classList.contains('tasks-open')) closeTasks();
+  else if (document.body.classList.contains('board-open')) closeBoard();
 });
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => {
   const m = b.closest('.modal');
@@ -1503,6 +1589,129 @@ $('#leadCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(txt); toast('✓ Ficha copiada'); } catch { prompt('Copiá la ficha:', txt); }
 };
 
+// ---- Embudo: columnas de conversaciones ----
+const B = { chats: [], q: '', editando: null, verSin: 40 };
+function renderEtapaSel(c) {
+  const pill = $('#etapaPill'), sel = $('#etapaSel');
+  if (!c || c.jid?.endsWith('@g.us') || !E.etapas.length) { pill.hidden = true; return; }
+  pill.hidden = false;
+  const e = etapaDe(c.etapa);
+  pill.className = 'pill etapa-pill' + (e ? ' et-' + e.color : '');
+  sel.innerHTML = `<option value="">Sin columna</option>` + E.etapas.map(x => `<option value="${esc(x.id)}" ${c.etapa === x.id ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('');
+}
+async function moverChat(session, jid, etapa) {
+  await api('/api/chat-etapa', { method: 'POST', body: { session, jid, etapa: etapa || null } });
+  for (const lista of [S.chats, B.chats]) { const c = lista.find(x => x.session_id === session && x.jid === jid); if (c) c.etapa = etapa || null; }
+}
+$('#etapaSel').onchange = async (e) => {
+  const c = S.active; if (!c) return;
+  const v = e.target.value;
+  try { await moverChat(c.session_id, c.jid, v); c.etapa = v || null; renderEtapaSel(c); renderChats(); toast(v ? 'Movido a ' + etapaDe(v).nombre : 'Quedó sin columna'); }
+  catch (err) { toast('✗ ' + err.message); renderEtapaSel(c); }
+};
+async function loadBoard() {
+  B.chats = (await api('/api/chats?limit=2000' + (S.current !== 'all' ? '&session=' + encodeURIComponent(S.current) : ''))).filter(c => !c.jid.endsWith('@g.us') && !c.jid.includes('broadcast'));
+  renderBoard();
+}
+function openBoard() {
+  if (document.body.classList.contains('tasks-open') && closeTasks() === false) return;
+  document.body.classList.add('board-open'); $('#board').classList.remove('hidden'); setHash('embudo');
+  const cur = S.sessions.find(x => x.id === S.current);
+  $('#bCel').textContent = cur ? '· ' + cur.name : (S.me.admin ? '· Todos los celulares' : '');
+  $('#bEditBtn').hidden = !S.me.admin;
+  $('#bCols').innerHTML = '<div class="b-empty" style="margin:auto">Cargando…</div>';
+  loadBoard().catch(e => toast('✗ ' + e.message));
+}
+function closeBoard() { document.body.classList.remove('board-open'); $('#board').classList.add('hidden'); B.editando = null; $('#bEdit').innerHTML = ''; if (location.hash === '#embudo') setHash(''); }
+$('#bBack').onclick = closeBoard;
+$('#bRail').onclick = () => setRail(!document.body.classList.contains('rail-open'));
+$('#bSearch').oninput = (e) => { B.q = e.target.value.trim().toLowerCase(); renderBoard(); };
+function cardHtml(c) {
+  const name = c.name || fmtPhone(c.jid), multi = S.current === 'all' && S.sessions.length > 1;
+  const opts = `<option value="">Sin columna</option>` + E.etapas.map(x => `<option value="${esc(x.id)}" ${c.etapa === x.id ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('');
+  return `<article class="b-card" draggable="true" data-sid="${esc(c.session_id)}" data-jid="${esc(c.jid)}" tabindex="0" aria-label="Chat con ${esc(name)}. Enter para abrir">
+    <div class="top"><span class="nm">${esc(name)}</span><span class="hr">${c.last_ts ? fmtTime(c.last_ts, true) : ''}</span></div>
+    ${c.last_preview ? `<div class="pv">${c.last_from_me ? ticks({ from_me: 1, status: c.last_status }) + ' ' : ''}${esc(c.last_preview)}</div>` : ''}
+    <div class="ft">${multi ? `<span class="tag">${esc(c.session_name || '')}</span>` : ''}${c.needs_human ? `<span class="tag human">${ic('headset', 'Asesor')}</span>` : ''}
+      <select class="mv" aria-label="Mover a otra columna" title="Mover a otra columna">${opts}</select>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
+  </article>`;
+}
+function renderBoard() {
+  const qq = B.q, lista = B.chats.filter(c => !qq || (c.name || '').toLowerCase().includes(qq) || c.jid.includes(qq.replace(/\D/g, '') || '§'));
+  const cols = [{ id: '', nombre: 'Sin columna', color: 'gray' }, ...E.etapas];
+  $('#bCols').innerHTML = cols.map(col => {
+    let cs = lista.filter(c => (c.etapa && etapaDe(c.etapa) ? c.etapa : '') === col.id);
+    const total = cs.length, corte = col.id === '' && !qq ? B.verSin : Infinity;
+    cs = cs.slice(0, corte);
+    return `<section class="b-col" data-col="${esc(col.id)}" aria-label="Columna ${esc(col.nombre)}">
+      <h3 class="et-${col.color}"><span class="et-dot" aria-hidden="true"></span>${esc(col.nombre)}<span class="n">${total}</span></h3>
+      <div class="b-list">${cs.map(cardHtml).join('') || `<div class="b-empty">${col.id ? 'Arrastrá conversaciones acá' : 'Todas las conversaciones tienen columna'}</div>`}
+      ${total > cs.length ? `<button class="btn ghost b-more" data-mas>Ver ${Math.min(40, total - cs.length)} más (de ${total - cs.length})</button>` : ''}</div></section>`;
+  }).join('');
+  const root = $('#bCols');
+  root.querySelectorAll('[data-mas]').forEach(b => b.onclick = () => { B.verSin += 40; renderBoard(); });
+  root.querySelectorAll('.b-card').forEach(card => {
+    const abrir = () => { closeBoard(); openChat(card.dataset.sid, card.dataset.jid); };
+    card.onclick = (e) => { if (!e.target.closest('select')) abrir(); };
+    card.onkeydown = (e) => { if (e.key === 'Enter' && e.target === card) abrir(); };
+    card.ondragstart = (e) => { card.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', card.dataset.sid + '|' + card.dataset.jid); };
+    card.ondragend = () => card.classList.remove('dragging');
+    card.querySelector('select.mv').onchange = (e) => soltar(card.dataset.sid, card.dataset.jid, e.target.value);
+  });
+  root.querySelectorAll('.b-col').forEach(col => {
+    col.ondragover = (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; col.classList.add('over'); };
+    col.ondragleave = (e) => { if (!col.contains(e.relatedTarget)) col.classList.remove('over'); };
+    col.ondrop = (e) => { e.preventDefault(); col.classList.remove('over'); const [sid, ...j] = (e.dataTransfer.getData('text/plain') || '').split('|'); if (sid && j.length) soltar(sid, j.join('|'), col.dataset.col); };
+  });
+}
+async function soltar(sid, jid, etapa) {
+  const c = B.chats.find(x => x.session_id === sid && x.jid === jid);
+  if (!c || (c.etapa || '') === (etapa || '')) { renderBoard(); return; }
+  const antes = c.etapa; c.etapa = etapa || null; renderBoard();      // se ve al instante; si falla, vuelve
+  try { await moverChat(sid, jid, etapa); renderChats(); toast((c.name || fmtPhone(jid)) + ' → ' + (etapa ? etapaDe(etapa).nombre : 'Sin columna')); }
+  catch (err) { c.etapa = antes; renderBoard(); toast('✗ ' + err.message); }
+}
+// Editor de columnas (solo admin)
+$('#bEditBtn').onclick = () => { B.editando = B.editando ? null : E.etapas.map(e => ({ ...e })); renderEditor(); };
+function renderEditor() {
+  const box = $('#bEdit');
+  if (!B.editando) { box.innerHTML = ''; return; }
+  const nombresColor = { green: 'Verde', blue: 'Azul', violet: 'Violeta', amber: 'Amarillo', red: 'Rojo', gray: 'Gris', teal: 'Turquesa', rose: 'Rosa' };
+  box.innerHTML = `<div class="b-edit"><h3>Columnas del embudo</h3><p class="small" style="margin:0">Cambiá nombres y colores, ordenalas o agregá y sacá columnas. Si sacás una columna con conversaciones, elegí a dónde pasan.</p>
+    ${B.editando.map((e, i) => `<div class="b-row et-${e.color}">
+      <select class="inp" data-col-color="${i}" aria-label="Color de la columna">${E.colores.map(c => `<option value="${c}" ${e.color === c ? 'selected' : ''}>${nombresColor[c] || c}</option>`).join('')}</select>
+      <input class="inp" data-col-name="${i}" value="${esc(e.nombre)}" maxlength="40" aria-label="Nombre de la columna" placeholder="Nombre de la columna…">
+      <button class="c-btn" data-up="${i}" title="Mover a la izquierda" ${i ? '' : 'disabled'}>${icon('left')}</button>
+      <button class="c-btn" data-down="${i}" title="Mover a la derecha" ${i < B.editando.length - 1 ? '' : 'disabled'}>${icon('right')}</button>
+      <button class="c-btn" data-quitar="${i}" title="Sacar columna">${icon('trash')}</button></div>`).join('')}
+    <div class="t-err" id="bErr" role="alert"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="bAdd">${ic('plus', 'Agregar columna')}</button><span style="flex:1"></span><button class="btn ghost" id="bCancel">Cancelar</button><button class="btn" id="bSave">Guardar columnas</button></div></div>`;
+  box.querySelectorAll('[data-col-name]').forEach(el => el.oninput = () => { B.editando[+el.dataset.colName].nombre = el.value; });
+  box.querySelectorAll('[data-col-color]').forEach(el => el.onchange = () => { B.editando[+el.dataset.colColor].color = el.value; renderEditor(); });
+  box.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const i = +b.dataset.up; [B.editando[i - 1], B.editando[i]] = [B.editando[i], B.editando[i - 1]]; renderEditor(); });
+  box.querySelectorAll('[data-down]').forEach(b => b.onclick = () => { const i = +b.dataset.down; [B.editando[i + 1], B.editando[i]] = [B.editando[i], B.editando[i + 1]]; renderEditor(); });
+  box.querySelectorAll('[data-quitar]').forEach(b => b.onclick = () => { B.editando.splice(+b.dataset.quitar, 1); renderEditor(); });
+  $('#bAdd').onclick = () => { B.editando.push({ id: '', nombre: '', color: 'gray' }); renderEditor(); box.querySelector(`[data-col-name="${B.editando.length - 1}"]`)?.focus(); };
+  $('#bCancel').onclick = () => { B.editando = null; renderEditor(); };
+  $('#bSave').onclick = async () => {
+    const etapas = B.editando.map(e => ({ ...e, nombre: e.nombre.trim() })).filter(e => e.nombre);
+    if (!etapas.length) { $('#bErr').textContent = 'Tiene que quedar al menos una columna.'; return; }
+    const quedan = new Set(etapas.map(e => e.id).filter(Boolean)), moverA = {};
+    for (const vieja of E.etapas) {
+      if (quedan.has(vieja.id)) continue;
+      const n = B.chats.filter(c => c.etapa === vieja.id).length;
+      if (!n) continue;
+      const opciones = etapas.filter(e => e.id).map((e, k) => `${k + 1}. ${e.nombre}`).join('\n');
+      const r = prompt(`La columna "${vieja.nombre}" tiene ${n} conversación(es). ¿A qué columna las paso? Escribí el número, o dejalo vacío para que queden sin columna:\n${opciones}`, '');
+      if (r === null) return;
+      const elegida = etapas.filter(e => e.id)[parseInt(r) - 1];
+      if (elegida) moverA[vieja.id] = elegida.id;
+    }
+    try { const r = await api('/api/etapas', { method: 'PUT', body: { etapas, moverA } }); E.etapas = r.etapas; B.editando = null; renderEditor(); await loadBoard(); renderChats(); toast('✓ Columnas guardadas'); }
+    catch (err) { $('#bErr').textContent = err.message; }
+  };
+}
+
 // ---- Tareas y calendario ----
 const TZ_AR = 'America/Argentina/Cordoba';
 // Cambios sin guardar (formulario de tarea e Info lead): se avisa antes de cerrar o salir
@@ -1532,6 +1741,7 @@ async function contarTareas() {
   try { const h = hoyISO(), r = await api(`/api/tareas?desde=${h}&hasta=${h}`); T.pendHoy = r.vencidas.length + r.tareas.filter(t => !t.hecha).length; renderRail(); } catch {}
 }
 function openTasks(prefill) {
+  if (document.body.classList.contains('board-open')) closeBoard();
   const h = hoyISO();
   if (!T.sel) { T.sel = h; T.y = +h.slice(0, 4); T.m = +h.slice(5, 7) - 1; }
   if (prefill) { T.form = { fecha: T.sel, hora: '', titulo: '', notas: '', avisar_a: '', ...prefill }; T.sel = T.form.fecha; T.y = +T.sel.slice(0, 4); T.m = +T.sel.slice(5, 7) - 1; }

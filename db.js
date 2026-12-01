@@ -106,6 +106,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS lead_info (
   session_id TEXT NOT NULL, jid TEXT NOT NULL, data TEXT, updated_at INTEGER, updated_by TEXT,
   PRIMARY KEY (session_id, jid))`);
 
+// Embudo: en qué columna (etapa) está cada conversación
+db.exec(`CREATE TABLE IF NOT EXISTS chat_etapa (
+  session_id TEXT NOT NULL, jid TEXT NOT NULL, etapa TEXT NOT NULL, updated_at INTEGER, updated_by TEXT,
+  PRIMARY KEY (session_id, jid))`);
+
 // Migraciones simples para bases creadas con la versión anterior
 try { db.exec('ALTER TABLE messages ADD COLUMN by_bot INTEGER DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE leads ADD COLUMN visita TEXT'); } catch {}   // visita acordada sin hora exacta (día y mañana/tarde)
@@ -147,10 +152,12 @@ export const q = {
       OR (SELECT m.status >= 4 FROM messages m WHERE m.session_id = chats.session_id AND m.jid = chats.jid AND m.from_me = 0 ORDER BY m.ts DESC LIMIT 1))`),
   listChats: db.prepare(`SELECT c.*, s.name AS session_name, b.paused_until, b.needs_human,
       (SELECT m.id FROM messages m WHERE m.session_id = c.session_id AND m.jid = c.jid ORDER BY m.ts DESC LIMIT 1) AS last_id,
-      (SELECT m.status FROM messages m WHERE m.session_id = c.session_id AND m.jid = c.jid ORDER BY m.ts DESC LIMIT 1) AS last_status
+      (SELECT m.status FROM messages m WHERE m.session_id = c.session_id AND m.jid = c.jid ORDER BY m.ts DESC LIMIT 1) AS last_status,
+      e.etapa, e.updated_at AS etapa_at
     FROM chats c
     JOIN sessions s ON s.id = c.session_id
     LEFT JOIN chat_bot b ON b.session_id = c.session_id AND b.jid = c.jid
+    LEFT JOIN chat_etapa e ON e.session_id = c.session_id AND e.jid = c.jid
     WHERE (@session_id IS NULL OR c.session_id = @session_id) AND c.last_ts > 0
     ORDER BY c.last_ts DESC LIMIT @limit`),
 
@@ -194,6 +201,11 @@ export const q = {
   delLead: db.prepare('DELETE FROM leads WHERE session_id = ? AND jid = ?'),
   delSeguimientos: db.prepare('DELETE FROM seguimientos WHERE session_id = ? AND jid = ?'),
   delBot: db.prepare('DELETE FROM chat_bot WHERE session_id = ? AND jid = ?'),
+  setEtapa: db.prepare(`INSERT INTO chat_etapa (session_id, jid, etapa, updated_at, updated_by) VALUES (?,?,?,?,?)
+    ON CONFLICT(session_id, jid) DO UPDATE SET etapa = excluded.etapa, updated_at = excluded.updated_at, updated_by = excluded.updated_by`),
+  delEtapa: db.prepare('DELETE FROM chat_etapa WHERE session_id = ? AND jid = ?'),
+  moverEtapa: db.prepare('UPDATE chat_etapa SET etapa = ? WHERE etapa = ?'),
+  borrarEtapaDe: db.prepare('DELETE FROM chat_etapa WHERE etapa = ?'),
   autosChat: db.prepare('SELECT * FROM autos_chat WHERE session_id = ? AND jid = ? ORDER BY at'),
   autoActual: db.prepare('SELECT * FROM autos_chat WHERE session_id = ? AND jid = ? ORDER BY at DESC LIMIT 1'),
   setAutoChat: db.prepare(`INSERT INTO autos_chat (session_id, jid, stock_id, auto, at) VALUES (?,?,?,?,?)

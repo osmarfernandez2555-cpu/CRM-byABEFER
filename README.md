@@ -83,3 +83,9 @@ Cada usuario (admin o vendedor) tiene su agenda: barra de celulares → **Tareas
 - Calendario mensual + lista del día, vencidas sin hacer y próximos 14 días.
 - El vendedor ve solo sus tareas; el admin ve todas (con quién la cargó).
 - El **Vigilante** le avisa por WhatsApp (desde EX ARA) **solo a quien cargó la tarea**, al número personal que puso: 30 min antes, a la hora y, si sigue sin hacer, una hora después. Sin hora = aviso a las 9.
+
+## 🗂️ Embudo (columnas)
+- Arriba de cada chat hay un selector de etapa (Nuevo, En conversación, Visita agendada, Lead ganado, Lead perdido…). La etapa aparece como etiqueta en la lista de chats.
+- Barra de celulares → **Embudo**: todas las conversaciones en columnas. Se arrastran de una columna a otra (o se usa "Mover a otra columna" en cada tarjeta, para celular y teclado). Tocar una tarjeta abre el chat.
+- El vendedor ve solo las de su celular; el admin todas (o las del celular elegido).
+- **Editar columnas** (solo admin): cambiar nombre y color, ordenar, agregar y sacar. Si se saca una columna con conversaciones, se elige a cuál pasan.

@@ -20,7 +20,7 @@ colors:
   alert: "#e0413a"
   alert-ink: "#b3261e"
   alert-tint: "#fdecea"
-  read-tick: "#2b8fe8"
+  read-tick: "#1a73c9"
   ara: "#5b3fd6"
   ara-tint: "#f5f3ff"
   warn-ink: "#9a6b00"
@@ -51,6 +51,16 @@ colors:
   shadow-soft: "rgba(15,30,45,.08)"
   shadow-faint: "rgba(0,0,0,.06)"
   placeholder: "#ddd"
+  board-column: "#e7ebef"
+  board-drop: "#dfe9e3"
+  stage-green: "#0b6e3a"
+  stage-blue: "#1d5fa8"
+  stage-violet: "#4a33b8"
+  stage-amber: "#865700"
+  stage-red: "#b3261e"
+  stage-gray: "#47525c"
+  stage-teal: "#0b6b63"
+  stage-rose: "#a3214f"
 typography:
   title:
     fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif"
@@ -199,6 +209,8 @@ Píldoras de 12.5px/700 para acciones del chat (Reiniciar, Fotos a Market, Tarea
 Listas blancas con borde fino y separadores internos; nunca tarjetas anidadas.
 ### Inputs / Fields
 Borde `hairline`, radio 10px, foco en verde. Etiqueta visible arriba; ayuda breve en gris; errores al lado del campo.
+### Embudo (columnas)
+Columnas `board-column` con tarjetas blancas de conversación (nombre, hora, último mensaje, celular, sin leer). Cada columna tiene un color de etapa (`stage-*`, texto oscuro sobre su tinte, ≥4.5:1). Se arrastra con el mouse; en celular y con teclado se mueve con el selector "Mover a otra columna" de cada tarjeta. Al soltar, la columna se resalta con `board-drop` y borde verde.
 ### Navigation
 Barra lateral oscura con fila ícono + nombre; seleccionado en verde. Botón ☰ para abrirla/cerrarla.
 

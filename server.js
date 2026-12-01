@@ -320,6 +320,50 @@ app.post('/api/ruthina/auto-actual', guard, wrap(async (req, res) => {
 app.get('/api/ara/creditos', soloAdmin, (req, res) => res.json(credito.creditos.todos.all()));
 app.get('/api/ara/leads', soloAdmin, (req, res) => res.json(q.listLeads.all()));
 
+// ---------- Embudo (columnas de conversaciones) ----------
+const COLORES_ETAPA = ['green', 'blue', 'violet', 'amber', 'red', 'gray', 'teal', 'rose'];
+const ETAPAS_DEFAULT = [
+  { id: 'nuevo', nombre: 'Nuevo', color: 'blue' },
+  { id: 'conversando', nombre: 'En conversación', color: 'teal' },
+  { id: 'visita', nombre: 'Visita agendada', color: 'violet' },
+  { id: 'ganado', nombre: 'Lead ganado', color: 'green' },
+  { id: 'perdido', nombre: 'Lead perdido', color: 'red' },
+];
+const getEtapas = () => { try { const v = JSON.parse(q.getSetting.get('etapas')?.value || 'null'); return Array.isArray(v) && v.length ? v : ETAPAS_DEFAULT; } catch { return ETAPAS_DEFAULT; } };
+app.get('/api/etapas', guard, (req, res) => res.json({ etapas: getEtapas(), colores: COLORES_ETAPA }));
+// Editar columnas (solo admin). Si se borra una columna, sus chats pasan a "moverA" o quedan sin columna.
+app.put('/api/etapas', soloAdmin, wrap(async (req, res) => {
+  const lista = Array.isArray(req.body?.etapas) ? req.body.etapas : [];
+  const vistos = new Set(), etapas = [];
+  for (const e of lista.slice(0, 20)) {
+    const nombre = String(e?.nombre || '').trim().slice(0, 40);
+    if (!nombre) continue;
+    let id = String(e.id || '').trim() || nombre.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'col';
+    while (vistos.has(id)) id += '-2';
+    vistos.add(id);
+    etapas.push({ id, nombre, color: COLORES_ETAPA.includes(e.color) ? e.color : 'gray' });
+  }
+  if (!etapas.length) throw new Error('Tiene que quedar al menos una columna');
+  for (const viejo of getEtapas()) if (!vistos.has(viejo.id)) {
+    const destino = req.body?.moverA?.[viejo.id];
+    if (destino && vistos.has(destino)) q.moverEtapa.run(destino, viejo.id); else q.borrarEtapaDe.run(viejo.id);
+  }
+  q.setSetting.run('etapas', JSON.stringify(etapas));
+  io.emit('etapas', { etapas });
+  res.json({ etapas });
+}));
+app.post('/api/chat-etapa', guard, wrap(async (req, res) => {
+  const { session, jid, etapa } = req.body || {};
+  chatPropio(req, session, jid);
+  if (!q.getChat.get(session, jid)) throw new Error('No existe ese chat');
+  if (etapa && !getEtapas().some(e => e.id === etapa)) throw new Error('Esa columna no existe');
+  const quien = req.user.admin ? 'admin' : (q.getSession.get(req.user.sid)?.name || 'vendedor');
+  const t = Math.floor(Date.now() / 1000);
+  if (etapa) q.setEtapa.run(session, jid, etapa, t, quien); else q.delEtapa.run(session, jid);
+  emitir('etapa', { session_id: session, jid, etapa: etapa || null, etapa_at: t });
+  res.json({ ok: true, etapa: etapa || null });
+}));
+
 // ---------- Tareas y calendario (cada usuario ve las suyas; el admin, todas) ----------
 const reFecha = /^\d{4}-\d{2}-\d{2}$/;
 app.get('/api/tareas', guard, (req, res) => {
