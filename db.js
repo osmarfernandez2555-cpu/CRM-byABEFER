@@ -111,6 +111,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS chat_etapa (
   session_id TEXT NOT NULL, jid TEXT NOT NULL, etapa TEXT NOT NULL, updated_at INTEGER, updated_by TEXT,
   PRIMARY KEY (session_id, jid))`);
 
+// Origen de cada lead (campaña, web, Tutu Market…): ver origenes.js
+db.exec(`CREATE TABLE IF NOT EXISTS chat_origen (
+  session_id TEXT NOT NULL, jid TEXT NOT NULL, origen TEXT NOT NULL, detalle TEXT, auto INTEGER DEFAULT 0,
+  updated_at INTEGER, updated_by TEXT, PRIMARY KEY (session_id, jid))`);
+
 // Migraciones simples para bases creadas con la versión anterior
 try { db.exec('ALTER TABLE messages ADD COLUMN by_bot INTEGER DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE leads ADD COLUMN visita TEXT'); } catch {}   // visita acordada sin hora exacta (día y mañana/tarde)
@@ -153,7 +158,10 @@ export const q = {
   listChats: db.prepare(`SELECT c.*, s.name AS session_name, b.paused_until, b.needs_human,
       (SELECT m.id FROM messages m WHERE m.session_id = c.session_id AND m.jid = c.jid ORDER BY m.ts DESC LIMIT 1) AS last_id,
       (SELECT m.status FROM messages m WHERE m.session_id = c.session_id AND m.jid = c.jid ORDER BY m.ts DESC LIMIT 1) AS last_status,
-      e.etapa, e.updated_at AS etapa_at
+      e.etapa, e.updated_at AS etapa_at,
+      (SELECT o.origen FROM chat_origen o WHERE o.session_id = c.session_id AND o.jid = c.jid) AS origen,
+      (SELECT o.detalle FROM chat_origen o WHERE o.session_id = c.session_id AND o.jid = c.jid) AS origen_detalle,
+      (SELECT o.auto FROM chat_origen o WHERE o.session_id = c.session_id AND o.jid = c.jid) AS origen_auto
     FROM chats c
     JOIN sessions s ON s.id = c.session_id
     LEFT JOIN chat_bot b ON b.session_id = c.session_id AND b.jid = c.jid

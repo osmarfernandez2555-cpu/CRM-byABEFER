@@ -440,6 +440,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zm9 1.5V8h3.5zM8 11v2h8v-2zm0 4v2h6v-2z"/></symbol>
   <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 2h6v2h-1v5.4l5.6 9.4A2 2 0 0 1 17.9 22H6.1a2 2 0 0 1-1.7-3.2L10 9.4V4H9zm3 9-3 5h6z"/></symbol>
   <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M11 2h2l1.6 5.4L20 9v2l-5.4 1.6L13 18h-2l-1.6-5.4L4 11V9l5.4-1.6zm7 13h1.5l.6 2 2 .6V19l-2 .6-.6 2H18l-.6-2-2-.6v-1.4l2-.6z"/></symbol>
+  <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 3h2v18H5zm3 1h9l-1.8 3.5L17 11H8z"/></symbol>
   <symbol id="i-board" viewBox="0 0 24 24"><path d="M3 4h5v16H3zm6.5 0h5v11h-5zM16 4h5v8h-5z"/></symbol>
   <symbol id="i-cal" viewBox="0 0 24 24"><path d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2zm12 8H5v9h14zM5 8h14V6H5z"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="M15.4 6.4 14 5l-7 7 7 7 1.4-1.4L9.8 12z"/></symbol>
@@ -496,6 +497,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
         <div class="t"><b id="cName"></b><span id="cSub"></span></div>
         <div class="c-acts" role="toolbar" aria-label="Acciones del chat">
         <label class="pill etapa-pill" id="etapaPill" title="Columna del embudo para esta conversación"><span class="et-dot" aria-hidden="true"></span><select id="etapaSel" aria-label="Columna del embudo"></select></label>
+        <label class="pill etapa-pill" id="origenPill" title="De dónde vino este lead"><svg class="icon" style="width:15px;height:15px"><use href="#i-flag"/></svg><select id="origenSel" aria-label="Origen del lead"></select></label>
         <button class="pill off" id="resetBtn" title="ARA olvida esta conversación y arranca de cero (para pruebas)"><span class="ic"><svg class="icon"><use href="#i-refresh"/></svg>Reiniciar</span></button>
         <button class="pill off" id="mkFotosBtn" title="Volver a subir a Tutu Market las fotos que mandó este cliente"><span class="ic"><svg class="icon"><use href="#i-upload"/></svg>Fotos a Market</span></button>
         <button class="pill off" id="taskBtn" title="Agendar una tarea con este cliente (te avisa el Vigilante)"><span class="ic"><svg class="icon"><use href="#i-cal"/></svg>Tarea</span></button>
@@ -522,6 +524,8 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
       <span class="sp"></span>
       <div class="b-tools">
         <label class="search"><svg class="icon"><use href="#i-search"/></svg><input class="inp" id="bSearch" placeholder="Buscar nombre o número…" autocomplete="off"></label>
+        <select class="inp" id="bOrigen" aria-label="Filtrar por origen" style="width:auto;padding:9px 10px"></select>
+        <button class="btn ghost" id="bOrigEditBtn" hidden><span class="ic"><svg class="icon"><use href="#i-flag"/></svg>Editar orígenes</span></button>
         <button class="btn ghost" id="bEditBtn" hidden><span class="ic"><svg class="icon"><use href="#i-edit"/></svg>Editar columnas</span></button>
       </div>
     </div>
@@ -821,6 +825,8 @@ const S = { me: { admin: true }, sessions: [], current: 'all', chats: [], filter
 let socket;
 const E = { etapas: [], colores: [] };                 // columnas del embudo
 const etapaDe = (id) => E.etapas.find(e => e.id === id);
+const O = { origenes: [], colores: [] };               // orígenes de lead
+const origenDe = (id) => O.origenes.find(e => e.id === id);
 const T = { tareas: [], vencidas: [], tel: '', form: null, pendHoy: 0, y: 0, m: 0, sel: '' };
 
 // ================== Login ==================
@@ -850,6 +856,7 @@ async function boot() {
   document.body.classList.toggle('no-admin', !S.me.admin);
   try { S.ara = await api('/api/ara/settings'); } catch {}
   try { Object.assign(E, await api('/api/etapas')); } catch {}
+  try { Object.assign(O, await api('/api/origenes')); } catch {}
   renderRail();
   await loadChats();
   connectSocket();
@@ -876,7 +883,7 @@ function connectSocket() {
   socket.on('refresh', () => loadChats());
   socket.on('message', ({ message, chat }) => {
     const i = S.chats.findIndex(c => c.session_id === chat.session_id && c.jid === chat.jid);
-    if (i >= 0) { const viejo = S.chats.splice(i, 1)[0]; if (chat.etapa === undefined) chat.etapa = viejo.etapa ?? null; }
+    if (i >= 0) { const viejo = S.chats.splice(i, 1)[0]; if (chat.etapa === undefined) chat.etapa = viejo.etapa ?? null; if (chat.origen === undefined) Object.assign(chat, { origen: viejo.origen ?? null, origen_detalle: viejo.origen_detalle ?? null, origen_auto: viejo.origen_auto ?? 0 }); }
     chat.last_id = message.id; chat.last_status = message.status;
     if (document.body.classList.contains('board-open') && !chat.jid.endsWith('@g.us')) {
       const bi = B.chats.findIndex(x => x.session_id === chat.session_id && x.jid === chat.jid);
@@ -934,6 +941,12 @@ function connectSocket() {
     if (S.active && S.active.session_id === session_id && S.active.jid === jid) { S.active.etapa = etapa; renderEtapaSel(S.active); }
     if (document.body.classList.contains('board-open')) renderBoard();
   });
+  socket.on('origen', ({ session_id, jid, origen, origen_detalle, origen_auto }) => {
+    for (const lista of [S.chats, B.chats]) { const c = lista.find(x => x.session_id === session_id && x.jid === jid); if (c) Object.assign(c, { origen, origen_detalle, origen_auto }); }
+    if (S.active && S.active.session_id === session_id && S.active.jid === jid) { Object.assign(S.active, { origen, origen_detalle, origen_auto }); renderOrigenSel(S.active); }
+    if (document.body.classList.contains('board-open')) renderBoard();
+  });
+  socket.on('origenes', ({ origenes }) => { O.origenes = origenes; if (S.active) renderOrigenSel(S.active); if (document.body.classList.contains('board-open')) { renderOrigenFiltro(); renderBoard(); } });
   socket.on('etapas', ({ etapas }) => { E.etapas = etapas; renderChats(); if (S.active) renderEtapaSel(S.active); if (document.body.classList.contains('board-open')) loadBoard(); });
   socket.on('chatread', ({ sessionId, jid }) => {
     const c = S.chats.find(x => x.session_id === sessionId && x.jid === jid);
@@ -1061,7 +1074,7 @@ async function openChat(sid, jid) {
   $('#cName').textContent = name;
   const sess = S.sessions.find(s => s.id === sid);
   $('#cSub').textContent = (jid.endsWith('@g.us') ? 'Grupo' : fmtPhone(jid)) + ' · vía ' + (sess?.name || '') + (sess && sess.status !== 'open' ? ' (desconectado)' : '');
-  renderEtapaSel(chat);
+  renderEtapaSel(chat); renderOrigenSel(chat);
   if (chat.paused_until === undefined) api(`/api/ara/chat?session=${sid}&jid=${encodeURIComponent(jid)}`).then(b => { Object.assign(chat, { paused_until: b.paused_until, needs_human: b.needs_human }); renderPill(); }).catch(() => {});
   renderPill();
   $('#msgs').innerHTML = '<div class="load-more">Cargando…</div>';
@@ -1590,7 +1603,10 @@ $('#leadCopy').onclick = async () => {
 };
 
 // ---- Embudo: columnas de conversaciones ----
-const B = { chats: [], q: '', editando: null, verSin: 40 };
+const B = { chats: [], q: '', editando: null, verSin: 40, origen: '', editOrig: null };
+function renderOrigenFiltro() {
+  $('#bOrigen').innerHTML = `<option value="">Todos los orígenes</option><option value="__sin" ${B.origen === '__sin' ? 'selected' : ''}>Sin origen</option>` + O.origenes.map(o => `<option value="${esc(o.id)}" ${B.origen === o.id ? 'selected' : ''}>${esc(o.nombre)}</option>`).join('');
+}
 function renderEtapaSel(c) {
   const pill = $('#etapaPill'), sel = $('#etapaSel');
   if (!c || c.jid?.endsWith('@g.us') || !E.etapas.length) { pill.hidden = true; return; }
@@ -1599,6 +1615,29 @@ function renderEtapaSel(c) {
   pill.className = 'pill etapa-pill' + (e ? ' et-' + e.color : '');
   sel.innerHTML = `<option value="">Sin columna</option>` + E.etapas.map(x => `<option value="${esc(x.id)}" ${c.etapa === x.id ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('');
 }
+function renderOrigenSel(c) {
+  const pill = $('#origenPill'), sel = $('#origenSel');
+  if (!c || c.jid?.endsWith('@g.us') || !O.origenes.length) { pill.hidden = true; return; }
+  pill.hidden = false;
+  const o = origenDe(c.origen);
+  pill.className = 'pill etapa-pill' + (o ? ' et-' + o.color : '');
+  pill.title = o ? `Origen: ${o.nombre}${c.origen_detalle ? ' — ' + c.origen_detalle : ''}${c.origen_auto ? ' (detectado automáticamente)' : ''}` : 'De dónde vino este lead';
+  sel.innerHTML = `<option value="">Origen: sin dato</option>` + O.origenes.map(x => `<option value="${esc(x.id)}" ${c.origen === x.id ? 'selected' : ''}>${esc(x.nombre)}${c.origen === x.id && c.origen_detalle && x.id === 'campana' ? ' · ' + esc(c.origen_detalle.slice(0, 40)) : ''}</option>`).join('');
+}
+$('#origenSel').onchange = async (e) => {
+  const c = S.active; if (!c) return;
+  let v = e.target.value, detalle = null;
+  if (v === 'campana' || /campa/i.test(origenDe(v)?.nombre || '')) {
+    detalle = prompt('¿Qué campaña? (opcional, ej: "Cronos 100% financiado")', c.origen === v ? (c.origen_detalle || '') : '');
+    if (detalle === null) { renderOrigenSel(c); return; }
+  }
+  try {
+    const r = await api('/api/chat-origen', { method: 'POST', body: { session: c.session_id, jid: c.jid, origen: v || null, detalle } });
+    Object.assign(c, { origen: r.origen, origen_detalle: r.origen_detalle, origen_auto: 0 });
+    for (const lista of [S.chats, B.chats]) { const x = lista.find(y => y.session_id === c.session_id && y.jid === c.jid); if (x) Object.assign(x, { origen: r.origen, origen_detalle: r.origen_detalle, origen_auto: 0 }); }
+    renderOrigenSel(c); toast(v ? 'Origen: ' + origenDe(v).nombre : 'Origen borrado');
+  } catch (err) { toast('✗ ' + err.message); renderOrigenSel(c); }
+};
 async function moverChat(session, jid, etapa) {
   await api('/api/chat-etapa', { method: 'POST', body: { session, jid, etapa: etapa || null } });
   for (const lista of [S.chats, B.chats]) { const c = lista.find(x => x.session_id === session && x.jid === jid); if (c) c.etapa = etapa || null; }
@@ -1618,7 +1657,8 @@ function openBoard() {
   document.body.classList.add('board-open'); $('#board').classList.remove('hidden'); setHash('embudo');
   const cur = S.sessions.find(x => x.id === S.current);
   $('#bCel').textContent = cur ? '· ' + cur.name : (S.me.admin ? '· Todos los celulares' : '');
-  $('#bEditBtn').hidden = !S.me.admin;
+  $('#bEditBtn').hidden = !S.me.admin; $('#bOrigEditBtn').hidden = !S.me.admin;
+  renderOrigenFiltro();
   $('#bCols').innerHTML = '<div class="b-empty" style="margin:auto">Cargando…</div>';
   loadBoard().catch(e => toast('✗ ' + e.message));
 }
@@ -1626,18 +1666,20 @@ function closeBoard() { document.body.classList.remove('board-open'); $('#board'
 $('#bBack').onclick = closeBoard;
 $('#bRail').onclick = () => setRail(!document.body.classList.contains('rail-open'));
 $('#bSearch').oninput = (e) => { B.q = e.target.value.trim().toLowerCase(); renderBoard(); };
+$('#bOrigen').onchange = (e) => { B.origen = e.target.value; renderBoard(); };
 function cardHtml(c) {
   const name = c.name || fmtPhone(c.jid), multi = S.current === 'all' && S.sessions.length > 1;
   const opts = `<option value="">Sin columna</option>` + E.etapas.map(x => `<option value="${esc(x.id)}" ${c.etapa === x.id ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('');
   return `<article class="b-card" draggable="true" data-sid="${esc(c.session_id)}" data-jid="${esc(c.jid)}" tabindex="0" aria-label="Chat con ${esc(name)}. Enter para abrir">
     <div class="top"><span class="nm">${esc(name)}</span><span class="hr">${c.last_ts ? fmtTime(c.last_ts, true) : ''}</span></div>
     ${c.last_preview ? `<div class="pv">${c.last_from_me ? ticks({ from_me: 1, status: c.last_status }) + ' ' : ''}${esc(c.last_preview)}</div>` : ''}
-    <div class="ft">${multi ? `<span class="tag">${esc(c.session_name || '')}</span>` : ''}${c.needs_human ? `<span class="tag human">${ic('headset', 'Asesor')}</span>` : ''}
+    <div class="ft">${origenDe(c.origen) ? `<span class="tag et et-${origenDe(c.origen).color}" title="${esc(c.origen_detalle || '')}">${esc(origenDe(c.origen).nombre)}</span>` : ''}${multi ? `<span class="tag">${esc(c.session_name || '')}</span>` : ''}${c.needs_human ? `<span class="tag human">${ic('headset', 'Asesor')}</span>` : ''}
       <select class="mv" aria-label="Mover a otra columna" title="Mover a otra columna">${opts}</select>${c.unread ? `<span class="badge">${c.unread}</span>` : ''}</div>
   </article>`;
 }
 function renderBoard() {
-  const qq = B.q, lista = B.chats.filter(c => !qq || (c.name || '').toLowerCase().includes(qq) || c.jid.includes(qq.replace(/\D/g, '') || '§'));
+  const qq = B.q, lista = B.chats.filter(c => (!qq || (c.name || '').toLowerCase().includes(qq) || c.jid.includes(qq.replace(/\D/g, '') || '§'))
+    && (!B.origen || (B.origen === '__sin' ? !origenDe(c.origen) : c.origen === B.origen)));
   const cols = [{ id: '', nombre: 'Sin columna', color: 'gray' }, ...E.etapas];
   $('#bCols').innerHTML = cols.map(col => {
     let cs = lista.filter(c => (c.etapa && etapaDe(c.etapa) ? c.etapa : '') === col.id);
@@ -1671,8 +1713,39 @@ async function soltar(sid, jid, etapa) {
   try { await moverChat(sid, jid, etapa); renderChats(); toast((c.name || fmtPhone(jid)) + ' → ' + (etapa ? etapaDe(etapa).nombre : 'Sin columna')); }
   catch (err) { c.etapa = antes; renderBoard(); toast('✗ ' + err.message); }
 }
+// Editor de orígenes (solo admin)
+$('#bOrigEditBtn').onclick = () => { B.editando = null; B.editOrig = B.editOrig ? null : O.origenes.map(e => ({ ...e })); renderOrigenEditor(); };
+function renderOrigenEditor() {
+  const box = $('#bEdit');
+  if (!B.editOrig) { box.innerHTML = ''; return; }
+  const nombresColor = { green: 'Verde', blue: 'Azul', violet: 'Violeta', amber: 'Amarillo', red: 'Rojo', gray: 'Gris', teal: 'Turquesa', rose: 'Rosa' };
+  box.innerHTML = `<div class="b-edit"><h3>Orígenes de lead</h3><p class="small" style="margin:0">De dónde vienen los clientes. Las <b>palabras clave</b> (separadas por coma) sirven para detectarlo solo en los primeros mensajes, por ejemplo el texto que trae el botón de WhatsApp de una web. Los que escriben desde un anuncio de Facebook o Instagram quedan solos en <b>Campaña</b> con el nombre del anuncio.</p>
+    ${B.editOrig.map((e, i) => `<div class="b-row et-${e.color}" style="grid-template-columns:120px minmax(140px,1fr) minmax(160px,2fr) auto">
+      <select class="inp" data-o-color="${i}" aria-label="Color del origen">${O.colores.map(c => `<option value="${c}" ${e.color === c ? 'selected' : ''}>${nombresColor[c] || c}</option>`).join('')}</select>
+      <input class="inp" data-o-name="${i}" value="${esc(e.nombre)}" maxlength="40" aria-label="Nombre del origen" placeholder="Nombre del origen…">
+      <input class="inp" data-o-pal="${i}" value="${esc(e.palabras || '')}" maxlength="400" aria-label="Palabras clave para detectarlo" placeholder="Palabras clave, separadas por coma…">
+      <button class="c-btn" data-o-quitar="${i}" title="Sacar origen">${icon('trash')}</button></div>`).join('')}
+    <div class="t-err" id="oErr" role="alert"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="oAdd">${ic('plus', 'Agregar origen')}</button><span style="flex:1"></span><button class="btn ghost" id="oCancel">Cancelar</button><button class="btn" id="oSave">Guardar orígenes</button></div></div>`;
+  box.querySelectorAll('[data-o-name]').forEach(el => el.oninput = () => { B.editOrig[+el.dataset.oName].nombre = el.value; });
+  box.querySelectorAll('[data-o-pal]').forEach(el => el.oninput = () => { B.editOrig[+el.dataset.oPal].palabras = el.value; });
+  box.querySelectorAll('[data-o-color]').forEach(el => el.onchange = () => { B.editOrig[+el.dataset.oColor].color = el.value; renderOrigenEditor(); });
+  box.querySelectorAll('[data-o-quitar]').forEach(b => b.onclick = () => {
+    const o = B.editOrig[+b.dataset.oQuitar], n = B.chats.filter(c => c.origen === o.id).length;
+    if (n && !confirm(`"${o.nombre}" está puesto en ${n} conversación(es). Si lo sacás, quedan sin origen. ¿Sacarlo?`)) return;
+    B.editOrig.splice(+b.dataset.oQuitar, 1); renderOrigenEditor();
+  });
+  $('#oAdd').onclick = () => { B.editOrig.push({ id: '', nombre: '', color: 'gray', palabras: '' }); renderOrigenEditor(); box.querySelector(`[data-o-name="${B.editOrig.length - 1}"]`)?.focus(); };
+  $('#oCancel').onclick = () => { B.editOrig = null; renderOrigenEditor(); };
+  $('#oSave').onclick = async () => {
+    const lista = B.editOrig.map(e => ({ ...e, nombre: e.nombre.trim() })).filter(e => e.nombre);
+    if (!lista.length) { $('#oErr').textContent = 'Tiene que quedar al menos un origen.'; return; }
+    try { const r = await api('/api/origenes', { method: 'PUT', body: { origenes: lista } }); O.origenes = r.origenes; B.editOrig = null; renderOrigenEditor(); renderOrigenFiltro(); await loadBoard(); toast('✓ Orígenes guardados'); }
+    catch (err) { $('#oErr').textContent = err.message; }
+  };
+}
 // Editor de columnas (solo admin)
-$('#bEditBtn').onclick = () => { B.editando = B.editando ? null : E.etapas.map(e => ({ ...e })); renderEditor(); };
+$('#bEditBtn').onclick = () => { B.editOrig = null; B.editando = B.editando ? null : E.etapas.map(e => ({ ...e })); renderEditor(); };
 function renderEditor() {
   const box = $('#bEdit');
   if (!B.editando) { box.innerHTML = ''; return; }

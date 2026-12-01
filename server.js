@@ -17,6 +17,7 @@ import * as ruthinaSync from './ruthina-sync.js';
 import fs from 'fs';
 import * as vigilante from './vigilante.js';
 import * as tareas from './tareas.js';
+import * as origenes from './origenes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -364,6 +365,21 @@ app.post('/api/chat-etapa', guard, wrap(async (req, res) => {
   res.json({ ok: true, etapa: etapa || null });
 }));
 
+// ---------- Orígenes de lead (de dónde vino cada conversación) ----------
+app.get('/api/origenes', guard, (req, res) => res.json({ origenes: origenes.getOrigenes(), colores: origenes.COLORES }));
+app.put('/api/origenes', soloAdmin, wrap(async (req, res) => {
+  const lista = origenes.saveOrigenes(req.body?.origenes);
+  io.emit('origenes', { origenes: lista });
+  res.json({ origenes: lista });
+}));
+app.post('/api/chat-origen', guard, wrap(async (req, res) => {
+  const { session, jid, origen, detalle } = req.body || {};
+  chatPropio(req, session, jid);
+  if (!q.getChat.get(session, jid)) throw new Error('No existe ese chat');
+  const quien = req.user.admin ? 'admin' : (q.getSession.get(req.user.sid)?.name || 'vendedor');
+  res.json(origenes.asignar(session, jid, origen || null, { detalle: detalle ? String(detalle).trim() : null, auto: false, quien }));
+}));
+
 // ---------- Tareas y calendario (cada usuario ve las suyas; el admin, todas) ----------
 const reFecha = /^\d{4}-\d{2}-\d{2}$/;
 app.get('/api/tareas', guard, (req, res) => {
@@ -417,6 +433,9 @@ for (const ev of ['bot', 'cita', 'citas', 'lead', 'actions', 'araerror', 'credit
   ara.on(ev, (data) => emitir(ev, data));
 }
 ruthinaSync.eventos.on('fotomarket', (d) => emitir('fotomarket', d));
+origenes.eventos.on('origen', (d) => emitir('origen', d));
+// Origen automático: anuncio de Facebook/Instagram o palabras clave en los primeros mensajes del cliente
+wa.on('message', ({ message }) => { if (message && !message.from_me) origenes.detectar(message); });
 wa.on('message', (data) => { try { ara.onMessage(data); } catch (e) { console.error('ARA onMessage', e); } });
 
 server.listen(PORT, () => {

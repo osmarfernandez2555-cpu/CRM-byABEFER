@@ -89,3 +89,8 @@ Cada usuario (admin o vendedor) tiene su agenda: barra de celulares → **Tareas
 - Barra de celulares → **Embudo**: todas las conversaciones en columnas. Se arrastran de una columna a otra (o se usa "Mover a otra columna" en cada tarjeta, para celular y teclado). Tocar una tarjeta abre el chat.
 - El vendedor ve solo las de su celular; el admin todas (o las del celular elegido).
 - **Editar columnas** (solo admin): cambiar nombre y color, ordenar, agregar y sacar. Si se saca una columna con conversaciones, se elige a cuál pasan.
+
+## 🏷️ Origen del lead
+- Arriba de cada chat: **Origen** (Campaña, Web Tutu, Tutu Market, Instagram, Marketplace, Referido, Otro…). Al elegir Campaña se puede escribir cuál.
+- **Automático:** si el cliente escribe desde un anuncio de Facebook/Instagram (click-to-WhatsApp), queda en Campaña con el nombre del anuncio. Si no, se buscan las palabras clave de cada origen en sus primeros mensajes. Lo que se pone a mano nunca lo pisa la detección.
+- En el **Embudo**: etiqueta de origen en cada tarjeta y filtro por origen. **Editar orígenes** (admin): nombre, color y palabras clave.
