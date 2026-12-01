@@ -208,14 +208,20 @@ class WAManager extends EventEmitter {
     sock.ev.on('messages.update', (ups) => {
       for (const { key, update } of ups) {
         if (update?.status != null) {
-          q.setMsgStatus.run(update.status, id, key.id);
-          this.emit('status', { sessionId: id, id: key.id, status: update.status });
+          this.ponerEstado(id, key.id, toNum(update.status));
           // Mensaje del cliente marcado como leído (status 4) = lo leyeron en el celular: se marca leído también en el CRM
           if (update.status >= 4 && !key.fromMe) {
             const row = q.getMsg.get(id, key.id);
             if (row?.jid) this.leidoEnCelular(id, row.jid);
           }
         }
+      }
+    });
+    // Otra forma en que WhatsApp avisa entregado/leído (recibos con fecha de entrega o de lectura)
+    sock.ev.on('message-receipt.update', (ups) => {
+      for (const { key, receipt } of ups || []) {
+        const st = receipt?.readTimestamp || receipt?.playedTimestamp ? 4 : receipt?.receiptTimestamp ? 3 : 0;
+        if (st && key?.id) this.ponerEstado(id, key.id, st);
       }
     });
     // Chat leído en el celular (WhatsApp sincroniza unreadCount = 0 a los dispositivos vinculados)
@@ -297,7 +303,12 @@ class WAManager extends EventEmitter {
       raw: JSON.stringify({ key: m.key, message: m.message, messageTimestamp: ts }, BufferJSON.replacer),
       by_bot: this.botIds.has(key.id) ? 1 : 0,
     };
+    // Un "entregado/leído" que llegó antes de guardar el mensaje se aplica ahora
+    const temprano = this.estadosPendientes?.get(`${sid}|${key.id}`);
+    if (temprano) { row.status = Math.max(row.status || 0, temprano); this.estadosPendientes.delete(`${sid}|${key.id}`); }
     const inserted = q.insertMsg.run(row).changes > 0;
+    // Ya estaba guardado pero llega con un estado más nuevo (WhatsApp a veces manda el tilde junto con el mensaje)
+    if (!inserted && row.status) this.ponerEstado(sid, key.id, row.status);
 
     const chatName = isGroup ? this.groupNames.get(`${sid}|${jid}`) || null
       : q.getContact.get(sid, jid)?.name || null;
@@ -360,6 +371,22 @@ class WAManager extends EventEmitter {
     const s = this.sessions.get(sid);
     if (!s?.sock || s.status !== 'open') throw new Error('Ese celular no está conectado');
     return s.sock;
+  }
+
+  // Tildes como WhatsApp: 2 = enviado (1 tilde), 3 = entregado (2 tildes), 4 o más = leído (2 tildes azules)
+  ponerEstado(sid, msgId, status) {
+    if (!status) return;
+    const r = q.setMsgStatus.run(status, sid, msgId);
+    if (!r.changes) {
+      // Todavía no se guardó el mensaje: se recuerda un rato y se aplica al guardarlo
+      this.estadosPendientes = this.estadosPendientes || new Map();
+      const k = `${sid}|${msgId}`;
+      this.estadosPendientes.set(k, Math.max(this.estadosPendientes.get(k) || 0, status));
+      setTimeout(() => this.estadosPendientes?.delete(k), 5 * 60 * 1000);
+      return;
+    }
+    const fila = q.getMsg.get(sid, msgId);
+    this.emit('status', { sessionId: sid, id: msgId, status: fila?.status ?? status });
   }
 
   async afterSend(sid, sock, sent, buf) {

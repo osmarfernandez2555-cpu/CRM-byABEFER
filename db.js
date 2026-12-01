@@ -159,7 +159,7 @@ export const q = {
     ON CONFLICT(session_id, id) DO NOTHING`),
   getMsg: db.prepare('SELECT * FROM messages WHERE session_id = ? AND id = ?'),
   setMsgMedia: db.prepare('UPDATE messages SET media_file = ?, media_mime = ? WHERE session_id = ? AND id = ?'),
-  setMsgStatus: db.prepare('UPDATE messages SET status = MAX(status, ?) WHERE session_id = ? AND id = ?'),
+  setMsgStatus: db.prepare('UPDATE messages SET status = MAX(COALESCE(status, 0), ?) WHERE session_id = ? AND id = ?'),
   setMsgText: db.prepare('UPDATE messages SET text = ? WHERE session_id = ? AND id = ?'),
   listMsgs: db.prepare(`SELECT m.session_id, m.id, m.jid, m.from_me, m.sender_name, m.ts, m.type, m.text, m.media_file, m.media_mime, m.file_name, m.seconds, m.ptt, m.status, m.by_bot,
       f.estado AS market_estado, f.detalle AS market_detalle
