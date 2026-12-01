@@ -7,8 +7,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Cpath fill=%22%2314a85a%22 d=%22M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z%22/%3E%3C/svg%3E">
 <style>
 :root{
-  --bg:#eef1f4; --panel:#fff; --line:#e3e7eb; --text:#1d252c; --muted:#6b7680;
-  --green:#14a85a; --green-d:#0e8a49; --green-l:#e3f6ec; --out:#dcf7e3; --in:#fff;
+  --bg:#eef1f4; --panel:#fff; --line:#e3e7eb; --text:#1d252c; --muted:#5f6a74;
+  --green:#0d8244; --green-d:#0b6e3a; --green-l:#e3f6ec; --out:#dcf7e3; --in:#fff;
   --chatbg:#efeae2; --red:#e0413a; --blue:#2b8fe8; --rail:#17212b;
   --r:14px; --shadow:0 6px 24px rgba(15,30,45,.12);
 }
@@ -31,7 +31,7 @@ input,textarea{font:inherit;color:inherit}
 .btn:hover{background:var(--green-d)}
 .btn.ghost{background:#f1f4f6;color:var(--text)}
 .btn.ghost:hover{background:#e6eaee}
-.btn.danger{background:#fdecea;color:var(--red)}
+.btn.danger{background:#fdecea;color:#b3261e}
 .btn.sm{padding:6px 11px;font-size:13px}
 .err{color:var(--red);font-size:13px;min-height:16px}
 
@@ -149,6 +149,7 @@ body.rail-open{--railw:220px}
 #text{flex:1;resize:none;border:0;border-radius:22px;padding:11px 16px;min-height:42px;max-height:140px;line-height:20px;outline:none;background:#fff}
 .recbar{flex:1;display:flex;align-items:center;gap:12px;background:#fff;border-radius:22px;padding:0 16px;height:42px}
 .recdot{width:11px;height:11px;border-radius:50%;background:var(--red);animation:blink 1s infinite}
+@media (prefers-reduced-motion:reduce){.recdot{animation:none}*{transition-duration:.01ms!important}}
 @keyframes blink{50%{opacity:.25}}
 .recbar .time{font-variant-numeric:tabular-nums;font-weight:600}
 .recbar .hint{color:var(--muted);font-size:13px;flex:1}
@@ -212,7 +213,7 @@ textarea.big{min-height:300px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,mo
 .sim-msgs{overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:4px}
 .sim-in{display:flex;gap:8px;padding:10px;background:#f0f2f5}
 .act{align-self:center;font-size:12px;background:#f5f3ff;color:#4a33b8;border:1px solid #e4dcff;border-radius:8px;padding:5px 10px;max-width:90%;white-space:pre-wrap}
-.act.err{background:#fdecea;color:var(--red);border-color:#f8cfcb}
+.act.err{background:#fdecea;color:#b3261e;border-color:#f8cfcb}
 .card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:6px}
 .card .top{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
 .card .kv{font-size:13px;color:var(--muted)}
@@ -221,9 +222,9 @@ select.inp{padding:8px 10px}
 .pill{font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:999px;white-space:nowrap;flex:none}
 .pill.active{background:#ede8ff;color:#4a33b8}
 .pill.paused{background:#fff4d6;color:#9a6b00}
-.pill.human{background:#fdecea;color:var(--red)}
+.pill.human{background:#fdecea;color:#b3261e}
 .pill.off{background:#f1f4f6;color:var(--muted)}
-.tag.human{background:#fdecea;color:var(--red);font-weight:700}
+.tag.human{background:#fdecea;color:#b3261e;font-weight:700}
 .bot-tag{font-size:10.5px;font-weight:700;color:#5b3fd6;margin-right:2px}
 .mkst{font-size:11.5px;margin-top:4px;color:var(--muted)}
 .mkst.ok{color:var(--green-d)}.mkst.bad{color:var(--red)}
@@ -245,6 +246,68 @@ select.inp{padding:8px 10px}
 .car .p{font-weight:700;color:var(--green-d);white-space:nowrap}
 .sim-photos{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 .sim-photos img{width:90px;height:68px;object-fit:cover;border-radius:6px}
+/* ---------- Tareas y calendario ---------- */
+#tasks{grid-column:2 / -1;grid-row:1;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg)}
+body.tasks-open #list,body.tasks-open #conv{display:none}
+.t-head{display:flex;align-items:center;gap:12px;padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+.t-head h2{font-size:19px;letter-spacing:-.01em}
+.t-head .sp{flex:1}
+.t-sum{display:flex;gap:6px}
+.t-sum span{font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px;background:#f1f4f6;color:var(--muted);font-variant-numeric:tabular-nums}
+.t-sum span.late{background:#fdecea;color:#b3261e}
+.t-sum span.today{background:var(--green-l);color:var(--green-d)}
+.t-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:20px;padding:20px;overflow:auto;align-items:start}
+.cal{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;position:sticky;top:0}
+.cal-nav{display:flex;align-items:center;gap:4px;margin-bottom:10px}
+.cal-nav b{flex:1;font-size:15px}
+.cal-nav .c-btn{width:36px;height:36px}
+.cal-nav .c-btn:hover,.t-act button:hover{background:#f1f4f6}
+.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cal-g .wd{font-size:11px;font-weight:600;color:var(--muted);text-align:center;padding:4px 0 6px;text-transform:uppercase}
+.cal-d{aspect-ratio:1/1;min-height:40px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:13.5px;font-variant-numeric:tabular-nums;color:var(--text);position:relative;transition:background .15s}
+.cal-d:hover{background:#f1f4f6}
+.cal-d.out{color:#a6b0b8}
+.cal-d.today{font-weight:700;color:var(--green-d);box-shadow:inset 0 0 0 1.5px var(--green)}
+.cal-d.sel{background:var(--green);color:#fff;box-shadow:none}
+.cal-d .dots{display:flex;gap:3px;height:5px}
+.cal-d .dots i{width:5px;height:5px;border-radius:50%;background:var(--green)}
+.cal-d .dots i.done{background:#b8c2ca}
+.cal-d .dots i.late{background:var(--red)}
+.cal-d.sel .dots i{background:#fff}
+.cal-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12.5px;color:var(--muted)}
+.t-col{display:grid;gap:18px;min-width:0}
+.t-grp h3{font-size:13px;font-weight:700;color:var(--muted);margin:0 0 8px;display:flex;gap:8px;align-items:baseline}
+.t-grp h3 .n{font-weight:600;font-variant-numeric:tabular-nums}
+.t-grp.late h3{color:#b3261e}
+.t-list{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.t-item{display:grid;grid-template-columns:auto 64px 1fr auto;gap:12px;align-items:start;padding:12px 14px;border-top:1px solid var(--line)}
+.t-item:first-child{border-top:0}
+.t-item input[type=checkbox]{width:20px;height:20px;margin-top:1px;accent-color:var(--green);cursor:pointer}
+.t-time{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--text);padding-top:2px}
+.t-time.allday{font-weight:500;color:var(--muted);font-size:12px}
+.t-main{min-width:0}
+.t-tit{font-weight:600;font-size:14.5px;line-height:1.35;overflow-wrap:anywhere}
+.t-item.done .t-tit{text-decoration:line-through;color:var(--muted);font-weight:500}
+.t-meta{display:flex;flex-wrap:wrap;gap:6px 10px;margin-top:4px;font-size:12.5px;color:var(--muted)}
+.t-link{color:var(--green-d);font-weight:600;font-size:inherit;padding:0}
+.t-link:hover{text-decoration:underline;text-underline-offset:2px}
+.t-notes{margin-top:4px;font-size:13px;color:#47525c;white-space:pre-wrap;overflow-wrap:anywhere}
+.t-act{display:flex;gap:2px}
+.t-act button{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;color:#54656f}
+.t-act .icon{width:18px;height:18px}
+.t-empty{padding:22px 16px;text-align:center;color:var(--muted);font-size:13.5px}
+.t-form{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:grid;gap:12px;box-shadow:0 4px 16px rgba(15,30,45,.08)}
+.t-form h3{font-size:15px}
+.t-form label{display:grid;gap:5px;font-size:12.5px;font-weight:600;color:#47525c}
+.t-form .row3{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+.t-form .hint{font-weight:400;color:var(--muted);font-size:12px}
+.t-form .acts{display:flex;gap:8px}
+.t-err{color:#b3261e;font-size:13px;min-height:1em}
+.rail-row .icon,.rail-btn .icon{width:22px;height:22px}
+.rail-row .cnt{margin-left:auto;font-size:11px;font-weight:700;background:var(--red);color:#fff;border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+::selection{background:#bfe9d1}
+
 /* ---------- Celular ---------- */
 @media (max-width:860px){
   #app{grid-template-columns:1fr}
@@ -254,6 +317,13 @@ select.inp{padding:8px 10px}
   #conv{position:fixed;inset:0;z-index:20;display:none;height:100vh;height:100dvh}
   body.in-chat #conv{display:flex}
   #back{display:grid}
+  #tasks{position:fixed;inset:0;z-index:25}
+  .t-body{grid-template-columns:1fr;padding:12px;gap:14px}
+  .cal{position:static}
+  .t-head{padding:10px 12px;flex-wrap:wrap}
+  .t-item{grid-template-columns:auto 50px 1fr auto;gap:10px;padding:12px}
+  .t-act{flex-direction:column}
+  .t-form .row3{grid-template-columns:1fr}
   #msgs{padding:12px 10px}
   .msg{max-width:88%}
 }
@@ -279,6 +349,12 @@ select.inp{padding:8px 10px}
   <symbol id="i-x" viewBox="0 0 24 24"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></symbol>
   <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V9h5.5L13 3.5z"/></symbol>
   <symbol id="i-bot" viewBox="0 0 24 24"><path d="M11 2h2v2h4a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-3l-2 3-2-3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4V2zM8.5 9a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM8 14v1.5h8V14H8z"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><path d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2zm12 8H5v9h14zM5 8h14V6H5z"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15.4 6.4 14 5l-7 7 7 7 1.4-1.4L9.8 12z"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M8.6 6.4 10 5l7 7-7 7-1.4-1.4 5.6-5.6z"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 17.2V20h2.8l9.4-9.4-2.8-2.8zm15.7-9.5a1 1 0 0 0 0-1.4l-2-2a1 1 0 0 0-1.4 0l-1.6 1.6 2.8 2.8z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7m0 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9m0 2a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.4-2h-4.8a2.5 2.5 0 0 0 2.4 2m7-6V11a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></symbol>
 </svg>
 
@@ -328,6 +404,7 @@ select.inp{padding:8px 10px}
         <div class="t"><b id="cName"></b><span id="cSub"></span></div>
         <button class="pill off" id="resetBtn" title="ARA olvida esta conversación y arranca de cero (para pruebas)">🔄 Reiniciar</button>
         <button class="pill off" id="mkFotosBtn" title="Volver a subir a Tutu Market las fotos que mandó este cliente">📤 Fotos a Market</button>
+        <button class="pill off" id="taskBtn" title="Agendar una tarea con este cliente (te avisa el Vigilante)">＋ Tarea</button>
         <button class="pill off" id="leadBtn" title="Ficha del cliente: DNI, auto que busca, permuta, crédito, tipo de operación y resumen">📋 Info lead</button>
         <button class="pill off" id="autosBtn" title="Ver los autos de este cliente en Tutu Market y borrar o mover fotos">🚗 Autos y fotos</button>
         <button class="pill off" id="araPill" title="ARA en este chat">🤖 ARA</button>
@@ -341,6 +418,20 @@ select.inp{padding:8px 10px}
       </div>
     </div>
   </main>
+  <section id="tasks" class="hidden" aria-label="Tareas">
+    <div class="t-head">
+      <button class="rail-toggle" id="tRail" aria-label="Mostrar u ocultar los celulares" title="Mostrar u ocultar los celulares">☰</button>
+      <button class="c-btn" id="tBack" aria-label="Volver a los chats" title="Volver a los chats"><svg class="icon"><use href="#i-back"/></svg></button>
+      <h2>Tareas</h2>
+      <div class="t-sum" id="tSum"></div>
+      <span class="sp"></span>
+      <button class="btn" id="tNew"><span style="display:inline-flex;align-items:center;gap:6px"><svg class="icon" style="width:18px;height:18px"><use href="#i-plus"/></svg>Nueva tarea</span></button>
+    </div>
+    <div class="t-body">
+      <div class="cal" id="tCal"></div>
+      <div class="t-col" id="tCol"></div>
+    </div>
+  </section>
 </div>
 
 <!-- MODAL CELULARES -->
@@ -551,7 +642,7 @@ select.inp{padding:8px 10px}
 </div>
 
 <div id="lightbox" class="hidden"><img alt=""></div>
-<div id="toast" class="hidden"></div>
+<div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
 <script src="/socket.io/socket.io.js"></script>
 <script>
@@ -559,7 +650,7 @@ select.inp{padding:8px 10px}
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const linkify = (s) => esc(s).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
-const icon = (n) => `<svg class="icon"><use href="#i-${n}"/></svg>`;
+const icon = (n) => `<svg class="icon" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const COLORS = ['#e57373','#f06292','#ba68c8','#7986cb','#4fc3f7','#4db6ac','#81c784','#ffb74d','#a1887f','#90a4ae','#26a69a','#ef6c00'];
 const colorOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
 const numOf = (jid) => (jid || '').split('@')[0];
@@ -599,6 +690,7 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? 
 // ================== Estado ==================
 const S = { me: { admin: true }, sessions: [], current: 'all', chats: [], filter: 'all', search: '', active: null, msgs: [], loadingOlder: false, noMore: false, speed: store.get('speed', 1), showQrFor: null, ara: { enabled: false } };
 let socket;
+const T = { tareas: [], vencidas: [], tel: '', form: null, pendHoy: 0, y: 0, m: 0, sel: '' };
 
 // ================== Login ==================
 function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#pass').focus(); }
@@ -630,6 +722,7 @@ async function boot() {
   await loadChats();
   connectSocket();
   if (!S.sessions.length && S.me.admin) openSessModal();
+  contarTareas(); setInterval(contarTareas, 5 * 60 * 1000);
 }
 
 // ================== Tiempo real ==================
@@ -730,8 +823,9 @@ function renderRail() {
     ${S.me.admin ? `<div class="rail-row" id="railAdd"><button class="rail-btn" title="Conectar celular">${icon('plus')}</button>Conectar celular</div>` : ''}
     <div class="rail-bottom">
       ${S.me.admin ? `<div class="rail-row" id="railAra"><button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>ARA ${S.ara.enabled ? '(prendida)' : '(apagada)'}</div>
-      <div class="rail-row" id="railVig"><button class="rail-btn" title="Vigilante: clientes sin respuesta" style="font-size:20px">👁️</button>Vigilante</div>
+      <div class="rail-row" id="railVig"><button class="rail-btn" title="Vigilante: clientes sin respuesta" aria-label="Vigilante">${icon('eye')}</button>Vigilante</div>
       <div class="rail-row" id="railGear"><button class="rail-btn" title="Celulares">${icon('phone')}</button>Celulares</div>` : ''}
+      <div class="rail-row" id="railTasks"><button class="rail-btn" title="Tareas y calendario" aria-label="Tareas">${icon('cal')}</button>Tareas${T.pendHoy ? `<span class="cnt">${T.pendHoy}</span>` : ''}</div>
       <div class="rail-row" id="railOut"><button class="rail-btn" title="Salir">${icon('out')}</button>Salir</div>
     </div>`;
   $('#rail').querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
@@ -739,6 +833,7 @@ function renderRail() {
     S.current = b.dataset.s; renderRail(); loadChats();
     if (matchMedia('(max-width:860px)').matches) setRail(false);   // en el celular, al elegir se cierra
   });
+  $('#railTasks').onclick = () => { openTasks(); if (matchMedia('(max-width:860px)').matches) setRail(false); };
   if (S.me.admin) {
     $('#railAdd').onclick = () => { openSessModal(); $('#addName').focus(); };
     $('#railGear').onclick = openSessModal;
@@ -1319,6 +1414,146 @@ $('#leadCopy').onclick = async () => {
   const txt = `📋 INFO LEAD\nNombre: ${d.nombre}\nContacto: ${d.telefono}\nDNI: ${d.dni}\nDNI garante: ${d.dni_garante}\nAuto que busca: ${d.auto_busca}\nPermuta: ${d.permuta === 'si' ? 'Sí — ' + d.permuta_detalle : d.permuta === 'no' ? 'No' : '—'}\nCrédito aprobado: ${d.credito || '—'}\nTipo de operación: ${tipo}\nObservaciones:\n${d.observaciones}`;
   try { await navigator.clipboard.writeText(txt); toast('✓ Ficha copiada'); } catch { prompt('Copiá la ficha:', txt); }
 };
+
+// ---- Tareas y calendario ----
+const TZ_AR = 'America/Argentina/Cordoba';
+const hoyISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ_AR }).format(new Date());
+const isoAdd = (iso, d) => { const x = new Date(iso + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + d); return x.toISOString().slice(0, 10); };
+const fLarga = (iso) => { const t = new Date(iso + 'T12:00:00Z').toLocaleDateString('es-AR', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }); return t.charAt(0).toUpperCase() + t.slice(1); };
+const fCorta = (iso) => iso.split('-').reverse().slice(0, 2).join('/');
+function rangoCal() {
+  const first = new Date(Date.UTC(T.y, T.m, 1)), dow = (first.getUTCDay() + 6) % 7;   // semana arranca el lunes
+  const desde = isoAdd(first.toISOString().slice(0, 10), -dow);
+  return { desde, hasta: isoAdd(desde, 41) };
+}
+async function loadTasks() {
+  const { desde, hasta } = rangoCal(), hoy = hoyISO(), h2 = isoAdd(hoy, 14);
+  const r = await api(`/api/tareas?desde=${desde < hoy ? desde : hoy}&hasta=${hasta > h2 ? hasta : h2}`);
+  T.tareas = r.tareas; T.vencidas = r.vencidas; T.tel = r.telefono || '';
+  T.pendHoy = T.vencidas.length + T.tareas.filter(t => t.fecha === hoy && !t.hecha).length;
+  renderTasks(); renderRail();
+}
+async function contarTareas() {
+  try { const h = hoyISO(), r = await api(`/api/tareas?desde=${h}&hasta=${h}`); T.pendHoy = r.vencidas.length + r.tareas.filter(t => !t.hecha).length; renderRail(); } catch {}
+}
+function openTasks(prefill) {
+  const h = hoyISO();
+  if (!T.sel) { T.sel = h; T.y = +h.slice(0, 4); T.m = +h.slice(5, 7) - 1; }
+  if (prefill) { T.form = { fecha: T.sel, hora: '', titulo: '', notas: '', avisar_a: '', ...prefill }; T.sel = T.form.fecha; T.y = +T.sel.slice(0, 4); T.m = +T.sel.slice(5, 7) - 1; }
+  document.body.classList.add('tasks-open'); $('#tasks').classList.remove('hidden');
+  renderTasks(); loadTasks().catch(e => toast('✗ ' + e.message));
+}
+function closeTasks() { document.body.classList.remove('tasks-open'); $('#tasks').classList.add('hidden'); T.form = null; }
+$('#tBack').onclick = closeTasks;
+$('#tRail').onclick = () => setRail(!document.body.classList.contains('rail-open'));
+$('#tNew').onclick = () => { T.form = { fecha: T.sel || hoyISO(), hora: '', titulo: '', notas: '', avisar_a: '' }; renderCol(); $('#tfTitulo')?.focus(); };
+$('#taskBtn').onclick = () => {
+  const c = S.active; if (!c) return;
+  const nom = c.name || fmtPhone(c.jid);
+  openTasks({ titulo: 'Seguimiento: ' + nom, cliente: nom, session_id: c.session_id, jid: c.jid, fecha: hoyISO() });
+  setTimeout(() => $('#tfHora')?.focus(), 50);
+};
+function renderTasks() {
+  const h = hoyISO(), hoyN = T.tareas.filter(t => t.fecha === h && !t.hecha).length;
+  $('#tSum').innerHTML = (T.vencidas.length ? `<span class="late">${T.vencidas.length} vencida${T.vencidas.length > 1 ? 's' : ''}</span>` : '') + `<span class="today">${hoyN} para hoy</span>`;
+  renderCal(); renderCol();
+}
+function renderCal() {
+  const { desde } = rangoCal(), h = hoyISO();
+  const porDia = {};
+  for (const t of T.tareas) (porDia[t.fecha] = porDia[t.fecha] || []).push(t);
+  const mn = new Date(Date.UTC(T.y, T.m, 1)).toLocaleDateString('es-AR', { timeZone: 'UTC', month: 'long' });
+  const mes = mn.charAt(0).toUpperCase() + mn.slice(1) + ' ' + T.y;
+  let cells = '';
+  for (let i = 0; i < 42; i++) {
+    const d = isoAdd(desde, i), ts = porDia[d] || [];
+    const dots = ts.slice(0, 4).map(t => `<i class="${t.hecha ? 'done' : d < h ? 'late' : ''}"></i>`).join('');
+    const label = `${fLarga(d)}${ts.length ? ', ' + ts.length + ' tarea' + (ts.length > 1 ? 's' : '') : ''}`;
+    cells += `<button class="cal-d ${+d.slice(5, 7) - 1 !== T.m ? 'out' : ''} ${d === h ? 'today' : ''} ${d === T.sel ? 'sel' : ''}" data-d="${d}" aria-label="${label}" aria-pressed="${d === T.sel}">${+d.slice(8)}<span class="dots">${dots}</span></button>`;
+  }
+  $('#tCal').innerHTML = `<div class="cal-nav"><b>${mes}</b>
+    <button class="c-btn" data-mv="-1" aria-label="Mes anterior">${icon('left')}</button><button class="c-btn" data-mv="1" aria-label="Mes siguiente">${icon('right')}</button></div>
+    <div class="cal-g">${['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'].map(x => `<span class="wd">${x}</span>`).join('')}${cells}</div>
+    <div class="cal-foot"><span>Tocá un día para ver sus tareas</span><button class="btn ghost" style="padding:6px 12px" id="tHoy">Hoy</button></div>`;
+  $('#tCal').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { T.sel = b.dataset.d; if (T.form && !T.form.id) T.form.fecha = T.sel; renderCal(); renderCol(); });
+  $('#tCal').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const x = new Date(Date.UTC(T.y, T.m + Number(b.dataset.mv), 1)); T.y = x.getUTCFullYear(); T.m = x.getUTCMonth(); renderCal(); loadTasks().catch(() => {}); });
+  $('#tHoy').onclick = () => { T.sel = h; T.y = +h.slice(0, 4); T.m = +h.slice(5, 7) - 1; renderCal(); renderCol(); loadTasks().catch(() => {}); };
+}
+function itemHtml(t, conFecha) {
+  const cli = t.cliente || (t.jid ? fmtPhone(t.jid) : '');
+  const meta = [
+    conFecha ? `<span>${fCorta(t.fecha)}</span>` : '',
+    cli ? (t.jid ? `<button type="button" class="t-link" data-chat="${esc(t.session_id)}|${esc(t.jid)}" title="Abrir el chat">${esc(cli)}</button>` : `<span>${esc(cli)}</span>`) : '',
+    t.avisar_a ? `<span>Aviso al ${esc(t.avisar_a)}</span>` : '<span>Sin aviso</span>',
+    S.me.admin && t.creador_nombre ? `<span>Cargó: ${esc(t.creador_nombre)}</span>` : '',
+  ].filter(Boolean).join('');
+  return `<div class="t-item ${t.hecha ? 'done' : ''}">
+    <input type="checkbox" data-done="${t.id}" ${t.hecha ? 'checked' : ''} aria-label="Marcar como hecha: ${esc(t.titulo)}">
+    <span class="t-time ${t.hora ? '' : 'allday'}">${t.hora || 'Todo el día'}</span>
+    <div class="t-main"><div class="t-tit">${esc(t.titulo)}</div><div class="t-meta">${meta}</div>${t.notas ? `<div class="t-notes">${esc(t.notas)}</div>` : ''}</div>
+    <div class="t-act"><button data-edit="${t.id}" aria-label="Editar tarea" title="Editar">${icon('edit')}</button><button data-del="${t.id}" aria-label="Borrar tarea" title="Borrar">${icon('trash')}</button></div>
+  </div>`;
+}
+function grupo(titulo, lista, { cls = '', conFecha = false, vacio = '' } = {}) {
+  if (!lista.length && !vacio) return '';
+  return `<div class="t-grp ${cls}"><h3>${titulo}<span class="n">${lista.length || ''}</span></h3><div class="t-list">${lista.length ? lista.map(t => itemHtml(t, conFecha)).join('') : `<div class="t-empty">${vacio}</div>`}</div></div>`;
+}
+function formHtml(f) {
+  return `<form class="t-form" id="tForm" novalidate>
+    <h3>${f.id ? 'Editar tarea' : 'Nueva tarea'}</h3>
+    <label>Qué hay que hacer<input class="inp" id="tfTitulo" name="titulo" autocomplete="off" value="${esc(f.titulo || '')}" placeholder="Ej: Llamar a Juan por la Hilux…" maxlength="200" required></label>
+    <div class="row3">
+      <label>Fecha<input class="inp" type="date" id="tfFecha" name="fecha" value="${esc(f.fecha || '')}" required></label>
+      <label>Hora <span class="hint">(vacío = todo el día, aviso a las 9)</span><input class="inp" type="time" id="tfHora" name="hora" value="${esc(f.hora || '')}"></label>
+    </div>
+    <label>Cliente <span class="hint">${f.jid ? '(vinculado a este chat)' : '(opcional)'}</span><input class="inp" id="tfCliente" name="cliente" autocomplete="off" value="${esc(f.cliente || '')}" placeholder="Nombre o número…" maxlength="120"></label>
+    <label>Avisarme a mi WhatsApp <span class="hint">(te escribe el Vigilante desde EX ARA: 30 min antes y a la hora)</span><input class="inp" id="tfTel" name="avisar_a" type="tel" inputmode="tel" autocomplete="tel" spellcheck="false" value="${esc(f.avisar_a || T.tel || '')}" placeholder="Tu número personal, ej: 3704415138…"></label>
+    <label>Notas <span class="hint">(opcional)</span><textarea class="inp" id="tfNotas" name="notas" rows="3" maxlength="4000">${esc(f.notas || '')}</textarea></label>
+    <div class="t-err" id="tfErr" role="alert"></div>
+    <div class="acts"><button class="btn" type="submit">${f.id ? 'Guardar cambios' : 'Agendar tarea'}</button><button class="btn ghost" type="button" id="tfCancel">Cancelar</button></div>
+  </form>`;
+}
+function renderCol() {
+  const h = hoyISO(), sel = T.sel || h;
+  const delDia = T.tareas.filter(t => t.fecha === sel);
+  const proximas = sel === h ? T.tareas.filter(t => t.fecha > h && t.fecha <= isoAdd(h, 14) && !t.hecha) : [];
+  $('#tCol').innerHTML = (T.form ? formHtml(T.form) : '')
+    + grupo('Vencidas sin hacer', T.vencidas, { cls: 'late', conFecha: true })
+    + grupo(sel === h ? 'Hoy · ' + fLarga(sel) : fLarga(sel), delDia, { vacio: 'No hay tareas este día. Tocá “Nueva tarea” para agendar una.' })
+    + grupo('Próximos 14 días', proximas, { conFecha: true });
+  const col = $('#tCol');
+  col.querySelectorAll('[data-done]').forEach(cb => cb.onchange = async () => {
+    try { await api('/api/tareas/' + cb.dataset.done, { method: 'PATCH', body: { hecha: cb.checked } }); await loadTasks(); } catch (e) { toast('✗ ' + e.message); cb.checked = !cb.checked; }
+  });
+  col.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+    const t = [...T.tareas, ...T.vencidas].find(x => x.id === Number(b.dataset.edit)); if (!t) return;
+    T.form = { ...t }; renderCol(); $('#tfTitulo')?.focus(); col.scrollIntoView?.({ block: 'start' });
+  });
+  col.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('¿Borrar esta tarea? No se puede deshacer.')) return;
+    try { await api('/api/tareas/' + b.dataset.del, { method: 'DELETE' }); toast('Tarea borrada'); await loadTasks(); } catch (e) { toast('✗ ' + e.message); }
+  });
+  col.querySelectorAll('[data-chat]').forEach(a => a.onclick = () => { const [sid, jid] = a.dataset.chat.split('|'); closeTasks(); openChat(sid, jid); });
+  const f = $('#tForm');
+  if (f) {
+    $('#tfCancel').onclick = () => { T.form = null; renderCol(); };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const body = { titulo: $('#tfTitulo').value.trim(), fecha: $('#tfFecha').value, hora: $('#tfHora').value, cliente: $('#tfCliente').value.trim(), avisar_a: $('#tfTel').value.trim(), notas: $('#tfNotas').value.trim() };
+      if (!body.titulo) { $('#tfErr').textContent = 'Escribí qué hay que hacer.'; $('#tfTitulo').focus(); return; }
+      if (!body.fecha) { $('#tfErr').textContent = 'Elegí la fecha.'; $('#tfFecha').focus(); return; }
+      if (!body.avisar_a && !confirm('No pusiste tu número: el Vigilante no te va a avisar de esta tarea. ¿Guardarla igual?')) { $('#tfTel').focus(); return; }
+      if (!T.form.id && T.form.jid) { body.session_id = T.form.session_id; body.jid = T.form.jid; }
+      const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Guardando…';
+      try {
+        await api(T.form.id ? '/api/tareas/' + T.form.id : '/api/tareas', { method: T.form.id ? 'PATCH' : 'POST', body });
+        toast(T.form.id ? '✓ Tarea actualizada' : '✓ Tarea agendada' + (body.avisar_a ? ': te aviso por WhatsApp' : ''));
+        T.form = null; T.sel = body.fecha; T.y = +body.fecha.slice(0, 4); T.m = +body.fecha.slice(5, 7) - 1;
+        await loadTasks();
+      } catch (err) { $('#tfErr').textContent = err.message; btn.disabled = false; btn.textContent = T.form.id ? 'Guardar cambios' : 'Agendar tarea'; }
+    };
+  }
+}
 
 // ---- Vigilante ----
 async function openVig() {

@@ -77,3 +77,9 @@ Agente que revisa todos los celulares cada 5 minutos. Si un cliente escribió y 
 - Solo avisa de 08:00 a 21:00 (configurable); lo de la noche sale junto a la mañana.
 - Ignora grupos, chats entre celulares de Tutu y cierres como "ok", "gracias" o 👍.
 - Se configura desde el panel (solo admin): barra de celulares → 👁️ Vigilante.
+
+## 📅 Tareas y calendario
+Cada usuario (admin o vendedor) tiene su agenda: barra de celulares → **Tareas**, o el botón **＋ Tarea** arriba de un chat (queda vinculada a ese cliente).
+- Calendario mensual + lista del día, vencidas sin hacer y próximos 14 días.
+- El vendedor ve solo sus tareas; el admin ve todas (con quién la cargó).
+- El **Vigilante** le avisa por WhatsApp (desde EX ARA) **solo a quien cargó la tarea**, al número personal que puso: 30 min antes, a la hora y, si sigue sin hacer, una hora después. Sin hora = aviso a las 9.

@@ -103,6 +103,10 @@ function destinos(c) {
   return String(c.destino || '').split(/[\s,;]+/).map(digitos).filter(x => x.length >= 8).map(n => (n.length === 10 ? '549' + n : n));
 }
 
+// Mandar un WhatsApp desde el celular del Vigilante a uno o varios números (lo usan también las Tareas)
+export async function enviarA(numeros, texto) {
+  return enviar(texto, { ...getConfig(), destino: Array.isArray(numeros) ? numeros.join(',') : numeros });
+}
 async function enviar(texto, c) {
   const ses = sesionEmisora(c);
   if (!ses) throw new Error('No encuentro el celular que manda los avisos (EX ARA). Elegilo en la configuración del Vigilante.');

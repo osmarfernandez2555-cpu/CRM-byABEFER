@@ -16,6 +16,7 @@ import * as market from './market.js';
 import * as ruthinaSync from './ruthina-sync.js';
 import fs from 'fs';
 import * as vigilante from './vigilante.js';
+import * as tareas from './tareas.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -319,6 +320,24 @@ app.post('/api/ruthina/auto-actual', guard, wrap(async (req, res) => {
 app.get('/api/ara/creditos', soloAdmin, (req, res) => res.json(credito.creditos.todos.all()));
 app.get('/api/ara/leads', soloAdmin, (req, res) => res.json(q.listLeads.all()));
 
+// ---------- Tareas y calendario (cada usuario ve las suyas; el admin, todas) ----------
+const reFecha = /^\d{4}-\d{2}-\d{2}$/;
+app.get('/api/tareas', guard, (req, res) => {
+  const desde = reFecha.test(req.query.desde) ? req.query.desde : '0000-01-01', hasta = reFecha.test(req.query.hasta) ? req.query.hasta : '9999-12-31';
+  res.json({ ...tareas.listar(req.user, desde, hasta), telefono: tareas.telPorDefecto(req.user), yo: tareas.creadorDe(req.user) });
+});
+app.post('/api/tareas', guard, wrap(async (req, res) => {
+  const b = req.body || {};
+  if (b.session_id && b.jid) chatPropio(req, b.session_id, b.jid);
+  res.json(tareas.crear(req.user, b));
+}));
+app.patch('/api/tareas/:id', guard, wrap(async (req, res) => {
+  const b = req.body || {};
+  if (b.session_id && b.jid) chatPropio(req, b.session_id, b.jid);
+  res.json(tareas.editar(req.user, req.params.id, b));
+}));
+app.delete('/api/tareas/:id', guard, wrap(async (req, res) => res.json(tareas.borrar(req.user, req.params.id))));
+
 // ---------- Vigilante (avisa clientes sin respuesta) ----------
 app.get('/api/vigilante', soloAdmin, (req, res) => {
   const c = vigilante.getConfig(), em = vigilante.sesionEmisora(c);
@@ -371,5 +390,6 @@ server.listen(PORT, () => {
   ara.startReminders();
   ara.startFollowups();
   vigilante.startVigilante();
+  tareas.startTareas();
   { const c = credito.ruthinaConfig(getSettings()); console.log(c.listo ? `💳 Crédito: ARA califica clientes con Ruthina (${c.url})` : `💳 Crédito: ${c.key ? 'apagado en el panel' : 'falta RUTHINA_BOT_KEY'} — ARA no califica`); }
 });
