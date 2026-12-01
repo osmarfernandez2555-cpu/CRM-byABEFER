@@ -1,0 +1,153 @@
+// VIGILANTE: agente que revisa todos los celulares y avisa por WhatsApp cuando un cliente
+// lleva más de X minutos (por defecto 60) sin que nadie le conteste.
+//  - Avisa una sola vez por cada espera (si el cliente vuelve a escribir después de que le contesten, cuenta de nuevo).
+//  - Junta en un solo mensaje todos los clientes que se pasaron del tiempo.
+//  - Fuera del horario configurado no manda nada: lo pendiente sale junto al abrir.
+//  - Ignora grupos, difusiones, chats entre los celulares de Tutu y mensajes de cierre ("ok", "gracias", 👍).
+import db, { q } from './db.js';
+import wa from './wa.js';
+
+const TZ = 'America/Argentina/Cordoba';
+db.exec(`CREATE TABLE IF NOT EXISTS vigilante_avisos (
+  session_id TEXT NOT NULL, jid TEXT NOT NULL, last_ts INTEGER, avisado_at INTEGER, PRIMARY KEY (session_id, jid))`);
+
+export const DEFAULTS = {
+  enabled: true,
+  minutos: 60,            // espera máxima sin respuesta
+  desdeSesion: '',        // id del celular que manda el aviso (vacío = el de número 3516185772, "EX ARA")
+  desdeNumero: '3516185772',
+  destino: '3704415138',  // a quién le avisa (uno o varios, separados por coma)
+  horaDesde: '08:00',     // horario en que manda avisos
+  horaHasta: '21:00',
+  excluir: [],            // ids de celulares que no vigila
+  maxHoras: 24,           // no avisa por mensajes más viejos que esto
+};
+
+export function getConfig() {
+  let v = {}; try { v = JSON.parse(q.getSetting.get('vigilante')?.value || '{}'); } catch {}
+  return { ...JSON.parse(JSON.stringify(DEFAULTS)), ...v };
+}
+export function saveConfig(body = {}) {
+  const c = getConfig();
+  for (const k of Object.keys(DEFAULTS)) if (body[k] !== undefined) c[k] = body[k];
+  c.minutos = Math.max(5, Math.min(1440, parseInt(c.minutos) || 60));
+  c.maxHoras = Math.max(1, Math.min(168, parseInt(c.maxHoras) || 24));
+  c.enabled = !!c.enabled;
+  if (!Array.isArray(c.excluir)) c.excluir = [];
+  q.setSetting.run('vigilante', JSON.stringify(c));
+  return c;
+}
+
+const now = () => Math.floor(Date.now() / 1000);
+const digitos = (t) => String(t || '').replace(/\D/g, '');
+const CIERRE = /^\s*(ok+|oka+|okey|dale+|gracias+|muchas gracias|mil gracias|genial|listo|perfecto|joya|buenisimo|buenísimo|de nada|chau+|saludos|bueno|igualmente|👍|🙏|👌|😊|🙌|❤️|👏)[\s!.¡]*$/i;
+
+function minutosAhora() {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()).split(':');
+  return (+p[0] % 24) * 60 + (+p[1]);
+}
+const toMin = (hhmm) => { const [a, b] = String(hhmm || '0:0').split(':').map(Number); return (a || 0) * 60 + (b || 0); };
+export function enHorario(c = getConfig()) {
+  const m = minutosAhora(), a = toMin(c.horaDesde), b = toMin(c.horaHasta);
+  return a <= b ? m >= a && m < b : m >= a || m < b;
+}
+
+// Celular que manda los avisos
+export function sesionEmisora(c = getConfig()) {
+  const lista = wa.list();
+  if (c.desdeSesion) return lista.find(s => s.id === c.desdeSesion) || null;
+  const n = digitos(c.desdeNumero).slice(-10);
+  return lista.find(s => n && digitos(s.phone).endsWith(n)) || null;
+}
+
+const espera = (seg) => {
+  const m = Math.floor(seg / 60);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60), r = m % 60;
+  return `${h} h${r ? ' ' + r + ' min' : ''}`;
+};
+const fmtTel = (jid) => { const d = jid.split('@')[0]; return jid.endsWith('@s.whatsapp.net') ? '+' + d : 'sin número visible'; };
+
+// Clientes esperando respuesta hace más de c.minutos (todos, avisados o no)
+export function esperando(c = getConfig()) {
+  const t = now();
+  const telsTutu = new Set([...wa.list().map(s => digitos(s.phone).slice(-10)), ...destinos(c).map(n => n.slice(-10))].filter(Boolean));   // celulares de Tutu y quien recibe los avisos
+  const rows = db.prepare(`SELECT c.session_id, c.jid, c.name, c.last_ts, c.last_preview, s.name AS session_name,
+      (SELECT m.text FROM messages m WHERE m.session_id = c.session_id AND m.jid = c.jid ORDER BY m.ts DESC LIMIT 1) AS last_text,
+      (SELECT m.type FROM messages m WHERE m.session_id = c.session_id AND m.jid = c.jid ORDER BY m.ts DESC LIMIT 1) AS last_type,
+      a.last_ts AS avisado_ts
+    FROM chats c JOIN sessions s ON s.id = c.session_id
+    LEFT JOIN vigilante_avisos a ON a.session_id = c.session_id AND a.jid = c.jid
+    WHERE c.last_from_me = 0 AND c.is_group = 0 AND c.last_ts BETWEEN ? AND ?
+      AND (c.jid LIKE '%@s.whatsapp.net' OR c.jid LIKE '%@lid')
+    ORDER BY c.last_ts ASC`).all(t - c.maxHoras * 3600, t - c.minutos * 60);
+  return rows.filter(r => {
+    if ((c.excluir || []).includes(r.session_id)) return false;
+    if (telsTutu.has(digitos(r.jid.split('@')[0]).slice(-10))) return false;   // charla entre celulares de Tutu
+    if (r.last_type === 'reaction' || r.last_type === 'sticker') return false;
+    if (r.last_type === 'text' && CIERRE.test(r.last_text || '')) return false;
+    return true;
+  }).map(r => ({ ...r, espera_seg: t - r.last_ts, avisado: (r.avisado_ts || 0) >= r.last_ts }));
+}
+
+function armarMensaje(lista, c) {
+  const cab = `👁️ *VIGILANTE*\n${lista.length === 1 ? 'Hay 1 cliente' : `Hay ${lista.length} clientes`} esperando respuesta hace más de ${espera(c.minutos * 60)}:\n`;
+  const items = lista.slice(0, 25).map((r, i) => {
+    const prev = String(r.last_text || r.last_preview || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    return `${i + 1}. *${r.name || fmtTel(r.jid)}* (${fmtTel(r.jid)})\n   📱 ${r.session_name} · ⏱️ hace ${espera(r.espera_seg)}${prev ? `\n   «${prev}»` : ''}`;
+  });
+  return cab + '\n' + items.join('\n\n') + (lista.length > 25 ? `\n\n…y ${lista.length - 25} más.` : '');
+}
+
+function destinos(c) {
+  return String(c.destino || '').split(/[\s,;]+/).map(digitos).filter(x => x.length >= 8).map(n => (n.length === 10 ? '549' + n : n));
+}
+
+async function enviar(texto, c) {
+  const ses = sesionEmisora(c);
+  if (!ses) throw new Error('No encuentro el celular que manda los avisos (EX ARA). Elegilo en la configuración del Vigilante.');
+  if (ses.status !== 'open') throw new Error(`El celular ${ses.name} no está conectado`);
+  const ds = destinos(c);
+  if (!ds.length) throw new Error('Falta el número al que hay que avisar');
+  for (const n of ds) {
+    let jid = n + '@s.whatsapp.net';
+    try { jid = await wa.checkNumber(ses.id, n); } catch {}
+    await wa.sendText(ses.id, jid, texto, { byBot: true });
+  }
+  return { desde: ses.name, a: ds };
+}
+
+let corriendo = false;
+export async function revisar({ forzar = false } = {}) {
+  const c = getConfig();
+  if (corriendo || (!c.enabled && !forzar)) return null;
+  if (!forzar && !enHorario(c)) return null;
+  corriendo = true;
+  try {
+    const nuevos = esperando(c).filter(r => !r.avisado);
+    if (!nuevos.length) return { enviados: 0 };
+    const r = await enviar(armarMensaje(nuevos, c), c);
+    const marcar = db.prepare(`INSERT INTO vigilante_avisos (session_id, jid, last_ts, avisado_at) VALUES (?,?,?,?)
+      ON CONFLICT(session_id, jid) DO UPDATE SET last_ts = excluded.last_ts, avisado_at = excluded.avisado_at`);
+    for (const x of nuevos) marcar.run(x.session_id, x.jid, x.last_ts, now());
+    console.log(`👁️ Vigilante: avisé ${nuevos.length} cliente(s) sin respuesta a ${r.a.join(', ')} desde ${r.desde}`);
+    return { enviados: nuevos.length, ...r };
+  } catch (e) {
+    console.error('👁️ Vigilante:', e.message);
+    throw e;
+  } finally { corriendo = false; }
+}
+
+export async function probar() {
+  const c = getConfig();
+  const lista = esperando(c);
+  const texto = lista.length ? armarMensaje(lista, c) + '\n\n_(mensaje de prueba)_' : '👁️ *VIGILANTE* (prueba)\nTodo al día: no hay clientes esperando respuesta hace más de ' + espera(c.minutos * 60) + '.';
+  return enviar(texto, c);
+}
+
+export function startVigilante() {
+  const c = getConfig();
+  console.log(c.enabled ? `👁️ Vigilante: avisa a ${c.destino} si un cliente espera más de ${c.minutos} min (de ${c.horaDesde} a ${c.horaHasta})` : '👁️ Vigilante: apagado');
+  setTimeout(() => revisar().catch(() => {}), 90 * 1000);       // espera que se conecten los celulares
+  setInterval(() => revisar().catch(() => {}), 5 * 60 * 1000);
+}

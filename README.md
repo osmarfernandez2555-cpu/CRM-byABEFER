@@ -69,3 +69,11 @@ Reglas automáticas:
 - Si el cliente pide un asesor o hay un reclamo, ARA lo deriva, se calla y avisa en el panel (🙋).
 - En cada chat, el botón de arriba a la derecha pausa o reactiva a ARA.
 - Nunca responde en grupos.
+
+
+## 👁️ Vigilante (clientes sin respuesta)
+Agente que revisa todos los celulares cada 5 minutos. Si un cliente escribió y nadie le contestó en 60 minutos (configurable), manda un WhatsApp desde el celular **EX ARA** (número 3516185772) al **3704415138** con la lista: nombre, número, celular y hace cuánto espera.
+- Avisa una sola vez por cada espera; junta varios clientes en un mensaje.
+- Solo avisa de 08:00 a 21:00 (configurable); lo de la noche sale junto a la mañana.
+- Ignora grupos, chats entre celulares de Tutu y cierres como "ok", "gracias" o 👍.
+- Se configura desde el panel (solo admin): barra de celulares → 👁️ Vigilante.

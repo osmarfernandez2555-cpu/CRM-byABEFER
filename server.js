@@ -15,6 +15,7 @@ import * as credito from './credito.js';
 import * as market from './market.js';
 import * as ruthinaSync from './ruthina-sync.js';
 import fs from 'fs';
+import * as vigilante from './vigilante.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -275,6 +276,16 @@ app.post('/api/ruthina/auto-actual', guard, wrap(async (req, res) => {
 app.get('/api/ara/creditos', soloAdmin, (req, res) => res.json(credito.creditos.todos.all()));
 app.get('/api/ara/leads', soloAdmin, (req, res) => res.json(q.listLeads.all()));
 
+// ---------- Vigilante (avisa clientes sin respuesta) ----------
+app.get('/api/vigilante', soloAdmin, (req, res) => {
+  const c = vigilante.getConfig(), em = vigilante.sesionEmisora(c);
+  res.json({ ...c, emisora: em ? { id: em.id, name: em.name, phone: em.phone, status: em.status } : null, enHorario: vigilante.enHorario(c) });
+});
+app.put('/api/vigilante', soloAdmin, wrap(async (req, res) => res.json(vigilante.saveConfig(req.body || {}))));
+app.get('/api/vigilante/esperando', soloAdmin, (req, res) => res.json(vigilante.esperando().map(({ last_text, ...r }) => ({ ...r, last_text: String(last_text || '').slice(0, 140) }))));
+app.post('/api/vigilante/probar', soloAdmin, wrap(async (req, res) => res.json(await vigilante.probar())));
+app.post('/api/vigilante/revisar', soloAdmin, wrap(async (req, res) => res.json(await vigilante.revisar({ forzar: true }) || { enviados: 0 })));
+
 app.get('/health', (req, res) => res.json({ ok: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -316,5 +327,6 @@ server.listen(PORT, () => {
   ara.startCreditPoller();
   ara.startReminders();
   ara.startFollowups();
+  vigilante.startVigilante();
   { const c = credito.ruthinaConfig(getSettings()); console.log(c.listo ? `💳 Crédito: ARA califica clientes con Ruthina (${c.url})` : `💳 Crédito: ${c.key ? 'apagado en el panel' : 'falta RUTHINA_BOT_KEY'} — ARA no califica`); }
 });
