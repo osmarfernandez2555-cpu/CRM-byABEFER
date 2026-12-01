@@ -750,6 +750,38 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     }, 2 * 60 * 1000));
   }
 
+  // Ficha "Info lead": la IA lee TODA la charla (con fechas) y completa los campos
+  async infoLeadIA(sid, jid) {
+    const msgs = q.listMsgs.all(sid, jid, Number.MAX_SAFE_INTEGER, 400).reverse();
+    const f = (ts) => new Intl.DateTimeFormat('es-AR', { timeZone: TZ, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(ts * 1000));
+    const charla = msgs.map(m => {
+      const t = m.text ? String(m.text).slice(0, 700) : m.type === 'image' ? '[foto]' : m.type === 'audio' ? '[audio sin transcribir]' : m.type === 'document' ? '[documento ' + (m.file_name || '') + ']' : '';
+      return t ? `[${f(m.ts)}] ${m.from_me ? (m.by_bot ? 'ARA' : 'Vendedor') : 'Cliente'}: ${t}` : '';
+    }).filter(Boolean).join('\n');
+    if (!charla) throw new Error('Este chat no tiene mensajes');
+    const cred = credito.creditos.deChat.all(sid, jid);
+    const credTxt = cred.length ? 'CONSULTAS DE CRÉDITO HECHAS POR ARA: ' + cred.map(c => `DNI ${c.documento} (${c.rol}) -> ${c.estado}`).join('; ') : '';
+    const system = 'Leés una charla de WhatsApp entre un cliente y una concesionaria (Tutu Automotores) y completás la ficha del lead. No inventes nada: si un dato no aparece, dejalo vacío. Respondé SOLO un JSON, sin texto extra, con estas claves:\n' +
+      '{"nombre":"nombre del cliente","dni":"DNI del titular, solo números","dni_garante":"DNI del garante o segundo titular, solo números",' +
+      '"auto_busca":"auto que busca con TODA la info que dio: marca, modelo, versión, año, km, color, presupuesto, para qué lo quiere",' +
+      '"permuta":"si | no | vacío","permuta_detalle":"usado que entrega: marca, modelo, año, km, estado, precio pretendido",' +
+      '"credito":"aprobado | no califica | en consulta | no consultado | vacío",' +
+      '"tipo_operacion":"contado | contado_permuta | permuta_financiado | financiado_100 | contado_credito | vacío",' +
+      '"observaciones":"resumen de lo charlado en orden, una línea por fecha con el formato dd/mm: qué se habló, qué se le ofreció, citas, objeciones y próximos pasos"}';
+    const s = getSettings();
+    const user = [{ role: 'user', content: [{ type: 'text', text: (credTxt ? credTxt + '\n\n' : '') + 'CHARLA:\n' + charla }] }];
+    let texto;
+    if (/^gemini/.test(s.model) || (!process.env.ANTHROPIC_API_KEY && this.geminiKey())) {
+      const r = await this.callGemini(/^gemini/.test(s.model) ? s.model : 'gemini-auto', [{ type: 'text', text: system }], user, []);
+      texto = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    } else {
+      const r = await this.callClaude({ model: s.model, max_tokens: 2000, system, messages: user });
+      texto = (r.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    }
+    const mt = String(texto || '').match(/\{[\s\S]*\}/);
+    try { return JSON.parse(mt ? mt[0] : '{}'); } catch { throw new Error('La IA no devolvió datos legibles, probá de nuevo'); }
+  }
+
   async runAgent(ctx, history, simulate) {
     const s = getSettings();
     const system = this.buildSystem(s, ctx);

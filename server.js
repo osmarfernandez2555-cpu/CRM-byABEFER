@@ -7,7 +7,7 @@ import multer from 'multer';
 import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { q, DATA_DIR } from './db.js';
+import db, { q, DATA_DIR } from './db.js';
 import wa from './wa.js';
 import ara, { getSettings, saveSettings, DEFAULT_INSTRUCTIONS, DEFAULT_KNOWLEDGE, DEFAULT_SKILLS, startStockSync } from './ara.js';
 import * as stock from './stock.js';
@@ -265,6 +265,49 @@ app.post('/api/ruthina/cargar-auto', guard, wrap(async (req, res) => {
   chatPropio(req, session, jid);
   res.json(await ara.ordenarAutosDesdeChat(session, jid));
 }));
+// ---------- Info lead (ficha del cliente) ----------
+const TIPOS_OP = ['contado', 'contado_permuta', 'permuta_financiado', 'financiado_100', 'contado_credito'];
+const CAMPOS_LEAD = ['nombre', 'telefono', 'dni', 'dni_garante', 'auto_busca', 'permuta', 'permuta_detalle', 'credito', 'tipo_operacion', 'observaciones'];
+function sugerenciaLead(session, jid) {
+  // Lo que ya juntó ARA (datos del cliente y consultas de crédito) sirve para precargar la ficha
+  const L = q.getLead.get(session, jid) || {};
+  const cred = credito.creditos.deChat.all(session, jid);
+  const tit = cred.find(c => c.rol !== 'segundo' && c.rol !== 'garante'), gar = cred.find(c => c.rol === 'segundo' || c.rol === 'garante');
+  const crTxt = String(L.credito || '').toLowerCase();
+  return {
+    nombre: L.nombre || q.getChat.get(session, jid)?.name || '',
+    telefono: jid.endsWith('@s.whatsapp.net') ? '+' + jid.split('@')[0] : '',
+    dni: tit?.documento || '', dni_garante: gar?.documento || '',
+    auto_busca: [L.vehiculo_interes, L.presupuesto && 'Presupuesto: ' + L.presupuesto].filter(Boolean).join(' · '),
+    permuta: L.usado_entrega ? 'si' : '', permuta_detalle: L.usado_entrega || '',
+    credito: /califica \(|^califica/.test(crTxt) ? 'aprobado' : /no califica/.test(crTxt) ? 'no califica' : /consultando/.test(crTxt) ? 'en consulta' : '',
+    tipo_operacion: '', observaciones: L.notas || '',
+  };
+}
+app.get('/api/lead-info', guard, wrap(async (req, res) => {
+  const session = String(req.query.session || ''), jid = String(req.query.jid || '');
+  chatPropio(req, session, jid);
+  const row = db.prepare('SELECT * FROM lead_info WHERE session_id = ? AND jid = ?').get(session, jid);
+  res.json({ data: row ? JSON.parse(row.data || '{}') : null, updated_at: row?.updated_at || null, updated_by: row?.updated_by || null, sugerido: sugerenciaLead(session, jid) });
+}));
+app.put('/api/lead-info', guard, wrap(async (req, res) => {
+  const { session, jid, data } = req.body || {};
+  chatPropio(req, session, jid);
+  const d = {};
+  for (const k of CAMPOS_LEAD) d[k] = String(data?.[k] ?? '').slice(0, k === 'observaciones' || k === 'auto_busca' ? 6000 : 300).trim();
+  if (d.tipo_operacion && !TIPOS_OP.includes(d.tipo_operacion)) d.tipo_operacion = '';
+  const quien = req.user.admin ? 'admin' : (q.getSession.get(req.user.sid)?.name || 'vendedor');
+  db.prepare(`INSERT INTO lead_info (session_id, jid, data, updated_at, updated_by) VALUES (?,?,?,?,?)
+    ON CONFLICT(session_id, jid) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+    .run(session, jid, JSON.stringify(d), Math.floor(Date.now() / 1000), quien);
+  res.json({ ok: true, data: d });
+}));
+app.post('/api/lead-info/ia', guard, wrap(async (req, res) => {
+  const { session, jid } = req.body || {};
+  chatPropio(req, session, jid);
+  res.json(await ara.infoLeadIA(session, jid));
+}));
+
 // Elegir a qué auto van las próximas fotos de este chat
 app.post('/api/ruthina/auto-actual', guard, wrap(async (req, res) => {
   const { session, jid, stock_id, auto } = req.body || {};

@@ -101,6 +101,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS autos_chat (
   session_id TEXT NOT NULL, jid TEXT NOT NULL, stock_id INTEGER NOT NULL, auto TEXT, at INTEGER,
   PRIMARY KEY (session_id, jid, stock_id))`);
 
+// Ficha "Info lead" de cada chat (la completa el vendedor, con ayuda de la IA)
+db.exec(`CREATE TABLE IF NOT EXISTS lead_info (
+  session_id TEXT NOT NULL, jid TEXT NOT NULL, data TEXT, updated_at INTEGER, updated_by TEXT,
+  PRIMARY KEY (session_id, jid))`);
+
 // Migraciones simples para bases creadas con la versión anterior
 try { db.exec('ALTER TABLE messages ADD COLUMN by_bot INTEGER DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE leads ADD COLUMN visita TEXT'); } catch {}   // visita acordada sin hora exacta (día y mañana/tarde)

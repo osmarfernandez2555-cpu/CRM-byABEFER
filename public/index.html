@@ -328,6 +328,7 @@ select.inp{padding:8px 10px}
         <div class="t"><b id="cName"></b><span id="cSub"></span></div>
         <button class="pill off" id="resetBtn" title="ARA olvida esta conversación y arranca de cero (para pruebas)">🔄 Reiniciar</button>
         <button class="pill off" id="mkFotosBtn" title="Volver a subir a Tutu Market las fotos que mandó este cliente">📤 Fotos a Market</button>
+        <button class="pill off" id="leadBtn" title="Ficha del cliente: DNI, auto que busca, permuta, crédito, tipo de operación y resumen">📋 Info lead</button>
         <button class="pill off" id="autosBtn" title="Ver los autos de este cliente en Tutu Market y borrar o mover fotos">🚗 Autos y fotos</button>
         <button class="pill off" id="araPill" title="ARA en este chat">🤖 ARA</button>
       </div>
@@ -410,6 +411,31 @@ select.inp{padding:8px 10px}
       <div><b style="font-size:13px">Esperando respuesta ahora</b><div id="vigList" style="margin-top:6px;display:grid;gap:6px"></div></div>
     </div>
   </div>
+</div>
+
+<div class="modal hidden" id="leadModal">
+  <form class="box" id="leadForm" style="width:min(720px,100%)">
+    <div class="box-head"><h3>📋 Info lead</h3><button type="button" class="c-btn" data-close><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="box-body" style="display:grid;gap:12px">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn ghost" id="leadIA">🤖 Completar con IA (lee toda la charla)</button><span class="small" id="leadMeta"></span></div>
+      <div class="grid2">
+        <label>Nombre<input class="inp" data-l="nombre"></label>
+        <label>Número de contacto<input class="inp" data-l="telefono"></label>
+        <label>DNI<input class="inp" data-l="dni" inputmode="numeric"></label>
+        <label>DNI garante<input class="inp" data-l="dni_garante" inputmode="numeric"></label>
+      </div>
+      <label>Auto que busca (con toda la info que pasó)<textarea class="inp" data-l="auto_busca" rows="3" placeholder="Marca, modelo, versión, año, km, color, presupuesto…"></textarea></label>
+      <div class="grid2">
+        <label>¿Entrega permuta?<select class="inp" data-l="permuta"><option value="">—</option><option value="si">Sí</option><option value="no">No</option></select></label>
+        <label>¿Tiene crédito aprobado?<select class="inp" data-l="credito"><option value="">—</option><option value="aprobado">✅ Sí, aprobado</option><option value="no califica">❌ No califica</option><option value="en consulta">⏳ En consulta</option><option value="no consultado">No consultado</option></select></label>
+      </div>
+      <label id="leadPermWrap">Usado que entrega<textarea class="inp" data-l="permuta_detalle" rows="2" placeholder="Marca, modelo, año, km, estado, precio pretendido"></textarea></label>
+      <div><b style="font-size:13px">Tipo de operación</b><div id="leadTipo" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">
+      </div></div>
+      <label>Observaciones · resumen de lo charlado con fechas<textarea class="inp" data-l="observaciones" rows="7" placeholder="01/12: preguntó por la Hilux, se le pasó precio…"></textarea></label>
+      <div style="display:flex;gap:8px"><button class="btn" type="submit">Guardar</button><button class="btn ghost" type="button" id="leadCopy">Copiar ficha</button></div>
+    </div>
+  </form>
 </div>
 
 <!-- MODAL ARA -->
@@ -1239,6 +1265,60 @@ async function openAutos() {
   });
 }
 $('#autosBtn').onclick = openAutos;
+
+// ---- Info lead ----
+const TIPOS_OP = [['contado', 'Contado'], ['contado_permuta', 'Contado + permuta'], ['permuta_financiado', 'Permuta + financiado'], ['financiado_100', '100% financiado'], ['contado_credito', 'Contado + crédito']];
+$('#leadTipo').innerHTML = TIPOS_OP.map(([v, l]) => `<label class="checks" style="border:1px solid var(--line);border-radius:10px;padding:6px 10px"><input type="radio" name="tipoOp" value="${v}"> ${l}</label>`).join('')
+  + `<label class="checks" style="padding:6px 4px"><input type="radio" name="tipoOp" value=""> Sin definir</label>`;
+function leadSet(d) {
+  document.querySelectorAll('[data-l]').forEach(el => { if (d[el.dataset.l] !== undefined) el.value = d[el.dataset.l] || ''; });
+  if (d.tipo_operacion !== undefined) document.querySelectorAll('[name=tipoOp]').forEach(r => r.checked = r.value === (d.tipo_operacion || ''));
+  $('#leadPermWrap').style.display = $('[data-l=permuta]').value === 'no' ? 'none' : '';
+}
+function leadGet() {
+  const d = {}; document.querySelectorAll('[data-l]').forEach(el => d[el.dataset.l] = el.value.trim());
+  d.tipo_operacion = document.querySelector('[name=tipoOp]:checked')?.value || '';
+  return d;
+}
+$('[data-l=permuta]').onchange = () => leadSet({});
+async function openLead() {
+  const c = S.active; if (!c) return;
+  $('#leadModal').classList.remove('hidden'); $('#leadMeta').textContent = 'Cargando…';
+  document.querySelectorAll('[data-l]').forEach(el => el.value = ''); document.querySelectorAll('[name=tipoOp]').forEach(r => r.checked = false);
+  try {
+    const r = await api(`/api/lead-info?session=${encodeURIComponent(c.session_id)}&jid=${encodeURIComponent(c.jid)}`);
+    S.leadSug = r.data ? {} : (r.sugerido || {});
+    leadSet(r.data || r.sugerido);
+    $('#leadMeta').textContent = r.data ? `Guardada ${new Date(r.updated_at * 1000).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${r.updated_by ? ' por ' + r.updated_by : ''}` : 'Sin guardar todavía (precargada con lo que juntó ARA)';
+  } catch (e) { $('#leadMeta').textContent = '✗ ' + e.message; }
+}
+$('#leadBtn').onclick = openLead;
+$('#leadIA').onclick = async () => {
+  const c = S.active; if (!c) return;
+  const b = $('#leadIA'); b.disabled = true; b.textContent = '🤖 Leyendo la charla…';
+  try {
+    const d = await api('/api/lead-info/ia', { method: 'POST', body: { session: c.session_id, jid: c.jid } });
+    const prev = leadGet(), out = {};
+    // La IA completa lo vacío y el resumen; lo que ya escribió el vendedor no se pisa (salvo las observaciones vacías)
+    const sug = S.leadSug || {};
+    for (const k of Object.keys(d)) if (d[k] && (!prev[k] || (prev[k] === sug[k] && k !== 'telefono' && k !== 'observaciones'))) out[k] = d[k];
+    if (d.observaciones && prev.observaciones && !prev.observaciones.includes(d.observaciones.slice(0, 30))) out.observaciones = prev.observaciones + '\n\n— Resumen IA —\n' + d.observaciones;
+    leadSet(out);
+    toast(Object.keys(out).length ? '✓ Completé ' + Object.keys(out).length + ' campo(s). Revisalos y guardá.' : 'No encontré datos nuevos en la charla');
+  } catch (e) { alert('✗ ' + e.message); }
+  b.disabled = false; b.textContent = '🤖 Completar con IA (lee toda la charla)';
+};
+$('#leadForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const c = S.active; if (!c) return;
+  try { await api('/api/lead-info', { method: 'PUT', body: { session: c.session_id, jid: c.jid, data: leadGet() } }); toast('✓ Info lead guardada'); $('#leadModal').classList.add('hidden'); }
+  catch (err) { toast('✗ ' + err.message); }
+};
+$('#leadCopy').onclick = async () => {
+  const d = leadGet(), tipo = (TIPOS_OP.find(t => t[0] === d.tipo_operacion) || [, 'Sin definir'])[1];
+  const txt = `📋 INFO LEAD\nNombre: ${d.nombre}\nContacto: ${d.telefono}\nDNI: ${d.dni}\nDNI garante: ${d.dni_garante}\nAuto que busca: ${d.auto_busca}\nPermuta: ${d.permuta === 'si' ? 'Sí — ' + d.permuta_detalle : d.permuta === 'no' ? 'No' : '—'}\nCrédito aprobado: ${d.credito || '—'}\nTipo de operación: ${tipo}\nObservaciones:\n${d.observaciones}`;
+  try { await navigator.clipboard.writeText(txt); toast('✓ Ficha copiada'); } catch { prompt('Copiá la ficha:', txt); }
+};
 
 // ---- Vigilante ----
 async function openVig() {
