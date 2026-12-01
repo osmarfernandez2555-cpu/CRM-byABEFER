@@ -268,6 +268,7 @@ const TOOLS = [
         estado_general: { type: 'string', description: 'Estado que cuenta el cliente (chapa, pintura, mecánica, cubiertas, service, detalles)' },
         detalles: { type: 'string', description: 'Todo lo demás útil: único dueño, papeles al día, GNC, acepta permuta, ciudad, etc.' },
         consignacion: { type: 'string', enum: ['acepta', 'lo piensa', 'no quiere'], description: 'Qué dijo sobre dejarlo en consignación con Tutu' },
+        descripcion_publica: { type: 'string', description: 'Descripción para publicar en Tutu Market con TODO lo que contó del estado y equipamiento: cubiertas, batería, service, único dueño, choques, pintura, GNC, papeles, extras. Frases cortas en tercera persona ("Cubiertas nuevas. Batería nueva. Service al día."). NUNCA precio, nombre, teléfono ni ubicación.' },
         auto_nuevo: { type: 'boolean', description: 'true SOLO si es OTRO vehículo distinto de los que ya cargaste en esta charla (el cliente confirmó que tiene otro auto). false o vacío para sumar datos al auto actual.' },
       },
       required: ['modelo'],
@@ -358,7 +359,7 @@ ${habilidadesTexto(s.skills)}=== REGLAS FIJAS (tienen prioridad sobre todo lo an
 - Si no sabés qué quiere el cliente, preguntá simple: "¿Querés comprar o vender un vehículo?". Nunca ofrezcas "vender" y "dejar en consignación" como opciones separadas.
 ${s.marketEnabled ? `- SI QUIERE VENDER, seguí estos pasos en orden, de a uno, sin mandar todo junto:
   1) Explicale Tutu Match: "es una red donde conectamos tu auto con miles de posibles compradores. Lo cargamos en Tutu Market, nuestra base de datos, donde la gente entra, ve los vehículos y consulta por ellos". El precio no se publica.
-  2) Pedile la mayor información posible, dos o tres datos por mensaje: marca, modelo, versión, año, kilómetros, color, precio pretendido, estado general, si es único dueño, service y detalles. Apenas tengas modelo, año y km, cargalo con cargar_consignacion, y volvé a cargarlo cuando sume datos.
+  2) Pedile la mayor información posible, dos o tres datos por mensaje: marca, modelo, versión, año, kilómetros, color, precio pretendido, estado general, si es único dueño, service y detalles. Apenas tengas modelo, año y km, cargalo con cargar_consignacion, y volvé a cargarlo cuando sume datos. Todo lo que cuente del estado (cubiertas, batería, service, único dueño, choques, extras) va en descripcion_publica, que se publica en Tutu Market.
   3) Pedile fotos del auto (frente, atrás, costados, interior y tablero) para subirlo a Tutu Market, y pasale el link ${s.marketUrl || 'https://tutu-market-bytutumatch.up.railway.app'}/ contándole cuántos autos ya tenemos publicados (está en STOCK EN TUTU MARKET).
   4) Cuando ya mandó las fotos, ofrecele dejarlo en consignación con todos los beneficios (según CONOCIMIENTO y el contrato) y explicale las dos opciones:
      - Consigna virtual: lo trae, lo peritamos, acordamos el precio de venta y lo puede seguir usando mientras lo vendemos.
@@ -686,7 +687,8 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       '2) decir qué fotos son de cada vehículo. Para eso MIRÁ cada imagen (marca, modelo, carrocería, color, logo, interior) y usá también el contexto de la charla (de qué auto se hablaba cuando la mandó). ' +
       'Si el cliente no dijo la marca pero el modelo la deja clara (por ejemplo Duster → Renault, Hilux → Toyota, Gol → Volkswagen), completala. Una foto va en un solo vehículo. Si una foto no es de ningún vehículo del cliente (documento, persona, captura, otra cosa) o no se puede saber, ponela en "sin_auto". No inventes datos: dejá vacío lo que no se dijo. ' +
       'Respondé SOLO un JSON, sin texto extra: {"nombre":"nombre del cliente","autos":[{"marca":"","modelo":"","version":"","anio":"","km":"solo número","color":"","precio_pedido":"solo número","moneda":"ARS o USD",' +
-      '"estado_general":"","detalles":"","consignacion":"acepta | lo piensa | no quiere | vacío","fotos":["F1","F3"]}],"sin_auto":["F2"]}. Ordená los autos del primero al último del que se habló.';
+      '"estado_general":"","detalles":"","consignacion":"acepta | lo piensa | no quiere | vacío",' +
+      '"descripcion":"para publicar en Tutu Market: todo lo que contó del estado y equipamiento (cubiertas, batería, service, único dueño, choques, pintura, GNC, papeles, extras) en frases cortas y en tercera persona, sin precio, sin nombre, sin teléfono","fotos":["F1","F3"]}],"sin_auto":["F2"]}. Ordená los autos del primero al último del que se habló.';
     const s = getSettings();
     const user = [{ role: 'user', content: [{ type: 'text', text: 'CHARLA (últimos 2 días):' }, ...content] }];
     let texto;
@@ -713,13 +715,13 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       let id = previo?.id || null, accion = 'existente';
       if (!soloOrdenar) {
         const r = await ruthina.cargarAutoAStock({ stockId: id, tel: jid, nombre: d.nombre || chat?.name, marca: a.marca, modelo: a.modelo, version: a.version, anio: a.anio, km: a.km,
-          precio: a.precio_pedido, estadoGeneral: a.estado_general, color: a.color, moneda: a.moneda, detalles: a.detalles, consignacion: ['acepta', 'lo piensa', 'no quiere'].includes(a.consignacion) ? a.consignacion : '' });
+          precio: a.precio_pedido, estadoGeneral: a.estado_general, color: a.color, moneda: a.moneda, detalles: a.detalles, consignacion: ['acepta', 'lo piensa', 'no quiere'].includes(a.consignacion) ? a.consignacion : '', descripcion: a.descripcion });
         if (!r.ok || !r.id) { salida.push({ auto: [a.marca, a.modelo, a.anio].filter(Boolean).join(' '), error: r.error || 'Ruthina no devolvió el número del auto (¿falta MARKET_KEY?)' }); continue; }
         id = r.id; accion = r.accion;
       } else if (actualizarDatos && previo) {
         // Automático: suma los datos nuevos que dio el cliente (lo vacío no borra lo que ya estaba)
         const r = await ruthina.cargarAutoAStock({ stockId: previo.id, tel: jid, nombre: d.nombre || chat?.name, marca: a.marca, modelo: a.modelo, version: a.version, anio: a.anio, km: a.km,
-          precio: a.precio_pedido, estadoGeneral: a.estado_general, color: a.color, moneda: a.moneda, detalles: a.detalles, consignacion: ['acepta', 'lo piensa', 'no quiere'].includes(a.consignacion) ? a.consignacion : '' });
+          precio: a.precio_pedido, estadoGeneral: a.estado_general, color: a.color, moneda: a.moneda, detalles: a.detalles, consignacion: ['acepta', 'lo piensa', 'no quiere'].includes(a.consignacion) ? a.consignacion : '', descripcion: a.descripcion });
         if (r.ok) accion = 'actualizado';
       }
       if (!id) continue;
@@ -976,7 +978,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
         if (prev) actual = { stock_id: prev.id, auto: prev.auto };
       }
       const nuevo = !actual || input.auto_nuevo === true || !esElMismo(actual.auto);
-      const r = await ruthina.cargarAutoAStock({ stockId: nuevo ? null : actual.stock_id, tel: ctx.telefono, nombre: input.nombre || ctx.nombreWa, marca: input.marca, modelo: input.modelo, version: input.version, anio: input.anio, km: input.km, precio: input.precio_pedido, estadoGeneral: input.estado_general, color: input.color, moneda: input.moneda, detalles: input.detalles, consignacion: input.consignacion });
+      const r = await ruthina.cargarAutoAStock({ stockId: nuevo ? null : actual.stock_id, tel: ctx.telefono, nombre: input.nombre || ctx.nombreWa, marca: input.marca, modelo: input.modelo, version: input.version, anio: input.anio, km: input.km, precio: input.precio_pedido, estadoGeneral: input.estado_general, color: input.color, moneda: input.moneda, detalles: input.detalles, consignacion: input.consignacion, descripcion: input.descripcion_publica });
       const desc = [input.marca, input.modelo, input.version, input.anio].filter(Boolean).join(' ');
       if (r.ok && r.id) q.setAutoChat.run(sid, jid, r.id, !nuevo && actual?.auto && actual.auto.length > desc.length ? actual.auto : desc, Date.now());
       if (r.ok) this.emit('tutumatch', { session_id: sid, jid, nombre: input.nombre || ctx.nombreWa, auto: [input.marca, input.modelo, input.anio].filter(Boolean).join(' '), accion: r.accion });

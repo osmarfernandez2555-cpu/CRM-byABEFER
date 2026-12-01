@@ -81,7 +81,7 @@ async function subirFotoMarketReal(sid, jid, buf, mime, forzar, stockId) {
 }
 
 // 2) Auto que el cliente quiere vender o dejar en consignación -> stock de Ruthina
-export async function cargarAutoAStock({ stockId, tel, nombre, marca, modelo, version, anio, km, precio, estadoGeneral, color, moneda, detalles, consignacion }) {
+export async function cargarAutoAStock({ stockId, tel, nombre, marca, modelo, version, anio, km, precio, estadoGeneral, color, moneda, detalles, consignacion, descripcion }) {
   if (!activo()) return { ok: false, error: 'sincronización apagada' };
   tel = telDe(tel);
   const mod = limpio(modelo);
@@ -95,6 +95,8 @@ export async function cargarAutoAStock({ stockId, tel, nombre, marca, modelo, ve
       + (limpio(estadoGeneral) ? ' Estado que cuenta el cliente: ' + limpio(estadoGeneral) + '.' : '')
       + (limpio(detalles) ? ' Detalles: ' + limpio(detalles) : ''),
     ubicacion: `${limpio(nombre) || 'Sin nombre'} - ${tel}`, telefono: tel,
+    // Pública en Tutu Market: estado y equipamiento que contó el dueño, sin precio ni datos personales
+    descripcion: limpio(descripcion).slice(0, 1500),
   };
   const key = String(process.env.MARKET_KEY || '').trim();
   try {
