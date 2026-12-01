@@ -106,10 +106,24 @@ body.rail-open{--railw:220px}
 .conv-head .t{flex:1;min-width:0}
 .conv-head .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .conv-head .t span{font-size:12px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.conv-head{flex-wrap:wrap;row-gap:8px}
+.conv-head{flex-wrap:wrap;row-gap:8px;container-type:inline-size}
 .conv-head .t{flex:1 1 160px}
-.c-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-@media (max-width:1180px){.c-acts{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scrollbar-width:thin;padding-bottom:2px;margin:0 -4px;padding-inline:4px}}
+/* Acciones del chat: siempre en UNA sola fila. Si no entran, se deslizan de costado (nunca saltan de renglón). */
+.c-acts{display:flex;align-items:center;gap:6px;flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -4px;padding:1px 4px}
+.c-acts::-webkit-scrollbar{display:none}
+.c-acts .pill{font-size:12.5px;padding:6px 11px;min-height:32px;display:inline-flex;align-items:center}
+.c-acts .etapa-pill{padding:0 4px 0 11px}
+.c-acts .etapa-pill select{padding:6px 22px 6px 0;max-width:210px;text-overflow:ellipsis}
+.c-acts #araPill{max-width:240px;overflow:hidden}
+.c-acts #araPill .ic{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-flex;min-width:0}
+.c-acts.mas-der{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
+.c-sep{width:1px;height:20px;background:var(--line);flex:none;margin:0 2px}
+.more{flex:none}
+.menu[hidden]{display:none}
+.menu{position:fixed;z-index:60;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(15,30,45,.16);padding:6px;display:grid;min-width:210px}
+.menu .mi{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:8px;font-size:13.5px;font-weight:600;text-align:left;color:var(--text)}
+.menu .mi:hover,.menu .mi:focus-visible{background:#f1f4f6}
+@container (min-width: 1120px){ .conv-head .t{flex:0 1 240px} .c-acts{flex:1 1 0;justify-content:flex-end;margin:0} }
 #back{display:none}
 #msgs{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:16px 6% 10px;display:flex;flex-direction:column;gap:3px}
 .day{align-self:center;background:#fff;color:var(--muted);font-size:12px;padding:4px 12px;border-radius:8px;margin:10px 0 6px;box-shadow:0 1px 1px rgba(0,0,0,.06)}
@@ -440,6 +454,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zm9 1.5V8h3.5zM8 11v2h8v-2zm0 4v2h6v-2z"/></symbol>
   <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 2h6v2h-1v5.4l5.6 9.4A2 2 0 0 1 17.9 22H6.1a2 2 0 0 1-1.7-3.2L10 9.4V4H9zm3 9-3 5h6z"/></symbol>
   <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M11 2h2l1.6 5.4L20 9v2l-5.4 1.6L13 18h-2l-1.6-5.4L4 11V9l5.4-1.6zm7 13h1.5l.6 2 2 .6V19l-2 .6-.6 2H18l-.6-2-2-.6v-1.4l2-.6z"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M6 10.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3m6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3m6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 3h2v18H5zm3 1h9l-1.8 3.5L17 11H8z"/></symbol>
   <symbol id="i-board" viewBox="0 0 24 24"><path d="M3 4h5v16H3zm6.5 0h5v11h-5zM16 4h5v8h-5z"/></symbol>
   <symbol id="i-cal" viewBox="0 0 24 24"><path d="M7 2h2v2h6V2h2v2h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2zm12 8H5v9h14zM5 8h14V6H5z"/></symbol>
@@ -498,12 +513,18 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
         <div class="c-acts" role="toolbar" aria-label="Acciones del chat">
         <label class="pill etapa-pill" id="etapaPill" title="Columna del embudo para esta conversación"><span class="et-dot" aria-hidden="true"></span><select id="etapaSel" aria-label="Columna del embudo"></select></label>
         <label class="pill etapa-pill" id="origenPill" title="De dónde vino este lead"><svg class="icon" style="width:15px;height:15px"><use href="#i-flag"/></svg><select id="origenSel" aria-label="Origen del lead"></select></label>
-        <button class="pill off" id="resetBtn" title="ARA olvida esta conversación y arranca de cero (para pruebas)"><span class="ic"><svg class="icon"><use href="#i-refresh"/></svg>Reiniciar</span></button>
-        <button class="pill off" id="mkFotosBtn" title="Volver a subir a Tutu Market las fotos que mandó este cliente"><span class="ic"><svg class="icon"><use href="#i-upload"/></svg>Fotos a Market</span></button>
+          <span class="c-sep" aria-hidden="true"></span>
         <button class="pill off" id="taskBtn" title="Agendar una tarea con este cliente (te avisa el Vigilante)"><span class="ic"><svg class="icon"><use href="#i-cal"/></svg>Tarea</span></button>
         <button class="pill off" id="leadBtn" title="Ficha del cliente: DNI, auto que busca, permuta, crédito, tipo de operación y resumen"><span class="ic"><svg class="icon"><use href="#i-clipboard"/></svg>Info lead</span></button>
-        <button class="pill off" id="autosBtn" title="Ver los autos de este cliente en Tutu Market y borrar o mover fotos"><span class="ic"><svg class="icon"><use href="#i-car"/></svg>Autos y fotos</span></button>
         <button class="pill off" id="araPill" title="ARA en este chat"><span class="ic"><svg class="icon"><use href="#i-bot"/></svg>ARA</span></button>
+          <div class="more">
+            <button class="pill off" id="moreBtn" aria-haspopup="menu" aria-expanded="false" title="Más acciones"><span class="ic"><svg class="icon"><use href="#i-dots"/></svg>Más</span></button>
+          </div>
+        </div>
+        <div class="menu" id="moreMenu" role="menu" aria-label="Más acciones" hidden>
+        <button class="mi" role="menuitem" id="autosBtn" title="Ver los autos de este cliente en Tutu Market y borrar o mover fotos"><span class="ic"><svg class="icon"><use href="#i-car"/></svg>Autos y fotos</span></button>
+        <button class="mi" role="menuitem" id="mkFotosBtn" title="Volver a subir a Tutu Market las fotos que mandó este cliente"><span class="ic"><svg class="icon"><use href="#i-upload"/></svg>Fotos a Market</span></button>
+        <button class="mi" role="menuitem" id="resetBtn" title="ARA olvida esta conversación y arranca de cero (para pruebas)"><span class="ic"><svg class="icon"><use href="#i-refresh"/></svg>Reiniciar</span></button>
         </div>
       </div>
       <div id="msgs"></div>
@@ -1508,7 +1529,6 @@ async function openAutos() {
   let d;
   try { d = await api(`/api/ruthina/autos?session=${encodeURIComponent(c.session_id)}&jid=${encodeURIComponent(c.jid)}`); }
   catch (e) { body.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
-  const esc = (t) => String(t ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
   const qs = `?session=${encodeURIComponent(c.session_id)}&jid=${encodeURIComponent(c.jid)}`;
   const VISTA = { frente: 'Frente', costado: 'Costado', atras: 'Atrás', interior: 'Interior', tablero: 'Tablero', motor: 'Motor', baul: 'Baúl', detalle: 'Detalle' };
   const EST = { ok: ic('check', 'publicada'), pendiente: ic('hourglass', 'revisando IA'), revisar: ic('eye', 'revisión manual'), rechazada: ic('warn', 'descartada') };
@@ -1546,6 +1566,33 @@ async function openAutos() {
   });
 }
 $('#autosBtn').onclick = openAutos;
+// Menú "Más" (Autos y fotos, Fotos a Market, Reiniciar)
+function cerrarMenu() { $('#moreMenu').hidden = true; $('#moreBtn').setAttribute('aria-expanded', 'false'); }
+$('#moreBtn').onclick = (e) => {
+  e.stopPropagation();
+  const m = $('#moreMenu');
+  if (!m.hidden) return cerrarMenu();
+  m.hidden = false; $('#moreBtn').setAttribute('aria-expanded', 'true');
+  const r = $('#moreBtn').getBoundingClientRect(), w = m.offsetWidth;
+  m.style.top = (r.bottom + 6) + 'px';
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+  m.querySelector('.mi')?.focus();
+};
+$('#moreMenu').addEventListener('click', () => cerrarMenu());
+$('#moreMenu').addEventListener('keydown', (e) => {
+  const its = [...$('#moreMenu').querySelectorAll('.mi')], i = its.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') { e.preventDefault(); its[(i + 1) % its.length].focus(); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); its[(i - 1 + its.length) % its.length].focus(); }
+  if (e.key === 'Escape') { e.stopPropagation(); cerrarMenu(); $('#moreBtn').focus(); }
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('#moreMenu') && !e.target.closest('#moreBtn')) cerrarMenu(); });
+addEventListener('resize', cerrarMenu);
+// Si los botones no entran, se esfuma el borde derecho para que se note que se puede deslizar
+function marcarDesborde() { const a = document.querySelector('.c-acts'); if (a) a.classList.toggle('mas-der', a.scrollWidth - a.clientWidth - a.scrollLeft > 4); }
+document.querySelector('.c-acts')?.addEventListener('scroll', marcarDesborde, { passive: true });
+addEventListener('resize', marcarDesborde);
+new ResizeObserver(marcarDesborde).observe(document.querySelector('.conv-head'));
+$('#msgs')?.addEventListener('scroll', cerrarMenu, { passive: true });
 
 // ---- Info lead ----
 const TIPOS_OP = [['contado', 'Contado'], ['contado_permuta', 'Contado + permuta'], ['permuta_financiado', 'Permuta + financiado'], ['financiado_100', '100% financiado'], ['contado_credito', 'Contado + crédito']];
