@@ -104,18 +104,14 @@ body.rail-open{--railw:220px}
 .conv-head{background:var(--panel);padding:10px 16px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}
 .conv-head .av{width:40px;height:40px;font-size:15px}
 .conv-head .t{flex:1;min-width:0}
-.conv-head .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.conv-head .t span{font-size:12px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.conv-head{flex-wrap:wrap;row-gap:8px;container-type:inline-size}
-.conv-head .t{flex:1 1 160px}
+.conv-head .t #cName{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.conv-head .t #cSub{font-size:12px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Acciones del chat: siempre en UNA sola fila. Si no entran, se deslizan de costado (nunca saltan de renglón). */
 .c-acts{display:flex;align-items:center;gap:6px;flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -4px;padding:1px 4px}
 .c-acts::-webkit-scrollbar{display:none}
 .c-acts .pill{font-size:12.5px;padding:6px 11px;min-height:32px;display:inline-flex;align-items:center}
 .c-acts .etapa-pill{padding:0 4px 0 11px}
 .c-acts .etapa-pill select{padding:6px 22px 6px 0;max-width:210px;text-overflow:ellipsis}
-.c-acts #araPill{max-width:240px;overflow:hidden}
-.c-acts #araPill .ic{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-flex;min-width:0}
 .c-acts.mas-der{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
 .c-sep{width:1px;height:20px;background:var(--line);flex:none;margin:0 2px}
 .more{flex:none}
@@ -123,7 +119,29 @@ body.rail-open{--railw:220px}
 .menu{position:fixed;z-index:60;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:6px;display:grid;min-width:210px}
 .menu .mi{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:8px;font-size:13.5px;font-weight:600;text-align:left;color:var(--text)}
 .menu .mi:hover,.menu .mi:focus-visible{background:#f1f4f6}
-@container (min-width: 1120px){ .conv-head .t{flex:0 1 240px} .c-acts{flex:1 1 0;justify-content:flex-end;margin:0} }
+/* Nombre arriba; abajo, en la MISMA línea, el número y todas las acciones */
+.conv-head .t{flex:1 1 auto;min-width:0}
+.t-row{display:flex;align-items:center;gap:10px;min-width:0;margin-top:3px;container-type:inline-size}
+.t-row #cSub{flex:0 1 auto;min-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.t-row .c-acts{flex:1 1 auto;margin:0;padding:1px 2px}
+.c-acts .pill{font-size:12px;padding:4px 10px;min-height:28px}
+.c-acts .etapa-pill{padding:0 2px 0 10px}
+.c-acts .etapa-pill select{padding:4px 20px 4px 0}
+.ara-ico{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;flex:none;background:#f1f4f6;color:#5f6a74}
+.ara-ico .icon{width:18px;height:18px}
+.ara-ico.on{background:var(--green-l);color:var(--green-d)}
+.ara-ico.human{background:#fdecea;color:#b3261e}
+.ara-ico.paused{background:#fff4d6;color:#865700}
+/* Poco espacio (celular o barra abierta): Tarea, Info lead y Más quedan solo con ícono y las etapas más angostas */
+@container (max-width: 760px){
+  .c-acts .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .c-acts .pill:has(.lbl){padding:4px 8px}
+  .c-acts .etapa-pill select{max-width:130px}
+  .c-sep{display:none}
+}
+@container (max-width: 520px){ .c-acts .etapa-pill select{max-width:96px} }
+.mi-sep{height:1px;background:var(--line);margin:4px 2px}
+.menu .mi.ara-st{white-space:normal;max-width:280px;line-height:1.3}
 #back{display:none}
 #msgs{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:16px 6% 10px;display:flex;flex-direction:column;gap:3px}
 .day{align-self:center;background:#fff;color:var(--muted);font-size:12px;padding:4px 12px;border-radius:8px;margin:10px 0 6px;box-shadow:0 1px 1px rgba(0,0,0,.06)}
@@ -454,6 +472,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zm9 1.5V8h3.5zM8 11v2h8v-2zm0 4v2h6v-2z"/></symbol>
   <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 2h6v2h-1v5.4l5.6 9.4A2 2 0 0 1 17.9 22H6.1a2 2 0 0 1-1.7-3.2L10 9.4V4H9zm3 9-3 5h6z"/></symbol>
   <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M11 2h2l1.6 5.4L20 9v2l-5.4 1.6L13 18h-2l-1.6-5.4L4 11V9l5.4-1.6zm7 13h1.5l.6 2 2 .6V19l-2 .6-.6 2H18l-.6-2-2-.6v-1.4l2-.6z"/></symbol>
+  <symbol id="i-bot-off" viewBox="0 0 24 24"><path d="M11 2h2v2h4a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-3l-2 3-2-3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h4V2zM8.5 9a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm7 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM8 14v1.5h8V14H8z" opacity=".55"/><path d="M3.5 3.5 20.5 20.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
   <symbol id="i-dots" viewBox="0 0 24 24"><path d="M6 10.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3m6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3m6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 3h2v18H5zm3 1h9l-1.8 3.5L17 11H8z"/></symbol>
   <symbol id="i-board" viewBox="0 0 24 24"><path d="M3 4h5v16H3zm6.5 0h5v11h-5zM16 4h5v8h-5z"/></symbol>
@@ -509,19 +528,24 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
       <div class="conv-head">
         <button class="c-btn" id="back"><svg class="icon"><use href="#i-back"/></svg></button>
         <div class="av" id="cAv"></div>
-        <div class="t"><b id="cName"></b><span id="cSub"></span></div>
-        <div class="c-acts" role="toolbar" aria-label="Acciones del chat">
-        <label class="pill etapa-pill" id="etapaPill" title="Columna del embudo para esta conversación"><span class="et-dot" aria-hidden="true"></span><select id="etapaSel" aria-label="Columna del embudo"></select></label>
-        <label class="pill etapa-pill" id="origenPill" title="De dónde vino este lead"><svg class="icon" style="width:15px;height:15px"><use href="#i-flag"/></svg><select id="origenSel" aria-label="Origen del lead"></select></label>
-          <span class="c-sep" aria-hidden="true"></span>
-        <button class="pill off" id="taskBtn" title="Agendar una tarea con este cliente (te avisa el Vigilante)"><span class="ic"><svg class="icon"><use href="#i-cal"/></svg>Tarea</span></button>
-        <button class="pill off" id="leadBtn" title="Ficha del cliente: DNI, auto que busca, permuta, crédito, tipo de operación y resumen"><span class="ic"><svg class="icon"><use href="#i-clipboard"/></svg>Info lead</span></button>
-        <button class="pill off" id="araPill" title="ARA en este chat"><span class="ic"><svg class="icon"><use href="#i-bot"/></svg>ARA</span></button>
-          <div class="more">
-            <button class="pill off" id="moreBtn" aria-haspopup="menu" aria-expanded="false" title="Más acciones"><span class="ic"><svg class="icon"><use href="#i-dots"/></svg>Más</span></button>
+        <div class="t"><b id="cName"></b>
+          <div class="t-row"><span id="cSub"></span>
+          <div class="c-acts" role="toolbar" aria-label="Acciones del chat">
+          <label class="pill etapa-pill" id="etapaPill" title="Columna del embudo para esta conversación"><span class="et-dot" aria-hidden="true"></span><select id="etapaSel" aria-label="Columna del embudo"></select></label>
+          <label class="pill etapa-pill" id="origenPill" title="De dónde vino este lead"><svg class="icon" style="width:15px;height:15px"><use href="#i-flag"/></svg><select id="origenSel" aria-label="Origen del lead"></select></label>
+            <span class="c-sep" aria-hidden="true"></span>
+          <button class="pill off" id="taskBtn" title="Agendar una tarea con este cliente (te avisa el Vigilante)"><span class="ic"><svg class="icon"><use href="#i-cal"/></svg><span class="lbl">Tarea</span></span></button>
+          <button class="pill off" id="leadBtn" title="Ficha del cliente: DNI, auto que busca, permuta, crédito, tipo de operación y resumen"><span class="ic"><svg class="icon"><use href="#i-clipboard"/></svg><span class="lbl">Info lead</span></span></button>
+            <button class="ara-ico" id="araIco" aria-label="ARA" title="ARA"><svg class="icon"><use href="#i-bot"/></svg></button>
+            <div class="more">
+              <button class="pill off" id="moreBtn" aria-haspopup="menu" aria-expanded="false" title="Más acciones"><span class="ic"><svg class="icon"><use href="#i-dots"/></svg><span class="lbl">Más</span></span></button>
+            </div>
+          </div>
           </div>
         </div>
         <div class="menu" id="moreMenu" role="menu" aria-label="Más acciones" hidden>
+        <button class="mi" role="menuitem" id="araPill" title="ARA en este chat"><span class="ic"><svg class="icon"><use href="#i-bot"/></svg>ARA</span></button>
+          <div class="mi-sep" role="separator"></div>
         <button class="mi" role="menuitem" id="autosBtn" title="Ver los autos de este cliente en Tutu Market y borrar o mover fotos"><span class="ic"><svg class="icon"><use href="#i-car"/></svg>Autos y fotos</span></button>
         <button class="mi" role="menuitem" id="mkFotosBtn" title="Volver a subir a Tutu Market las fotos que mandó este cliente"><span class="ic"><svg class="icon"><use href="#i-upload"/></svg>Fotos a Market</span></button>
         <button class="mi" role="menuitem" id="resetBtn" title="ARA olvida esta conversación y arranca de cero (para pruebas)"><span class="ic"><svg class="icon"><use href="#i-refresh"/></svg>Reiniciar</span></button>
@@ -1476,7 +1500,20 @@ let araTab = null, simConv = [];
 const fmtFecha = (f) => { if (!f) return ''; const d = new Date(f + 'T12:00:00-03:00'); return d.toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' }); };
 const MOTIVOS = { compra: 'Compra', consignacion: 'Consignación', tasacion: 'Tasación', test_drive: 'Prueba de manejo', financiacion: 'Financiación', otro: 'Otro' };
 
+// ARA: afuera solo el robot (verde = responde, tachado = no responde, auriculares = espera asesor); el detalle y la acción van en "Más"
 function renderPill() {
+  renderPillBase();
+  const pill = $('#araPill'), ico = $('#araIco'), cls = pill.className;
+  const estado = /active/.test(cls) ? 'on' : /human/.test(cls) ? 'human' : /paused/.test(cls) ? 'paused' : 'off';
+  pill.className = 'mi ara-st'; pill.setAttribute('role', 'menuitem');
+  const texto = pill.textContent.trim();
+  ico.className = 'ara-ico ' + estado;
+  ico.innerHTML = icon(estado === 'on' ? 'bot' : estado === 'human' ? 'headset' : 'bot-off');
+  ico.title = texto; ico.setAttribute('aria-label', 'ARA: ' + texto);
+  ico.hidden = !S.active;
+}
+$('#araIco').onclick = () => $('#araPill').click();
+function renderPillBase() {
   const pill = $('#araPill'); const c = S.active;
   if (!c) return;
   const now = Date.now() / 1000;
