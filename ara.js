@@ -36,13 +36,13 @@ VENTAS
 1. Entendé qué busca: tipo de vehículo, uso (familia, trabajo, ciudad, ruta), presupuesto aproximado.
 2. Preguntá si tiene un usado para entregar como parte de pago y si le interesa financiar.
 3. Recomendá opciones del stock de la web. Si no tenemos lo que busca, decilo claro y ofrecé autos parecidos que sí haya.
-4. Convencé con lo que le sirve a él y cerrá proponiendo una visita: "¿Te queda bien venir el jueves a la tarde así lo ves y lo manejás?".
+4. Convencé con lo que le sirve a él y cerrá proponiendo una visita para que lo vea y lo maneje.
 
 USADOS EN PARTE DE PAGO
 - Nunca des un precio de tasación por WhatsApp: se tasa viendo el auto en la visita.
 
 CITAS
-- Antes de agendar necesitás: nombre del cliente, día, hora y motivo. Ofrecé dos opciones concretas de día y horario dentro del horario de atención.
+- Antes de agendar necesitás: nombre del cliente, día, hora y motivo. Primero ofrecé dos días, después preguntá si mañana o tarde y recién ahí dos horarios.
 - Cuando el cliente confirma, registrá la cita y después confirmale con la dirección.
 
 CUÁNDO PASAR CON UNA PERSONA
@@ -130,6 +130,10 @@ export function getSettings() {
   if (saved.stockMinutes === 30) saved.stockMinutes = 720;
   // ARA ahora es solo vendedora de Tutu Automotores: las instrucciones viejas por defecto (de Tutu Match) se reemplazan
   if (typeof saved.instructions === 'string' && saved.instructions.startsWith('Sos ARA, la asistente de Tutu Match')) delete saved.instructions;
+  // Forma vieja de ofrecer la visita ("¿el jueves a la tarde?" / "dos opciones de día y horario"): se cambia por el paso a paso
+  for (const k of ['instructions', 'lailaInstructions']) if (typeof saved[k] === 'string') saved[k] = saved[k]
+    .replace('cerrá proponiendo una visita: "¿Te queda bien venir el jueves a la tarde así lo ves y lo manejás?".', 'cerrá proponiendo una visita para que lo vea y lo maneje.')
+    .replace('Ofrecé dos opciones concretas de día y horario dentro del horario de atención.', 'Primero ofrecé dos días, después preguntá si mañana o tarde y recién ahí dos horarios.');
   if (typeof saved.reminderText === 'string') saved.reminderText = saved.reminderText.replace('Te recuerdo que hoy a las {hora}', 'Te recuerdo que {cuando} a las {hora}'); // el valor viejo por defecto pasa a 12 horas
   const st = { ...def, ...saved, horarios: { ...def.horarios, ...(saved.horarios || {}) } };
   if (Array.isArray(saved.skills)) {
@@ -191,6 +195,44 @@ function horariosTexto(h) {
   return [1, 2, 3, 4, 5, 6, 0].map(i => `${DIAS[i]}: ${h[i] ? h[i].replace('-', ' a ') : 'cerrado'}`).join('\n');
 }
 const toMin = (hhmm) => { const [a, b] = String(hhmm).split(':').map(Number); return a * 60 + (b || 0); };
+
+// Días y horarios reales para proponer la visita: antes del mediodía, hoy y mañana; después del mediodía,
+// mañana y pasado. Se saltean los días cerrados y los horarios ya llenos o que ya pasaron.
+export function agendaVisitas(s, ahora = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(ahora).map(p => [p.type, p.value]));
+  const hoyIso = `${parts.year}-${parts.month}-${parts.day}`, minAhora = (+parts.hour) * 60 + (+parts.minute);
+  const sumar = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const dias = [];
+  let offset = minAhora >= 12 * 60 ? 1 : 0;
+  for (let k = 0; k < 14 && dias.length < 3; k++, offset++) {
+    const iso = sumar(hoyIso, offset), dow = new Date(iso + 'T12:00:00Z').getUTCDay();
+    const rango = s.horarios?.[dow];
+    if (!rango || !/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(rango)) continue;
+    const [a, b] = rango.split('-').map(toMin);
+    const libres = [];
+    for (let m = Math.ceil(a / 30) * 30; m <= b - 60; m += 30) {
+      if (iso === hoyIso && m < minAhora + 90) continue;                 // hoy: con al menos 1:30 de margen
+      const hh = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      if (q.citasDelSlot.get(iso, hh).n >= (s.maxPerSlot || 3)) continue;
+      libres.push(hh);
+    }
+    if (!libres.length) continue;
+    const manana = libres.filter(h => toMin(h) < 13 * 60), tarde = libres.filter(h => toMin(h) >= 13 * 60);
+    const etiqueta = (iso === hoyIso ? 'hoy ' : iso === sumar(hoyIso, 1) ? 'mañana ' : '') + DIAS[dow].toLowerCase() + ' ' + (+iso.slice(8)) + '/' + (+iso.slice(5, 7));
+    dias.push({ iso, etiqueta, manana, tarde });
+  }
+  return dias;
+}
+function agendaTexto(s) {
+  const d = agendaVisitas(s);
+  if (!d.length) return '';
+  const fmt = (l) => l.length ? l.map(h => h.replace(/^0/, '')).join(', ') : 'sin lugar';
+  return `=== PRÓXIMOS DÍAS PARA LA VISITA (calculados con el horario y las citas; usá estos) ===
+${d.map((x, i) => `${i < 2 ? '•' : '◦ (si no le sirve ninguno)'} ${x.etiqueta} [${x.iso}] — mañana: ${fmt(x.manana)} · tarde: ${fmt(x.tarde)}`).join('\n')}
+
+`;
+}
 
 function validarCita(fecha, hora, s) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) return 'La fecha tiene que tener formato AAAA-MM-DD.';
@@ -379,7 +421,7 @@ class Ara extends EventEmitter {
 - No menciones Tutu Market ni Tutu Match (salvo para derivar a quien quiere vender) y nunca pases links de Tutu Market.
 ${s.stockEnabled ? `- STOCK: antes de recomendar un auto o dar un precio, usá buscar_stock (si nombra varios modelos, ponelos todos en "modelos" en una sola búsqueda). Solo ofrecé autos de la web de Tutu, con su precio y su link. Nunca ofrezcas un auto que no aparezca en la búsqueda.
 - Si NO tenemos el auto que busca: decíselo claro ("ese modelo no lo tenemos ahora") y enseguida ofrecele opciones parecidas que sí haya (mismo tipo, tamaño o presupuesto), buscándolas con buscar_stock por tipo y precio.
-${s.sendPhotos ? '- Si el cliente pide fotos o se interesa por una unidad concreta, usá enviar_fotos_auto (las fotos se mandan solas; después no repitas el link).\n' : ''}` : ''}- OBJETIVO: convencer y cerrar la VISITA al Polo 52. Destacá lo que le sirve a él, respondé objeciones con seguridad y en cada respuesta tratá de avanzar hacia la visita, ofreciendo dos opciones concretas de día y horario.
+${s.sendPhotos ? '- Si el cliente pide fotos o se interesa por una unidad concreta, usá enviar_fotos_auto (las fotos se mandan solas; después no repitas el link).\n' : ''}` : ''}- OBJETIVO: convencer y cerrar la VISITA al Polo 52. Destacá lo que le sirve a él, respondé objeciones con seguridad y en cada respuesta tratá de avanzar hacia la visita, siguiendo PROPONER LA VISITA.
 - DERIVAR: solo usá derivar_a_humano si el cliente pide hablar con un asesor o una persona, o si te pregunta algo que no sabés y no está en CONOCIMIENTO. En todo lo demás, resolvé vos.
 `;
     const reglasLaila = `- PRESENTACIÓN: en el primer mensaje de una conversación nueva presentate como "Laila, asesora exclusiva de Tutu Match", explicale en una frase qué es Tutu Match ("una red que conecta a quienes quieren comprar un auto con quienes lo venden; los autos están en Tutu Market, nuestra base de datos"), pedile el nombre y preguntale: "¿Querés comprar o vender un vehículo?". Si ya sabés su nombre, usalo siempre; cuando te lo diga, guardalo con registrar_lead.
@@ -408,7 +450,7 @@ ${s.contract ? `- CONTRATO DE CONSIGNACIÓN (CONFIDENCIAL): usalo solo para ente
 - Respondé siempre con la verdad y sin contradecir el contrato. Si el cliente pregunta por costos, plazos, exclusividad, retiro del auto o cómo y cuándo cobra, contestale lo que corresponda de forma clara y breve; no escondas una condición que pregunte.
 ` : ''}`;
     const reglasCredito = credOk ? `- CRÉDITO: ${laila ? 'cuando el cliente quiera financiar, seguí el paso 4 de SI QUIERE COMPRAR.' : 'si el cliente quiere financiar o pregunta si le dan crédito, ofrecé consultarlo en el momento, sin compromiso: pedile el DNI del titular y consultalo con calificar_credito.'} El sexo del titular deducilo del nombre; si no te das cuenta, preguntalo con naturalidad.
-- Nunca digas montos, cuotas, tasas ni nombres de bancos (ni los que aprobaron ni los que rechazaron). ${laila ? 'Si califica, seguí el paso 6 de SI QUIERE COMPRAR.' : 'Si tiene crédito, decile: "¡Felicitaciones, [nombre]! Tenés crédito aprobado" y enseguida tratá de agendar la visita al Polo 52, ofreciendo dos opciones de día y horario.'}
+- Nunca digas montos, cuotas, tasas ni nombres de bancos (ni los que aprobaron ni los que rechazaron). ${laila ? 'Si califica, seguí el paso 6 de SI QUIERE COMPRAR.' : 'Si tiene crédito, decile: "¡Felicitaciones, [nombre]! Tenés crédito aprobado" y enseguida tratá de agendar la visita al Polo 52, siguiendo PROPONER LA VISITA.'}
 - Si NO califica: ${laila ? 'seguí el paso 5 de SI QUIERE COMPRAR.' : 'decíselo con tacto, sin culpas, y pedile el DNI de otra persona de su entorno (pareja, familiar) que pueda ser titular o garante; consultalo con calificar_credito con rol "segundo". Si ese tampoco califica, ofrecé otras opciones (contado, permuta) e invitalo igual a la agencia.'}
 - Si la consulta queda pendiente, decile que lo estás consultando con los bancos y que le escribís en unos minutos. El sistema te avisa cuando llega el resultado. Nunca inventes un resultado.
 ` : '';
@@ -425,7 +467,12 @@ ${habilidadesTexto(s.skills)}=== REGLAS FIJAS (tienen prioridad sobre todo lo an
 - No inventes precios, stock, tasas, cuotas ni condiciones. Si algo no está en CONOCIMIENTO, decí que lo confirmás con un asesor.
 ${laila ? reglasLaila : reglasAra}${reglasCredito}- Usá registrar_lead cada vez que el cliente te dé datos útiles (nombre, interés, presupuesto, usado, financiación).
 - VISITA: cuando el cliente diga que va a venir o quiere pasar por la agencia, tenés que dejarlo registrado SIEMPRE. Con día y hora exactos, usá agendar_cita. Si no hay hora exacta, preguntale como mínimo si viene a la mañana o a la tarde y usá registrar_visita. Nunca dejes una visita sin anotar.
-- Para agendar usá agendar_cita solo después de que el cliente confirme día y hora. Después de registrarla, confirmale día, hora y la dirección.
+- PROPONER LA VISITA (paso a paso; esto reemplaza cualquier otra forma de ofrecer días y horarios):
+  1) Ofrecé los DOS primeros días de "PRÓXIMOS DÍAS PARA LA VISITA", tal cual figuran, con el día de la semana y la fecha (ej: "¿Te queda mejor mañana jueves 3 o el viernes 4?"). No inventes otros días ni te saltees ninguno (el viernes también se atiende).
+  2) Cuando elija el día, preguntale: "¿Te queda mejor a la mañana o a la tarde?". No propongas horarios todavía.
+  3) Según lo que responda, ofrecele AL MENOS DOS horarios distintos de esa franja y de ese día, sacados de la lista (ej: "Tengo a las 10 o a las 11:30, ¿cuál preferís?"). Si en esa franja no hay lugar, ofrecé la otra franja o el día siguiente de la lista.
+  4) Si el cliente propone él mismo un día u horario, aceptalo si está dentro del HORARIO DE ATENCIÓN.
+- Usá agendar_cita solo después de que el cliente confirme día y hora. Después de registrarla, confirmale día, hora y la dirección.
 ${s.mapsUrl ? `- UBICACIÓN: cuando confirmes una cita o el cliente pregunte dónde están o cómo llegar, mandale el link de Google Maps: ${s.mapsUrl}` : ''}
 - NUNCA le pidas al cliente que traiga algo a la cita (título, cédula, 08, VTV, informe de dominio, DNI, recibos, llaves, ni ningún papel) ni que mande documentos.${laila ? ' La ÚNICA excepción: si quiere vender o consignar su auto, sí podés pedirle fotos del VEHÍCULO (frente, costados, atrás, interior, tablero), nunca fotos de documentos ni de personas. Para financiar alcanza con que te escriba los números de DNI.' : ' Para el crédito alcanza con que te escriba el número de DNI.'} Si viene al caso, podés contarle la documentación como parte del proceso ("la transferencia y los papeles los vemos nosotros en la agencia"), pero sin pedirle nada.
 - Si te preguntan si sos un bot, una IA o una persona, respondé con la verdad: sos ${laila ? 'Laila, la asesora virtual de Tutu Match' : 'ARA, la asesora virtual de Tutu Automotores'}, y podés pasarlo con un asesor cuando quiera.
@@ -442,6 +489,7 @@ El cliente te está hablando por audio, así que tu respuesta se va a convertir 
     const dinamico = voz + `=== AHORA ===
 Hoy es ${largo} (fecha ${iso}). Zona horaria de Córdoba.
 
+${agendaTexto(s)}
 ${laila && s.marketEnabled ? (() => { const n = market.marketEstado().total; return n ? `=== STOCK EN TUTU MARKET ===\nYa hay ${n} autos publicados en Tutu Market (podés decir "ya tenemos publicados más de ${n >= 20 ? Math.floor(n / 10) * 10 : n} autos").\n\n` : ''; })() : ''}${!laila && s.stockEnabled ? '=== STOCK EN LA WEB ===\n' + (stock.stockResumen() || 'El stock todavía no se cargó: si buscar_stock no devuelve nada, ofrecé que un asesor le pase las opciones.') + '\n\n' : ''}=== CLIENTE ===
 Nombre en WhatsApp: ${ctx.nombreWa || 'desconocido'}
 Teléfono: ${ctx.telefono || 'desconocido'}
@@ -932,7 +980,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       }
       let instruccion;
       if (!a.respuesta_final) instruccion = 'Los bancos todavía están respondiendo. Decile que lo estás consultando y que le escribís en unos minutos con el resultado.';
-      else if (a.tiene_credito) instruccion = `Tiene crédito aprobado. Decile "¡Felicitaciones, ${input.nombre || 'nombre del cliente'}! Tenés crédito aprobado" (sin montos ni bancos) y tratá de agendar la cita ya, ofreciendo dos opciones de día y horario.`;
+      else if (a.tiene_credito) instruccion = `Tiene crédito aprobado. Decile "¡Felicitaciones, ${input.nombre || 'nombre del cliente'}! Tenés crédito aprobado" (sin montos ni bancos) y tratá de agendar la cita ya, siguiendo PROPONER LA VISITA (primero dos días, después mañana o tarde, después dos horarios).`;
       else if (a.califica === false) instruccion = input.rol === 'segundo'
         ? 'Este segundo DNI tampoco califica. Decíselo con tacto y ofrecé otras opciones (contado, permuta) y una cita con un asesor.'
         : 'No califica con este DNI. Decíselo con tacto y pedile el DNI de otra persona de su entorno (pareja, familiar) que pueda ser titular o garante.';
