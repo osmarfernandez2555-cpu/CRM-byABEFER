@@ -289,6 +289,7 @@ const STOCK_TOOLS = [
       type: 'object',
       properties: {
         texto: { type: 'string', description: 'Marca y/o modelo, ej: "toyota hilux", "cronos", "jolion"' },
+        modelos: { type: 'array', items: { type: 'string' }, description: 'Si el cliente nombra VARIOS modelos, ponelos todos acá en UNA sola búsqueda (ej: ["t-cross","nivus","kardian"]). Los demás filtros se aplican a todos.' },
         tipo: { type: 'string', description: 'Tipo de vehículo: suv, sedan, hatchback, pick-up, utilitario' },
         condicion: { type: 'string', enum: ['0km', 'usado'] },
         precio_max: { type: 'number', description: 'Precio máximo (número, sin puntos)' },
@@ -609,7 +610,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     return best.id;
   }
 
-  async callGemini(model, system, messages, tools) {
+  async callGemini(model, system, messages, tools, { sinLlamar = false } = {}) {
     const key = this.geminiKey();
     if (!key) throw new Error('Falta la variable GEMINI_API_KEY en Railway');
     const id = await this.resolveGemini(model);
@@ -633,6 +634,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       systemInstruction: { parts: [{ text: system.map(b => b.text).join('\n\n') }] },
       contents,
       tools: tools.length ? [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parameters: t.input_schema })) }] : undefined,
+      toolConfig: tools.length && sinLlamar ? { functionCallingConfig: { mode: 'NONE' } } : undefined,
       generationConfig: { maxOutputTokens: 4096, temperature: 0.7 },
     };
     const base = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
@@ -814,12 +816,20 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     const messages = [...history];
     const actions = [];
     const gemini = /^gemini/.test(s.model);
-    for (let i = 0; i < 5; i++) {
+    const VUELTAS = 8;
+    for (let i = 0; i < VUELTAS; i++) {
       const busca = s.stockEnabled || s.marketEnabled;
+      const ultima = i === VUELTAS - 1;
       const tools = [...TOOLS, ...(busca ? STOCK_TOOLS : []), ...(busca && s.sendPhotos ? [PHOTO_TOOL] : []), ...(credito.ruthinaConfig(s).listo ? [CREDIT_TOOL] : []), ...(s.marketEnabled ? [OFFER_TOOL] : [])];
+      // Última vuelta: no puede llamar más herramientas y tiene que contestar con lo que ya juntó (antes se quedaba muda)
+      if (ultima) {
+        const last = messages[messages.length - 1];
+        const aviso = { type: 'text', text: '[SISTEMA] Ya no podés usar más herramientas. Escribile ahora al cliente la respuesta con lo que encontraste hasta acá.' };
+        if (last?.role === 'user' && Array.isArray(last.content)) last.content = [...last.content, aviso]; else messages.push({ role: 'user', content: [aviso] });
+      }
       const res = gemini
-        ? await this.callGemini(s.model, system, messages, tools)
-        : await this.callClaude({ model: s.model, max_tokens: 1024, system, messages, tools });
+        ? await this.callGemini(s.model, system, messages, tools, { sinLlamar: ultima })
+        : await this.callClaude({ model: s.model, max_tokens: 1024, system, messages, tools, ...(ultima ? { tool_choice: { type: 'none' } } : {}) });
       messages.push(gemini ? { role: 'assistant', content: res.content, _raw: res.raw } : { role: 'assistant', content: res.content });
       const uses = (res.content || []).filter(b => b.type === 'tool_use');
       if (res.stop_reason !== 'tool_use' || !uses.length) {
@@ -836,7 +846,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       }
       messages.push({ role: 'user', content: results });
     }
-    return { text: '', actions };
+    return { text: '', actions, sinRespuesta: true };
   }
 
   async runTool(name, input, ctx, simulate, s) {
@@ -882,6 +892,15 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
         : 'No califica con este DNI. Decíselo con tacto y pedile el DNI de otra persona de su entorno (pareja, familiar) que pueda ser titular o garante.';
       else instruccion = 'Un asesor tiene que terminar de revisar la consulta. Decile que un asesor le confirma a la brevedad y proponé una cita.';
       return { ok: true, ...a, instruccion, simulacion: simulate ? 'Consulta real hecha desde el simulador (no se avisa por WhatsApp)' : undefined };
+    }
+    if (name === 'buscar_stock' && Array.isArray(input.modelos) && input.modelos.length) {
+      // Varios modelos en una sola llamada: se busca cada uno y se devuelve todo junto (pocos por modelo)
+      const { modelos, ...resto } = input, salida = {};
+      for (const m of modelos.slice(0, 12)) {
+        const r = await this.runTool('buscar_stock', { ...resto, texto: String(m) }, ctx, simulate, s).catch(e => ({ ok: false, error: e.message }));
+        salida[m] = r.ok ? { web: { total: r.web.total, autos: r.web.autos.slice(0, 3) }, red_tutu_match: { total: r.red_tutu_match.total, autos: r.red_tutu_match.autos.slice(0, 2) } } : { error: r.error };
+      }
+      return { ok: true, por_modelo: salida, orden: 'Por cada modelo mostrá primero los de "web" y después los de "red_tutu_match". Si un modelo no tiene resultados, decilo en una línea.' };
     }
     if (name === 'buscar_stock') {
       const web = s.stockEnabled && stock.getStock().autos.length ? stock.buscar(input) : { total: 0, autos: [] };
@@ -1125,6 +1144,11 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       // Si mientras pensaba escribió una persona, no mandamos nada
       const b = q.getBot.get(sid, jid);
       const humanTookOver = b && b.paused_until > now() && b.reason === 'Respondió una persona';
+      if (!text && !humanTookOver) {
+        // No debería pasar (la última vuelta la obliga a escribir), pero si pasa se avisa en el panel en vez de quedar mudo
+        console.warn(`⚠️ ARA no generó respuesta para ${jid.split('@')[0]} (${actions.length} herramienta(s) usadas)`);
+        this.emit('araerror', { session_id: sid, jid, error: 'ARA no pudo armar una respuesta para el último mensaje. Contestale vos; ARA lo vuelve a intentar con el próximo mensaje del cliente.' });
+      }
       if (!text || text.includes('[SILENCIO]') || humanTookOver) { await wa.typing(sid, jid, false); return; }
       if (voz) {
         const { hablado, links } = splitVoice(text);
