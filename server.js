@@ -14,6 +14,7 @@ import * as stock from './stock.js';
 import * as credito from './credito.js';
 import * as market from './market.js';
 import * as ruthinaSync from './ruthina-sync.js';
+import * as derivacion from './derivacion.js';
 import fs from 'fs';
 import * as vigilante from './vigilante.js';
 import * as tareas from './tareas.js';
@@ -54,7 +55,14 @@ app.use(cookieParser());
 const guard = (req, res, next) => { req.user = usuarioDe(req.cookies?.crm_token); req.user ? next() : res.status(401).json({ error: 'No autorizado' }); };
 const soloAdmin = (req, res, next) => guard(req, res, () => req.user.admin ? next() : res.status(403).json({ error: 'Solo el administrador puede hacer esto' }));
 // El vendedor solo puede tocar su propio celular
-const propio = (req, sid) => { if (!req.user.admin && String(sid || '') !== req.user.sid) { const e = new Error('No tenés acceso a ese celular'); e.status = 403; throw e; } return sid; };
+// (o un chat de otro celular que le derivaron a él: bandeja compartida)
+const propio = (req, sid, jid) => {
+  if (!req.user.admin && String(sid || '') !== req.user.sid && !(jid && derivacion.puedeVer(req.user.sid, String(sid || ''), String(jid)))) {
+    const e = new Error('No tenés acceso a ese celular'); e.status = 403; throw e;
+  }
+  return sid;
+};
+const jidDeMsg = (sid, id) => q.getMsg.get(sid, id)?.jid;
 const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch(e => {
   if (e.status !== 403) console.error(e);
   res.status(e.status || 400).json({ error: e.message || 'Error' });
@@ -104,13 +112,13 @@ app.get('/api/chats', guard, (req, res) => {
 });
 app.get('/api/messages', guard, wrap(async (req, res) => {
   const { session, jid } = req.query;
-  propio(req, session);
+  propio(req, session, jid);
   const before = +req.query.before || Number.MAX_SAFE_INTEGER;
   const limit = Math.min(+req.query.limit || 60, 300);
   res.json(q.listMsgs.all(session, jid, before, limit).reverse());
 }));
 app.post('/api/read', guard, wrap(async (req, res) => {
-  await wa.markRead(propio(req, req.body.session), req.body.jid);
+  await wa.markRead(propio(req, req.body.session, req.body.jid), req.body.jid);
   res.json({ ok: true });
 }));
 app.post('/api/new-chat', guard, wrap(async (req, res) => {
@@ -121,23 +129,23 @@ app.post('/api/new-chat', guard, wrap(async (req, res) => {
 // ---------- Enviar ----------
 app.post('/api/send/text', guard, wrap(async (req, res) => {
   const { session, jid, text } = req.body;
-  propio(req, session);
+  propio(req, session, jid);
   if (!text?.trim()) throw new Error('Mensaje vacío');
   res.json(await wa.sendText(session, jid, text));
 }));
 app.post('/api/send/voice', guard, upload.single('audio'), wrap(async (req, res) => {
   if (!req.file) throw new Error('Falta el audio');
-  res.json(await wa.sendVoice(propio(req, req.body.session), req.body.jid, req.file.buffer));
+  res.json(await wa.sendVoice(propio(req, req.body.session, req.body.jid), req.body.jid, req.file.buffer));
 }));
 app.post('/api/send/file', guard, upload.single('file'), wrap(async (req, res) => {
   if (!req.file) throw new Error('Falta el archivo');
   const name = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
-  res.json(await wa.sendFile(propio(req, req.body.session), req.body.jid, req.file.buffer, req.file.mimetype || 'application/octet-stream', name, req.body.caption || undefined));
+  res.json(await wa.sendFile(propio(req, req.body.session, req.body.jid), req.body.jid, req.file.buffer, req.file.mimetype || 'application/octet-stream', name, req.body.caption || undefined));
 }));
 
 // ---------- Media (descarga a demanda + soporte de adelantar/atrasar el audio) ----------
 app.get('/media/:sid/:id', guard, wrap(async (req, res) => {
-  const row = await wa.downloadMedia(propio(req, req.params.sid), req.params.id);
+  const row = await wa.downloadMedia(propio(req, req.params.sid, jidDeMsg(req.params.sid, req.params.id)), req.params.id);
   res.type(row.media_mime || 'application/octet-stream');
   if (req.query.dl) res.attachment(row.file_name || path.basename(row.media_file));
   res.sendFile(path.join(DATA_DIR, 'media', row.media_file), { maxAge: '7d' });
@@ -160,8 +168,8 @@ app.put('/api/ara/settings', soloAdmin, wrap(async (req, res) => {
   res.json(st);
 }));
 app.post('/api/ara/test', soloAdmin, wrap(async (req, res) => res.json(await ara.simulate(req.body?.conversation, { voz: !!req.body?.voz, agente: req.body?.agente }))));
-app.post('/api/ara/chat', guard, wrap(async (req, res) => res.json(ara.setChat(propio(req, req.body.session), req.body.jid, req.body.action))));
-app.get('/api/ara/chat', guard, wrap(async (req, res) => res.json(q.getBot.get(propio(req, req.query.session), req.query.jid) || { paused_until: 0, needs_human: 0 })));
+app.post('/api/ara/chat', guard, wrap(async (req, res) => res.json(ara.setChat(propio(req, req.body.session, req.body.jid), req.body.jid, req.body.action))));
+app.get('/api/ara/chat', guard, wrap(async (req, res) => res.json(q.getBot.get(propio(req, req.query.session, req.query.jid), req.query.jid) || { paused_until: 0, needs_human: 0 })));
 app.get('/api/ara/citas', soloAdmin, (req, res) => res.json(q.listCitas.all()));
 app.patch('/api/ara/citas/:id', soloAdmin, wrap(async (req, res) => {
   const estados = ['pendiente', 'confirmada', 'asistio', 'no_vino', 'cancelada'];
@@ -188,7 +196,7 @@ app.get('/api/ara/models', soloAdmin, wrap(async (req, res) => {
 }));
 app.post('/api/ara/test-audio', soloAdmin, wrap(async (req, res) => res.json(await ara.testOpenAI())));
 app.post('/api/ara/transcribe', guard, wrap(async (req, res) => {
-  const row = q.getMsg.get(propio(req, req.body.session), req.body.id);
+  const row = q.getMsg.get(propio(req, req.body.session, jidDeMsg(req.body.session, req.body.id)), req.body.id);
   if (!row || row.type !== 'audio') throw new Error('Audio no encontrado');
   res.json({ text: await ara.transcribe(req.body.session, row, { strict: true }) });
 }));
@@ -206,7 +214,7 @@ app.post('/api/ara/contract', soloAdmin, upload.single('file'), wrap(async (req,
   res.json({ ok: true, chars: st.contract.length, name: st.contractName });
 }));
 app.post('/api/ara/reset', guard, wrap(async (req, res) => {
-  ara.reiniciar(propio(req, req.body.session), req.body.jid, Math.floor(Date.now() / 1000), 'desde el panel');
+  ara.reiniciar(propio(req, req.body.session, req.body.jid), req.body.jid, Math.floor(Date.now() / 1000), 'desde el panel');
   res.json({ ok: true });
 }));
 app.post('/api/ara/test-ruthina', soloAdmin, wrap(async (req, res) => res.json(await credito.probarRuthina(getSettings()))));
@@ -216,7 +224,7 @@ app.post('/api/ara/test-market', soloAdmin, wrap(async (req, res) => {
 }));
 // El vendedor solo puede tocar chats y fotos de su celular
 function chatPropio(req, session, jid) {
-  propio(req, session);
+  propio(req, session, jid);
   if (!req.user.admin && !q.getChat.get(session, jid)) { const e = new Error('Ese chat no es de tu celular'); e.status = 403; throw e; }
 }
 async function fotoPropia(req, id, session, jid) {
@@ -402,6 +410,39 @@ app.patch('/api/tareas/:id', guard, wrap(async (req, res) => {
 }));
 app.delete('/api/tareas/:id', guard, wrap(async (req, res) => res.json(tareas.borrar(req.user, req.params.id))));
 
+// ---------- Derivación de consultas (bandeja compartida + repartidor por turno) ----------
+const quienEs = (req) => req.user.admin ? 'admin' : (q.getSession.get(req.user.sid)?.name || 'vendedor');
+app.get('/api/derivacion', soloAdmin, (req, res) => res.json(derivacion.estado()));
+app.put('/api/derivacion', soloAdmin, wrap(async (req, res) => { derivacion.saveConfig(req.body || {}); res.json(derivacion.estado()); }));
+app.get('/api/derivacion/activas', soloAdmin, (req, res) => res.json(derivacion.activas(Math.min(+req.query.horas || 48, 720))));
+// Lo que necesita cualquier usuario: a quién se le puede derivar y si él mismo está recibiendo consultas
+app.get('/api/derivacion/opciones', guard, (req, res) => {
+  const c = derivacion.getConfig(), yo = req.user.admin ? null : c.vendedores.find(v => v.sid === req.user.sid);
+  res.json({ enabled: c.enabled, slaMin: c.slaMin, vendedores: derivacion.opciones(), yo: yo ? { disponible: yo.disponible, ahora: derivacion.disponibleAhora(yo, c) } : null });
+});
+app.post('/api/derivacion/disponible', guard, wrap(async (req, res) => {
+  if (req.user.admin) throw new Error('El administrador cambia la disponibilidad desde Derivación');
+  derivacion.setDisponible(req.user.sid, !!req.body?.disponible);
+  res.json({ ok: true, disponible: !!req.body?.disponible });
+}));
+app.post('/api/derivar', guard, wrap(async (req, res) => {
+  const { session, jid, vendedor, motivo } = req.body || {};
+  chatPropio(req, session, jid);
+  if (!q.getChat.get(session, jid)) throw new Error('No existe ese chat');
+  res.json(await derivacion.derivar(session, jid, { vendedor: vendedor || null, motivo: String(motivo || '').trim() || 'Derivada desde el panel por ' + quienEs(req), por: 'manual', quien: quienEs(req) }));
+}));
+app.post('/api/derivar/quitar', guard, wrap(async (req, res) => {
+  const { session, jid } = req.body || {};
+  propio(req, session);          // el admin o el dueño del celular del chat (el vendedor derivado no se la puede sacar)
+  res.json(derivacion.quitar(session, jid, quienEs(req)));
+}));
+// El vendedor ya habló con el cliente por otro lado (llamada, su celular): frena la reasignación
+app.post('/api/derivar/atendida', guard, wrap(async (req, res) => {
+  const { session, jid } = req.body || {};
+  chatPropio(req, session, jid);
+  res.json({ ok: derivacion.marcarRespuesta(session, jid) });
+}));
+
 // ---------- Vigilante (avisa clientes sin respuesta) ----------
 app.get('/api/vigilante', soloAdmin, (req, res) => {
   const c = vigilante.getConfig(), em = vigilante.sesionEmisora(c);
@@ -424,9 +465,13 @@ io.use((socket, next) => {
   next();
 });
 const sidDe = (ev, d) => d?.sessionId || d?.session_id || d?.message?.session_id || d?.chat?.session_id || ((ev === 'session' || ev === 'removed') ? d?.id : null);
+const jidEv = (d) => d?.jid || d?.message?.jid || d?.chat?.jid || null;
 const emitir = (ev, d) => {
   const sid = sidDe(ev, d);
-  if (sid) io.to('admin').to('s:' + sid).emit(ev, d);
+  // Chat derivado a un vendedor de otro celular: también le llega a él, con los datos de la asignación
+  const jid = sid && jidEv(d), asig = jid ? derivacion.responsableDe(sid, jid) : null;
+  if (asig && d?.chat && ev === 'message') Object.assign(d.chat, { vendedor: asig.vendedor, asignado_at: asig.asignado_at, respondido_at: asig.respondido_at, vendedor_nombre: asig.vendedor ? q.getSession.get(asig.vendedor)?.name : null });
+  if (sid) { let r = io.to('admin').to('s:' + sid); if (asig?.vendedor && asig.vendedor !== sid) r = r.to('s:' + asig.vendedor); r.emit(ev, d); }
   else if (ev === 'citas' || ev === 'arasettings') io.emit(ev, d);   // avisos sin datos de clientes
   else io.to('admin').emit(ev, d);
 };
@@ -438,6 +483,17 @@ for (const ev of ['bot', 'cita', 'citas', 'lead', 'actions', 'araerror', 'credit
 }
 ruthinaSync.eventos.on('fotomarket', (d) => emitir('fotomarket', d));
 origenes.eventos.on('origen', (d) => emitir('origen', d));
+// Cambio de responsable: le llega al admin, al celular del chat, al vendedor nuevo y al anterior
+derivacion.eventos.on('asignacion', (d) => {
+  let r = io.to('admin').to('s:' + d.session_id);
+  for (const v of [d.vendedor, d.de]) if (v) r = r.to('s:' + v);
+  const chat = q.getChat.get(d.session_id, d.jid);
+  if (chat) d = { ...d, chat: { ...chat, session_name: q.getSession.get(d.session_id)?.name, vendedor: d.vendedor, vendedor_nombre: d.vendedor ? q.getSession.get(d.vendedor)?.name : null, asignado_at: d.asignado_at, respondido_at: d.respondido_at } };
+  r.emit('asignacion', d);
+});
+derivacion.eventos.on('config', () => io.emit('derivacion', {}));
+// Una persona le contestó a un cliente derivado: la consulta quedó atendida (frena la reasignación)
+wa.on('message', ({ message }) => { if (message?.from_me && !message.by_bot) derivacion.marcarRespuesta(message.session_id, message.jid); });
 // Origen automático: anuncio de Facebook/Instagram o palabras clave en los primeros mensajes del cliente
 wa.on('message', ({ message }) => { if (message && !message.from_me) origenes.detectar(message); });
 wa.on('message', (data) => { try { ara.onMessage(data); } catch (e) { console.error('ARA onMessage', e); } });
@@ -458,5 +514,6 @@ server.listen(PORT, () => {
   ara.startFollowups();
   vigilante.startVigilante();
   tareas.startTareas();
+  derivacion.startDerivacion();
   { const c = credito.ruthinaConfig(getSettings()); console.log(c.listo ? `💳 Crédito: ARA califica clientes con Ruthina (${c.url})` : `💳 Crédito: ${c.key ? 'apagado en el panel' : 'falta RUTHINA_BOT_KEY'} — ARA no califica`); }
 });

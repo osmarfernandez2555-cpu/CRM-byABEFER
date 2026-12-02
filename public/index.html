@@ -265,6 +265,30 @@ select.inp{padding:8px 10px}
 .pill.human{background:#fdecea;color:#b3261e}
 .pill.off{background:#f1f4f6;color:var(--muted)}
 .tag.human{background:#fdecea;color:#b3261e;font-weight:700}
+.tag.asig{background:#e6f0fa;color:#1d5a94;font-weight:700;max-width:130px}
+.tag.asig.esperando{background:#fff1d6;color:#7a4f00}
+.pill.deriv{background:#e6f0fa;color:#1d5a94}
+.pill.deriv.esperando{background:#fff1d6;color:#7a4f00}
+.menu .mi-h{font-size:11.5px;font-weight:700;color:var(--muted);padding:6px 10px 4px;text-transform:uppercase;letter-spacing:.04em}
+.menu .mi .vd{width:8px;height:8px;border-radius:50%;background:#c3cbd2;flex:none}
+.menu .mi .vd.on{background:var(--green)}
+.menu .mi small{margin-left:auto;font-weight:500;color:var(--muted);font-size:11.5px}
+.menu .mi[aria-checked="true"]{background:#eef5fc}
+.dv-tabla{display:grid;gap:8px}
+.dv-v{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px}
+.dv-v.fuera{opacity:.62}
+.dv-v .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dv-v .top b{font-size:14px}
+.dv-v .dias{display:flex;gap:4px;flex-wrap:wrap}
+.dv-v .dias label{display:inline-grid;place-items:center;min-width:32px;height:30px;border:1px solid var(--line);border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;color:var(--muted)}
+.dv-v .dias input{position:absolute;opacity:0;width:1px;height:1px}
+.dv-v .dias label:has(input:checked){background:var(--green);border-color:var(--green);color:#fff}
+.dv-v .dias label:has(input:focus-visible){outline:2px solid var(--green-d);outline-offset:2px}
+.dv-v .mas{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.dv-v .mas label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}
+.dv-est{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;background:#eef1f4;color:var(--muted)}
+.dv-est.on{background:var(--green-l);color:var(--green-d)}
+.dv-act{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
 .bot-tag{font-size:10.5px;font-weight:700;color:#5b3fd6;margin-right:2px}
 .mkst{font-size:11.5px;margin-top:4px;color:var(--muted)}
 .mkst.ok{color:var(--green-d)}.mkst.bad{color:var(--red)}
@@ -482,6 +506,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 17.2V20h2.8l9.4-9.4-2.8-2.8zm15.7-9.5a1 1 0 0 0 0-1.4l-2-2a1 1 0 0 0-1.4 0l-1.6 1.6 2.8 2.8z"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7m0 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9m0 2a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.4-2h-4.8a2.5 2.5 0 0 0 2.4 2m7-6V11a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><path d="M14 3h7v7l-2.6-2.6-4.4 4.4V21h-2v-9.9l5-5zM3 3h7L7.4 5.6l3.3 3.3-1.4 1.4-3.3-3.3L3 10z"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></symbol>
 </svg>
 
@@ -536,6 +561,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
             <span class="c-sep" aria-hidden="true"></span>
           <button class="pill off" id="taskBtn" title="Agendar una tarea con este cliente (te avisa el Vigilante)"><span class="ic"><svg class="icon"><use href="#i-cal"/></svg><span class="lbl">Tarea</span></span></button>
           <button class="pill off" id="leadBtn" title="Ficha del cliente: DNI, auto que busca, permuta, crédito, tipo de operación y resumen"><span class="ic"><svg class="icon"><use href="#i-clipboard"/></svg><span class="lbl">Info lead</span></span></button>
+          <button class="pill off" id="derivBtn" aria-haspopup="menu" aria-expanded="false" title="Derivar esta consulta a un vendedor"><span class="ic"><svg class="icon" aria-hidden="true"><use href="#i-route"/></svg><span class="lbl" id="derivLbl">Derivar</span></span></button>
             <button class="ara-ico" id="araIco" aria-label="ARA" title="ARA"><svg class="icon"><use href="#i-bot"/></svg></button>
             <div class="more">
               <button class="pill off" id="moreBtn" aria-haspopup="menu" aria-expanded="false" title="Más acciones"><span class="ic"><svg class="icon"><use href="#i-dots"/></svg><span class="lbl">Más</span></span></button>
@@ -543,6 +569,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
           </div>
           </div>
         </div>
+        <div class="menu" id="derivMenu" role="menu" aria-label="Derivar consulta" hidden></div>
         <div class="menu" id="moreMenu" role="menu" aria-label="Más acciones" hidden>
         <button class="mi" role="menuitem" id="araPill" title="ARA en este chat"><span class="ic"><svg class="icon"><use href="#i-bot"/></svg>ARA</span></button>
           <div class="mi-sep" role="separator"></div>
@@ -659,6 +686,25 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
       <div id="vigInfo" class="small"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="vigSave">Guardar</button><button class="btn ghost" id="vigTest">Mandar mensaje de prueba</button><button class="btn ghost" id="vigNow">Revisar y avisar ahora</button></div>
       <div><b style="font-size:13px">Esperando respuesta ahora</b><div id="vigList" style="margin-top:6px;display:grid;gap:6px"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="derivModal">
+  <div class="box" style="width:min(760px,100%)">
+    <div class="box-head"><h3>Derivación de consultas</h3><button type="button" class="c-btn" data-close aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="box-body" style="display:grid;gap:14px">
+      <p style="margin:0;color:var(--muted)">El cliente sigue escribiendo al mismo número. Cuando ARA o Laila derivan (o alguien toca <b>Derivar</b> en el chat), la consulta se reparte por turno entre los vendedores disponibles: le aparece en su CRM para contestar desde ese número y le llega un WhatsApp con la ficha. Si el cliente ya tenía vendedor, vuelve con el mismo.</p>
+      <label class="checks"><input type="checkbox" id="dvOn"> <b>Repartir las consultas que derivan ARA y Laila</b></label>
+      <div class="grid2">
+        <label>Pasar al siguiente si no contesta en (minutos)<input class="inp" id="dvSla" type="number" min="3" max="240" inputmode="numeric"></label>
+        <label>Horario de la ronda (si el vendedor no tiene uno propio)<div style="display:flex;gap:6px"><input class="inp" id="dvH1" type="time" aria-label="Desde"><input class="inp" id="dvH2" type="time" aria-label="Hasta"></div></label>
+      </div>
+      <div class="checks"><label class="checks"><input type="checkbox" id="dvReasig"> Reasignar si no contesta</label><label class="checks"><input type="checkbox" id="dvWa"> Avisar al vendedor por WhatsApp (desde el celular del Vigilante)</label></div>
+      <div><b style="font-size:13px">Vendedores en la ronda</b> <span class="small">· el orden de la lista es el orden del turno</span><div class="dv-tabla" id="dvVend" style="margin-top:8px"></div></div>
+      <div id="dvInfo" class="small" aria-live="polite"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="dvSave">Guardar</button></div>
+      <div><b style="font-size:13px">Consultas derivadas (últimas 48 h)</b><div id="dvList" style="margin-top:6px;display:grid;gap:6px"></div></div>
     </div>
   </div>
 </div>
@@ -886,6 +932,9 @@ const origenDe = (id) => O.origenes.find(e => e.id === id);
 const simAg = () => document.querySelector('[name=simAg]:checked')?.value === 'laila' ? 'Laila' : 'ARA';
 const agenteNombre = (sid) => (S.ara?.agentes || {})[sid] === 'laila' ? 'Laila' : 'ARA';
 const T = { tareas: [], vencidas: [], tel: '', form: null, pendHoy: 0, y: 0, m: 0, sel: '' };
+const D = { enabled: true, slaMin: 15, vendedores: [], yo: null };   // derivación de consultas
+// ¿Este chat va en la vista actual? (su celular, o derivado al vendedor de la vista)
+const enVista = (c) => S.current === 'all' || S.current === c.session_id || (!!c.vendedor && S.current === c.vendedor);
 
 // ================== Login ==================
 function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#pass').focus(); }
@@ -915,6 +964,7 @@ async function boot() {
   try { S.ara = await api('/api/ara/settings'); } catch {}
   try { Object.assign(E, await api('/api/etapas')); } catch {}
   try { Object.assign(O, await api('/api/origenes')); } catch {}
+  try { Object.assign(D, await api('/api/derivacion/opciones')); } catch {}
   renderRail();
   await loadChats();
   connectSocket();
@@ -941,15 +991,17 @@ function connectSocket() {
   socket.on('refresh', () => loadChats());
   socket.on('message', ({ message, chat }) => {
     const i = S.chats.findIndex(c => c.session_id === chat.session_id && c.jid === chat.jid);
-    if (i >= 0) { const viejo = S.chats.splice(i, 1)[0]; if (chat.etapa === undefined) chat.etapa = viejo.etapa ?? null; if (chat.origen === undefined) Object.assign(chat, { origen: viejo.origen ?? null, origen_detalle: viejo.origen_detalle ?? null, origen_auto: viejo.origen_auto ?? 0 }); }
+    if (i >= 0) { const viejo = S.chats.splice(i, 1)[0]; if (chat.etapa === undefined) chat.etapa = viejo.etapa ?? null; if (chat.origen === undefined) Object.assign(chat, { origen: viejo.origen ?? null, origen_detalle: viejo.origen_detalle ?? null, origen_auto: viejo.origen_auto ?? 0 }); if (chat.vendedor === undefined) Object.assign(chat, { vendedor: viejo.vendedor ?? null, vendedor_nombre: viejo.vendedor_nombre ?? null, asignado_at: viejo.asignado_at ?? null, respondido_at: viejo.respondido_at ?? null }); }
+    if (message.from_me && !message.by_bot && chat.vendedor && !chat.respondido_at) chat.respondido_at = message.ts;
     chat.last_id = message.id; chat.last_status = message.status;
     if (document.body.classList.contains('board-open') && !chat.jid.endsWith('@g.us')) {
       const bi = B.chats.findIndex(x => x.session_id === chat.session_id && x.jid === chat.jid);
       const prev = bi >= 0 ? B.chats.splice(bi, 1)[0] : null;
-      if (S.current === 'all' || S.current === chat.session_id) B.chats.unshift({ ...prev, ...chat, etapa: chat.etapa ?? prev?.etapa ?? null });
+      if (enVista(chat)) B.chats.unshift({ ...prev, ...chat, etapa: chat.etapa ?? prev?.etapa ?? null });
       clearTimeout(B._t); B._t = setTimeout(renderBoard, 300);
     }
-    if (S.current === 'all' || S.current === chat.session_id) S.chats.unshift(chat);
+    if (enVista(chat)) S.chats.unshift(chat);
+    if (S.active && S.active.session_id === chat.session_id && S.active.jid === chat.jid && chat.respondido_at && !S.active.respondido_at) { S.active.respondido_at = chat.respondido_at; renderDeriv(); }
     const isActive = S.active && S.active.session_id === message.session_id && S.active.jid === message.jid;
     if (isActive) {
       if (!S.msgs.some(m => m.id === message.id)) { S.msgs.push(message); appendMsg(message); }
@@ -1006,6 +1058,29 @@ function connectSocket() {
   });
   socket.on('origenes', ({ origenes }) => { O.origenes = origenes; if (S.active) renderOrigenSel(S.active); if (document.body.classList.contains('board-open')) { renderOrigenFiltro(); renderBoard(); } });
   socket.on('etapas', ({ etapas }) => { E.etapas = etapas; renderChats(); if (S.active) renderEtapaSel(S.active); if (document.body.classList.contains('board-open')) loadBoard(); });
+  socket.on('asignacion', (d) => {
+    const campos = { vendedor: d.vendedor || null, vendedor_nombre: d.vendedor_nombre ?? d.chat?.vendedor_nombre ?? null, asignado_at: d.asignado_at || null, respondido_at: d.respondido_at || null };
+    for (const lista of [S.chats, B.chats]) {
+      const i = lista.findIndex(x => x.session_id === d.session_id && x.jid === d.jid);
+      if (i >= 0) { Object.assign(lista[i], campos); if (!enVista(lista[i])) lista.splice(i, 1); }
+      else if (lista === S.chats && d.chat && enVista({ ...d.chat, ...campos })) { lista.unshift({ ...d.chat, ...campos }); lista.sort((a, b) => (b.last_ts || 0) - (a.last_ts || 0)); }
+    }
+    const act = S.active && S.active.session_id === d.session_id && S.active.jid === d.jid;
+    if (act) { Object.assign(S.active, campos); renderDeriv(); }
+    const yo = S.me.session;
+    if (!S.me.admin && d.vendedor === yo && d.de !== yo && !d.respondida && !d.agotada) {
+      const n = d.chat ? displayName(d.chat) : 'un cliente';
+      toast(`🔀 Te derivaron una consulta: ${n}`);
+      try { if (Notification.permission === 'granted') new Notification('Te derivaron una consulta', { body: n + (d.motivo ? ' — ' + d.motivo : ''), tag: 'deriv-' + d.jid }); } catch {}
+    } else if (!S.me.admin && d.de === yo && d.vendedor !== yo && act && d.session_id !== yo) {
+      toast(`🔀 Esta consulta pasó a ${d.vendedor_nombre || 'otro vendedor'}`);
+      document.body.classList.remove('in-chat'); $('#conv-wrap').classList.add('hidden'); $('#conv-empty').classList.remove('hidden'); S.active = null; setHash('');
+    } else if (S.me.admin && d.agotada) toast('⚠️ Una consulta derivada pasó por todos los vendedores y nadie le contestó');
+    renderChats(); renderRail();
+    if (document.body.classList.contains('board-open')) renderBoard();
+    if (!$('#derivModal').classList.contains('hidden')) dvLista();
+  });
+  socket.on('derivacion', async () => { try { Object.assign(D, await api('/api/derivacion/opciones')); renderRail(); } catch {} });
   socket.on('chatread', ({ sessionId, jid }) => {
     const c = S.chats.find(x => x.session_id === sessionId && x.jid === jid);
     if (c && c.unread) { c.unread = 0; renderChats(); renderRail(); }
@@ -1043,8 +1118,10 @@ function renderRail() {
     ${S.me.admin ? `<div class="rail-row" id="railAdd"><button class="rail-btn" title="Conectar celular">${icon('plus')}</button>Conectar celular</div>` : ''}
     <div class="rail-bottom">
       ${S.me.admin ? `<div class="rail-row" id="railAra"><button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>ARA y Laila ${S.ara.enabled ? '(prendidas)' : '(apagadas)'}</div>
+      <div class="rail-row" id="railDeriv"><button class="rail-btn" title="Derivación de consultas a vendedores" aria-label="Derivación">${icon('route')}</button>Derivación</div>
       <div class="rail-row" id="railVig"><button class="rail-btn" title="Vigilante: clientes sin respuesta" aria-label="Vigilante">${icon('eye')}</button>Vigilante</div>
       <div class="rail-row" id="railGear"><button class="rail-btn" title="Celulares">${icon('phone')}</button>Celulares</div>` : ''}
+      ${!S.me.admin && D.yo ? `<div class="rail-row" id="railDisp" role="switch" aria-checked="${D.yo.disponible}" tabindex="0" title="Si lo apagás, no te llegan consultas nuevas por turno"><button class="rail-btn" tabindex="-1" aria-hidden="true">${icon('route')}<span class="dot ${D.yo.disponible ? 'open' : ''}"></span></button>${D.yo.disponible ? 'Recibo consultas' : 'No recibo consultas'}</div>` : ''}
       <div class="rail-row" id="railBoard"><button class="rail-btn" title="Embudo: conversaciones en columnas" aria-label="Embudo">${icon('board')}</button>Embudo</div>
       <div class="rail-row" id="railTasks"><button class="rail-btn" title="Tareas y calendario" aria-label="Tareas">${icon('cal')}</button>Tareas${T.pendHoy ? `<span class="cnt">${T.pendHoy}</span>` : ''}</div>
       <div class="rail-row" id="railOut"><button class="rail-btn" title="Salir">${icon('out')}</button>Salir</div>
@@ -1062,7 +1139,15 @@ function renderRail() {
     $('#railGear').onclick = openSessModal;
     $('#railAra').onclick = () => openAra();
     $('#railVig').onclick = openVig;
+    $('#railDeriv').onclick = openDeriv;
   }
+  const rd = $('#railDisp');
+  if (rd) rd.onclick = rd.onkeydown = async (e) => {
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    try { await api('/api/derivacion/disponible', { method: 'POST', body: { disponible: !D.yo.disponible } }); D.yo.disponible = !D.yo.disponible; toast(D.yo.disponible ? '✓ Te van a llegar consultas por turno' : 'Listo: no te llegan consultas nuevas hasta que lo vuelvas a prender'); renderRail(); }
+    catch (err) { toast('✗ ' + err.message); }
+  };
   $('#railOut').onclick = async () => { await api('/api/logout', { method: 'POST' }); location.reload(); };
   const cur = S.sessions.find(s => s.id === S.current);
   $('#listTitle').innerHTML = cur
@@ -1098,6 +1183,7 @@ function renderChats() {
         <div class="row" style="margin-top:3px">
           <span class="chat-prev">${c.last_from_me ? ticks({ from_me: 1, status: c.last_status }) + ' ' : ''}${esc(c.last_preview || '')}</span>
           ${c.needs_human ? `<span class="tag human">${ic('headset', 'Asesor')}</span>` : ''}
+          ${asigTag(c)}
           ${c.etapa && etapaDe(c.etapa) ? `<span class="tag et et-${etapaDe(c.etapa).color}">${esc(etapaDe(c.etapa).nombre)}</span>` : ''}
           ${multi ? `<span class="tag">${esc(c.session_name || '')}</span>` : ''}
           ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}
@@ -1108,6 +1194,14 @@ function renderChats() {
     el.onclick = () => openChat(el.dataset.sid, el.dataset.jid);
     el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } };
   });
+}
+// Etiqueta de derivación en la lista: a quién se le pasó (o "Derivada" si la ve el vendedor que la recibió)
+function asigTag(c) {
+  if (!c.asignado_at) return '';
+  if (!c.vendedor) return `<span class="tag asig esperando" title="Derivada, esperando que haya un vendedor disponible">Sin asignar</span>`;
+  const mia = !S.me.admin && c.vendedor === S.me.session && c.session_id !== S.me.session;
+  const txt = mia ? 'Derivada · ' + (c.session_name || '') : '→ ' + (c.vendedor_nombre || '');
+  return `<span class="tag asig ${c.respondido_at ? '' : 'esperando'}" title="${c.respondido_at ? 'Atendida por ' : 'Esperando la primera respuesta de '}${esc(c.vendedor_nombre || '')}">${esc(txt)}</span>`;
 }
 $('#search').oninput = (e) => { S.search = e.target.value; renderChats(); };
 document.querySelectorAll('.chip').forEach(ch => ch.onclick = () => {
@@ -1132,7 +1226,7 @@ async function openChat(sid, jid) {
   $('#cName').textContent = name;
   const sess = S.sessions.find(s => s.id === sid);
   $('#cSub').textContent = (jid.endsWith('@g.us') ? 'Grupo' : fmtPhone(jid)) + ' · vía ' + (sess?.name || '') + (sess && sess.status !== 'open' ? ' (desconectado)' : '');
-  renderEtapaSel(chat); renderOrigenSel(chat);
+  renderEtapaSel(chat); renderOrigenSel(chat); renderDeriv();
   if (chat.paused_until === undefined) api(`/api/ara/chat?session=${sid}&jid=${encodeURIComponent(jid)}`).then(b => { Object.assign(chat, { paused_until: b.paused_until, needs_human: b.needs_human }); renderPill(); }).catch(() => {});
   renderPill();
   $('#msgs').innerHTML = '<div class="load-more">Cargando…</div>';
@@ -1638,6 +1732,112 @@ $('#moreMenu').addEventListener('keydown', (e) => {
 });
 document.addEventListener('click', (e) => { if (!e.target.closest('#moreMenu') && !e.target.closest('#moreBtn')) cerrarMenu(); });
 addEventListener('resize', cerrarMenu);
+
+// ================== Derivar consulta (bandeja compartida) ==================
+function renderDeriv() {
+  const c = S.active, b = $('#derivBtn');
+  if (!c) return;
+  const grupo = !/@(s\.whatsapp\.net|lid)$/.test(c.jid);
+  b.hidden = grupo;
+  const lbl = c.vendedor ? 'Atiende: ' + (c.vendedor_nombre || '') : (c.asignado_at ? 'Sin asignar' : 'Derivar');
+  $('#derivLbl').textContent = lbl;
+  b.className = 'pill ' + (c.vendedor ? 'deriv' + (c.respondido_at ? '' : ' esperando') : (c.asignado_at ? 'deriv esperando' : 'off'));
+  b.title = c.vendedor ? `Consulta derivada a ${c.vendedor_nombre || ''}${c.respondido_at ? ' (ya le contestaron)' : ' (todavía no le contestaron)'}. Tocá para cambiar.` : 'Derivar esta consulta a un vendedor';
+  b.setAttribute('aria-label', lbl);
+  marcarDesborde();
+}
+function cerrarDeriv() { $('#derivMenu').hidden = true; $('#derivBtn').setAttribute('aria-expanded', 'false'); }
+$('#derivBtn').onclick = async (e) => {
+  e.stopPropagation();
+  const m = $('#derivMenu'), c = S.active;
+  if (!m.hidden || !c) return cerrarDeriv();
+  cerrarMenu();
+  try { Object.assign(D, await api('/api/derivacion/opciones')); } catch {}
+  const puedeQuitar = c.asignado_at && (S.me.admin || S.me.session === c.session_id);
+  m.innerHTML = `<div class="mi-h">Pasar a</div>
+    <button class="mi" role="menuitem" data-v=""><span class="ic">${icon('refresh')}Automático (por turno)</span></button>
+    ${D.vendedores.length ? D.vendedores.map(v => `<button class="mi" role="menuitemradio" aria-checked="${c.vendedor === v.sid}" data-v="${v.sid}"><span class="vd ${v.ahora ? 'on' : ''}" aria-hidden="true"></span>${esc(v.nombre)}<small>${v.ahora ? 'disponible' : 'no disponible'}</small></button>`).join('')
+      : `<div class="mi-h" style="text-transform:none;letter-spacing:0;font-weight:500">${S.me.admin ? 'Todavía no hay vendedores en la ronda: sumalos en Derivación.' : 'El administrador todavía no armó la ronda de vendedores.'}</div>`}
+    ${c.vendedor && !c.respondido_at ? `<div class="mi-sep" role="separator"></div><button class="mi" role="menuitem" data-act="atendida"><span class="ic">${icon('check')}Ya lo atendí por otro lado</span></button>` : ''}
+    ${puedeQuitar ? `${c.vendedor && !c.respondido_at ? '' : '<div class="mi-sep" role="separator"></div>'}<button class="mi" role="menuitem" data-act="quitar"><span class="ic">${icon('x')}Quitar derivación</span></button>` : ''}`;
+  m.hidden = false; $('#derivBtn').setAttribute('aria-expanded', 'true');
+  const r = $('#derivBtn').getBoundingClientRect(), w = m.offsetWidth;
+  m.style.top = (r.bottom + 6) + 'px';
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + 'px';
+  m.querySelector('.mi')?.focus();
+};
+$('#derivMenu').addEventListener('click', async (e) => {
+  const it = e.target.closest('.mi'), c = S.active;
+  if (!it || !c) return;
+  cerrarDeriv();
+  const body = { session: c.session_id, jid: c.jid };
+  try {
+    if (it.dataset.act === 'quitar') { await api('/api/derivar/quitar', { method: 'POST', body }); toast('Listo: la consulta ya no está derivada'); return; }
+    if (it.dataset.act === 'atendida') { await api('/api/derivar/atendida', { method: 'POST', body }); toast('✓ Marcada como atendida: no se reasigna'); return; }
+    const r = await api('/api/derivar', { method: 'POST', body: { ...body, vendedor: it.dataset.v || null } });
+    toast(r.vendedor ? `✓ Derivada a ${r.vendedor_nombre}${r.mismo ? ' (ya era su cliente)' : ''}` : 'Quedó sin asignar: no hay vendedores disponibles ahora. Se le pasa al primero que esté.');
+  } catch (err) { toast('✗ ' + err.message); }
+});
+$('#derivMenu').addEventListener('keydown', (e) => {
+  const its = [...$('#derivMenu').querySelectorAll('.mi')], i = its.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown') { e.preventDefault(); its[(i + 1) % its.length].focus(); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); its[(i - 1 + its.length) % its.length].focus(); }
+  if (e.key === 'Escape') { e.stopPropagation(); cerrarDeriv(); $('#derivBtn').focus(); }
+});
+document.addEventListener('click', (e) => { if (!e.target.closest('#derivMenu') && !e.target.closest('#derivBtn')) cerrarDeriv(); });
+addEventListener('resize', cerrarDeriv);
+
+// ---- Configuración de la derivación (admin) ----
+const DIAS_DV = [[1, 'L'], [2, 'M'], [3, 'X'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']];
+const NOM_DIA = { 1: 'lunes', 2: 'martes', 3: 'miércoles', 4: 'jueves', 5: 'viernes', 6: 'sábado', 0: 'domingo' };
+async function openDeriv() {
+  $('#derivModal').classList.remove('hidden');
+  let d; try { d = await api('/api/derivacion'); } catch (e) { toast('✗ ' + e.message); return; }
+  $('#dvOn').checked = d.enabled; $('#dvSla').value = d.slaMin; $('#dvH1').value = d.horaDesde; $('#dvH2').value = d.horaHasta;
+  $('#dvReasig').checked = d.reasignar; $('#dvWa').checked = d.avisarWa;
+  const porSid = Object.fromEntries(d.vendedores.map(v => [v.sid, v]));
+  // Primero los de la ronda (en su orden), después el resto de los celulares
+  const orden = [...d.vendedores.map(v => d.sesiones.find(s => s.id === v.sid)).filter(Boolean), ...d.sesiones.filter(s => !porSid[s.id])];
+  $('#dvVend').innerHTML = orden.map(s => {
+    const v = porSid[s.id], en = !!v, x = v || { disponible: true, dias: [1, 2, 3, 4, 5, 6], telefono: '', desde: '', hasta: '' };
+    return `<div class="dv-v ${en ? '' : 'fuera'}" data-dv="${s.id}">
+      <div class="top"><label class="checks"><input type="checkbox" data-k="en" ${en ? 'checked' : ''}> <b>${esc(s.name)}</b></label>
+        ${en ? `<span class="dv-est ${v.ahora ? 'on' : ''}">${v.ahora ? 'Recibe ahora' : 'No recibe ahora'}</span><span class="small">${v.pendientes ? v.pendientes + ' sin responder' : ''}</span>` : '<span class="small">no está en la ronda</span>'}
+        <label class="checks" style="margin-left:auto"><input type="checkbox" data-k="disponible" ${x.disponible ? 'checked' : ''}> Disponible</label></div>
+      <div class="dias" role="group" aria-label="Días que trabaja ${esc(s.name)}">${DIAS_DV.map(([n, l]) => `<label title="${NOM_DIA[n]}"><input type="checkbox" data-dia="${n}" ${(x.dias || []).includes(n) ? 'checked' : ''} aria-label="${NOM_DIA[n]}">${l}</label>`).join('')}</div>
+      <div class="mas">
+        <label>WhatsApp para avisarle<input class="inp" data-k="telefono" inputmode="tel" autocomplete="off" value="${esc(x.telefono || '')}" placeholder="${esc(v?.telAviso || s.phone || '3511234567')}"></label>
+        <label>Horario propio (opcional)<span style="display:flex;gap:6px"><input class="inp" type="time" data-k="desde" value="${esc(x.desde || '')}" aria-label="Desde"><input class="inp" type="time" data-k="hasta" value="${esc(x.hasta || '')}" aria-label="Hasta"></span></label>
+      </div></div>`;
+  }).join('') || '<span class="small">No hay celulares conectados.</span>';
+  $('#dvVend').querySelectorAll('[data-k="en"]').forEach(ch => ch.onchange = () => ch.closest('.dv-v').classList.toggle('fuera', !ch.checked));
+  $('#dvInfo').textContent = (d.enHorario ? 'Ahora está en horario de la ronda.' : 'Ahora está fuera del horario de la ronda: las consultas quedan sin asignar hasta que haya alguien.') + (d.vendedores.length ? '' : ' Marcá al menos un vendedor para que se repartan las consultas.');
+  dvLista();
+}
+async function dvLista() {
+  const box = $('#dvList'); box.innerHTML = '<span class="small">Cargando…</span>';
+  try {
+    const l = await api('/api/derivacion/activas');
+    const t = Math.floor(Date.now() / 1000), dur = (seg) => { const m = Math.max(0, Math.floor(seg / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
+    box.innerHTML = l.length ? l.map(a => {
+      const est = !a.vendedor ? '<span class="bad">sin asignar</span>' : a.respondido_at ? `<span class="ok">atendida en ${dur(a.respondido_at - a.asignado_at)}</span>` : `<span class="bad">esperando hace ${dur(t - a.asignado_at)}</span>`;
+      return `<button type="button" class="card vig-card" data-ds="${a.session_id}" data-dj="${esc(a.jid)}"><div class="dv-act"><b>${esc(a.name || a.tel || a.jid.split('@')[0])}</b><span class="small">${esc(a.session_name || '')} → <b>${esc(a.vendedor_nombre || '—')}</b> · ${est}</span></div>${a.motivo ? `<span class="small">${esc(a.motivo)}</span>` : ''}</button>`;
+    }).join('') : `<span class="small">${ic('check', 'No hay consultas derivadas en las últimas 48 horas.')}</span>`;
+    box.querySelectorAll('[data-ds]').forEach(el => el.onclick = () => { $('#derivModal').classList.add('hidden'); openChat(el.dataset.ds, el.dataset.dj); });
+  } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+}
+$('#dvSave').onclick = async () => {
+  const vendedores = [...document.querySelectorAll('#dvVend .dv-v')].filter(el => el.querySelector('[data-k="en"]').checked).map(el => ({
+    sid: el.dataset.dv, disponible: el.querySelector('[data-k="disponible"]').checked,
+    telefono: el.querySelector('[data-k="telefono"]').value.trim(),
+    desde: el.querySelector('[data-k="desde"]').value, hasta: el.querySelector('[data-k="hasta"]').value,
+    dias: [...el.querySelectorAll('[data-dia]')].filter(x => x.checked).map(x => +x.dataset.dia),
+  }));
+  try {
+    await api('/api/derivacion', { method: 'PUT', body: { enabled: $('#dvOn').checked, slaMin: Number($('#dvSla').value) || 15, reasignar: $('#dvReasig').checked, avisarWa: $('#dvWa').checked, horaDesde: $('#dvH1').value || '09:00', horaHasta: $('#dvH2').value || '19:00', vendedores } });
+    toast('✓ Derivación guardada'); openDeriv();
+  } catch (e) { toast('✗ ' + e.message); }
+};
 // Si los botones no entran, se esfuma el borde derecho para que se note que se puede deslizar
 function marcarDesborde() { const a = document.querySelector('.c-acts'); if (a) a.classList.toggle('mas-der', a.scrollWidth - a.clientWidth - a.scrollLeft > 4); }
 document.querySelector('.c-acts')?.addEventListener('scroll', marcarDesborde, { passive: true });

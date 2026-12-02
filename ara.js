@@ -11,6 +11,7 @@ import * as credito from './credito.js';
 import * as market from './market.js';
 import * as ruthina from './ruthina-sync.js';
 import { agenteDe, TUTU_MATCH_NUMERO } from './agentes.js';
+import * as derivacion from './derivacion.js';
 export { DEFAULT_SKILLS };
 
 const TZ = 'America/Argentina/Cordoba';
@@ -1120,6 +1121,8 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       if (simulate) return { ok: true, simulado: true, instruccion: 'Avisale al cliente que un asesor le escribe a la brevedad.' };
       q.setBot.run({ session_id: sid, jid, paused_until: now() + Math.round(s.handoffHours * 3600), needs_human: 1, reason: String(input.motivo || '').slice(0, 300) });
       this.emit('bot', { session_id: sid, jid, ...q.getBot.get(sid, jid), alerta: true, telefono: ctx.telefono, nombre: ctx.nombreWa });
+      // Repartir la consulta a un vendedor (por turno entre los disponibles, o el mismo que ya lo atendía)
+      derivacion.derivar(sid, jid, { motivo: input.motivo, por: ctx.agente || 'ara' }).catch(e => console.error('🔀 Derivación:', e.message));
       return { ok: true, instruccion: 'Avisale al cliente que un asesor le escribe a la brevedad. Después de esto no sigas la conversación.' };
     }
     return { ok: false, error: 'Herramienta desconocida' };

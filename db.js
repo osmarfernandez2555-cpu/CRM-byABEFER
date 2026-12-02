@@ -116,6 +116,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS chat_origen (
   session_id TEXT NOT NULL, jid TEXT NOT NULL, origen TEXT NOT NULL, detalle TEXT, auto INTEGER DEFAULT 0,
   updated_at INTEGER, updated_by TEXT, PRIMARY KEY (session_id, jid))`);
 
+// Derivación de consultas: qué vendedor atiende cada chat (ver derivacion.js)
+db.exec(`CREATE TABLE IF NOT EXISTS asignaciones (
+  session_id TEXT NOT NULL, jid TEXT NOT NULL, vendedor TEXT, asignado_at INTEGER, motivo TEXT, por TEXT,
+  respondido_at INTEGER, previos TEXT DEFAULT '[]', agotado INTEGER DEFAULT 0, PRIMARY KEY (session_id, jid))`);
+
 // Migraciones simples para bases creadas con la versión anterior
 try { db.exec('ALTER TABLE messages ADD COLUMN by_bot INTEGER DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE leads ADD COLUMN visita TEXT'); } catch {}   // visita acordada sin hora exacta (día y mañana/tarde)
@@ -161,12 +166,14 @@ export const q = {
       e.etapa, e.updated_at AS etapa_at,
       (SELECT o.origen FROM chat_origen o WHERE o.session_id = c.session_id AND o.jid = c.jid) AS origen,
       (SELECT o.detalle FROM chat_origen o WHERE o.session_id = c.session_id AND o.jid = c.jid) AS origen_detalle,
-      (SELECT o.auto FROM chat_origen o WHERE o.session_id = c.session_id AND o.jid = c.jid) AS origen_auto
+      (SELECT o.auto FROM chat_origen o WHERE o.session_id = c.session_id AND o.jid = c.jid) AS origen_auto,
+      a.vendedor, a.asignado_at, a.respondido_at, (SELECT sv.name FROM sessions sv WHERE sv.id = a.vendedor) AS vendedor_nombre
     FROM chats c
     JOIN sessions s ON s.id = c.session_id
     LEFT JOIN chat_bot b ON b.session_id = c.session_id AND b.jid = c.jid
     LEFT JOIN chat_etapa e ON e.session_id = c.session_id AND e.jid = c.jid
-    WHERE (@session_id IS NULL OR c.session_id = @session_id) AND c.last_ts > 0
+    LEFT JOIN asignaciones a ON a.session_id = c.session_id AND a.jid = c.jid
+    WHERE (@session_id IS NULL OR c.session_id = @session_id OR a.vendedor = @session_id) AND c.last_ts > 0
     ORDER BY c.last_ts DESC LIMIT @limit`),
 
   insertMsg: db.prepare(`INSERT INTO messages (session_id, id, jid, from_me, sender_name, ts, type, text, media_file, media_mime, file_name, seconds, ptt, status, raw, by_bot)
