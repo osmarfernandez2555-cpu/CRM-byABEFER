@@ -9,7 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import db, { q, DATA_DIR } from './db.js';
 import wa from './wa.js';
-import ara, { getSettings, saveSettings, DEFAULT_INSTRUCTIONS, DEFAULT_KNOWLEDGE, DEFAULT_SKILLS, startStockSync } from './ara.js';
+import ara, { getSettings, saveSettings, DEFAULT_INSTRUCTIONS, DEFAULT_LAILA, DEFAULT_KNOWLEDGE, DEFAULT_SKILLS, startStockSync } from './ara.js';
 import * as stock from './stock.js';
 import * as credito from './credito.js';
 import * as market from './market.js';
@@ -18,6 +18,9 @@ import fs from 'fs';
 import * as vigilante from './vigilante.js';
 import * as tareas from './tareas.js';
 import * as origenes from './origenes.js';
+import { agenteDe } from './agentes.js';
+// Qué agente atiende cada celular (para mostrar "ARA" o "Laila" en el panel)
+const agentesPorCelular = () => Object.fromEntries(wa.list().map(x => [x.id, agenteDe(x.id)]));
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -143,11 +146,12 @@ app.get('/media/:sid/:id', guard, wrap(async (req, res) => {
 // ---------- ARA (bot de IA) ----------
 app.get('/api/ara/settings', guard, (req, res) => {
   // El vendedor solo recibe lo que necesita el panel para mostrar si ARA atiende su chat (nada de instrucciones ni contrato)
-  if (!req.user.admin) { const st = getSettings(); return res.json({ enabled: st.enabled, sessions: st.sessions, testNumbers: st.testNumbers, resetNumbers: st.resetNumbers, limitado: true }); }
+  if (!req.user.admin) { const st = getSettings(); return res.json({ enabled: st.enabled, sessions: st.sessions, testNumbers: st.testNumbers, resetNumbers: st.resetNumbers, agentes: agentesPorCelular(), limitado: true }); }
   res.json({
   ...getSettings(),
   status: { marketKey: !!String(process.env.MARKET_KEY || '').trim(), ruthinaKey: !!credito.ruthinaConfig(getSettings()).key, anthropic: !!process.env.ANTHROPIC_API_KEY, gemini: !!ara.geminiKey(), audio: ara.audioProvider()?.name || null, openai: !!ara.audioProvider(), audioError: ara.lastAudioError || null },
-  defaults: { instructions: DEFAULT_INSTRUCTIONS, knowledge: DEFAULT_KNOWLEDGE, skills: DEFAULT_SKILLS },
+  defaults: { instructions: DEFAULT_INSTRUCTIONS, knowledge: DEFAULT_KNOWLEDGE, skills: DEFAULT_SKILLS, lailaInstructions: DEFAULT_LAILA },
+  agentes: agentesPorCelular(),
 });
 });
 app.put('/api/ara/settings', soloAdmin, wrap(async (req, res) => {
@@ -155,7 +159,7 @@ app.put('/api/ara/settings', soloAdmin, wrap(async (req, res) => {
   emitir('arasettings', { enabled: st.enabled });
   res.json(st);
 }));
-app.post('/api/ara/test', soloAdmin, wrap(async (req, res) => res.json(await ara.simulate(req.body?.conversation, { voz: !!req.body?.voz }))));
+app.post('/api/ara/test', soloAdmin, wrap(async (req, res) => res.json(await ara.simulate(req.body?.conversation, { voz: !!req.body?.voz, agente: req.body?.agente }))));
 app.post('/api/ara/chat', guard, wrap(async (req, res) => res.json(ara.setChat(propio(req, req.body.session), req.body.jid, req.body.action))));
 app.get('/api/ara/chat', guard, wrap(async (req, res) => res.json(q.getBot.get(propio(req, req.query.session), req.query.jid) || { paused_until: 0, needs_human: 0 })));
 app.get('/api/ara/citas', soloAdmin, (req, res) => res.json(q.listCitas.all()));

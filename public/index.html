@@ -691,13 +691,14 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
 <!-- MODAL ARA -->
 <div class="modal hidden" id="araModal">
   <div class="box wide">
-    <div class="box-head"><h3>ARA · vendedora estrella de Tutu</h3><button class="c-btn" data-close><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="box-head"><h3>ARA y Laila · agentes de IA</h3><button class="c-btn" data-close><svg class="icon"><use href="#i-x"/></svg></button></div>
     <div class="tabs">
       <button class="tab on" data-tab="general">General</button>
       <button class="tab" data-tab="train">Entrenamiento</button>
+      <button class="tab" data-tab="laila">Laila</button>
       <button class="tab" data-tab="stock">Stock</button>
       <button class="tab" data-tab="skills">Habilidades</button>
-      <button class="tab" data-tab="sim">Probar a ARA</button>
+      <button class="tab" data-tab="sim">Probar</button>
       <button class="tab" data-tab="citas">Citas</button>
       <button class="tab" data-tab="leads">Clientes</button>
     </div>
@@ -760,6 +761,14 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
       <div class="field"><span>Conocimiento: empresa, stock, financiación, consignación, promos <button class="btn sm ghost" data-reset="knowledge">Restaurar ejemplo</button></span><textarea class="inp big" id="araKnow" aria-label="Conocimiento de ARA"></textarea></div>
     </div>
 
+    <div class="pane hidden" data-pane="laila">
+      <div class="small">Laila es la <b>asesora exclusiva de Tutu Match</b>: explica Tutu Match, pregunta si quiere comprar o vender y saca toda la información. Si compra: qué busca, forma de pago, permuta y crédito con garantes; si califica, lo pasa a un asesor con todo y le deja el link de Tutu Market. Si vende: carga el auto con fotos en Tutu Market y ofrece la consignación. ARA queda solo para compradores de Tutu Automotores.</div>
+      <label class="switch"><input type="checkbox" id="lailaOn"><div><b>Laila atiende sus celulares</b><div class="small">Usa el mismo interruptor general de "ARA responde" y el mismo modo prueba.</div></div></label>
+      <div class="field"><span>Celulares donde atiende Laila (en el resto atiende ARA)</span><div class="checks" id="lailaSessions"></div><div class="small" id="lailaAuto"></div></div>
+      <label class="field"><span>Número de Tutu Match (ARA se lo pasa a quien quiere vender)</span><input class="inp" id="tmNum" inputmode="tel" placeholder="3512485401"></label>
+      <div class="field"><span>Personalidad e instrucciones de Laila <button class="btn sm ghost" data-reset="lailaInstructions">Restaurar ejemplo</button></span><textarea class="inp big" id="lailaInstr" aria-label="Instrucciones de Laila"></textarea>
+        <div class="small">Los pasos de compra y venta, la calificación con garantes y el link de Tutu Market ya están incorporados: acá ajustás el tono y lo que sabe. El conocimiento, las habilidades de venta y el contrato los comparte con lo cargado en las otras pestañas.</div></div>
+    </div>
     <div class="pane hidden" data-pane="stock">
       <label class="switch"><input type="checkbox" id="stockEnabled"><div><b>ARA usa el stock de la web de Tutu</b><div class="small" id="stockStatus">—</div></div></label>
       <div class="grid2">
@@ -783,7 +792,8 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
     </div>
 
     <div class="pane hidden" data-pane="sim">
-      <div class="small">Escribí como si fueras un cliente. ARA responde con el entrenamiento actual (se guarda antes de cada prueba). En el simulador las citas y datos <b>no se guardan</b>.</div>
+      <div class="small">Escribí como si fueras un cliente. La agente responde con el entrenamiento actual (se guarda antes de cada prueba). En el simulador las citas y datos <b>no se guardan</b>.</div>
+      <div class="seg" role="radiogroup" aria-label="Agente a probar" style="display:flex;gap:6px;margin:8px 0"><label class="checks"><input type="radio" name="simAg" value="ara" checked> ARA (Tutu Automotores)</label><label class="checks"><input type="radio" name="simAg" value="laila"> Laila (Tutu Match)</label></div>
       <div class="sim"><div class="sim-msgs" id="simMsgs"></div>
         <form class="sim-in" id="simForm"><input class="inp" id="simText" placeholder="Ej: Hola, quiero dejar mi Gol 2015 en consignación" autocomplete="off"><label class="checks"><label title="ARA responde como si el cliente le hubiera mandado un audio"><input type="checkbox" id="simVoz"> 🎤 El cliente manda audios</label></label><button class="btn">Enviar</button><button type="button" class="btn ghost" id="simReset">Reiniciar</button></form>
       </div>
@@ -872,6 +882,9 @@ const E = { etapas: [], colores: [] };                 // columnas del embudo
 const etapaDe = (id) => E.etapas.find(e => e.id === id);
 const O = { origenes: [], colores: [] };               // orígenes de lead
 const origenDe = (id) => O.origenes.find(e => e.id === id);
+// Agente de IA de cada celular: Laila (Tutu Match) o ARA (Tutu Automotores)
+const simAg = () => document.querySelector('[name=simAg]:checked')?.value === 'laila' ? 'Laila' : 'ARA';
+const agenteNombre = (sid) => (S.ara?.agentes || {})[sid] === 'laila' ? 'Laila' : 'ARA';
 const T = { tareas: [], vencidas: [], tel: '', form: null, pendHoy: 0, y: 0, m: 0, sel: '' };
 
 // ================== Login ==================
@@ -1029,7 +1042,7 @@ function renderRail() {
       </div>`).join('')}
     ${S.me.admin ? `<div class="rail-row" id="railAdd"><button class="rail-btn" title="Conectar celular">${icon('plus')}</button>Conectar celular</div>` : ''}
     <div class="rail-bottom">
-      ${S.me.admin ? `<div class="rail-row" id="railAra"><button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>ARA ${S.ara.enabled ? '(prendida)' : '(apagada)'}</div>
+      ${S.me.admin ? `<div class="rail-row" id="railAra"><button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>ARA y Laila ${S.ara.enabled ? '(prendidas)' : '(apagadas)'}</div>
       <div class="rail-row" id="railVig"><button class="rail-btn" title="Vigilante: clientes sin respuesta" aria-label="Vigilante">${icon('eye')}</button>Vigilante</div>
       <div class="rail-row" id="railGear"><button class="rail-btn" title="Celulares">${icon('phone')}</button>Celulares</div>` : ''}
       <div class="rail-row" id="railBoard"><button class="rail-btn" title="Embudo: conversaciones en columnas" aria-label="Embudo">${icon('board')}</button>Embudo</div>
@@ -1204,7 +1217,7 @@ function msgHtml(m) {
   }
   return `<div class="msg ${m.from_me ? 'out' : 'in'}" data-mid="${esc(m.id)}">
     ${m.sender_name && !m.from_me ? `<div class="who" style="color:${colorOf(m.sender_name)}">${esc(m.sender_name)}</div>` : ''}
-    ${body}<div class="meta">${m.by_bot ? `<span class="bot-tag">${ic('bot', 'ARA')}</span>` : ''}${fmtTime(m.ts)} ${ticks(m)}</div></div>`;
+    ${body}<div class="meta">${m.by_bot ? `<span class="bot-tag">${ic('bot', agenteNombre(m.session_id))}</span>` : ''}${fmtTime(m.ts)} ${ticks(m)}</div></div>`;
 }
 function bindMsgs(root) {
   root.querySelectorAll('img.media:not(.sticker)').forEach(img => img.onclick = () => { $('#lightbox img').src = img.src; $('#lightbox').classList.remove('hidden'); });
@@ -1504,6 +1517,7 @@ const MOTIVOS = { compra: 'Compra', consignacion: 'Consignación', tasacion: 'Ta
 function renderPill() {
   renderPillBase();
   const pill = $('#araPill'), ico = $('#araIco'), cls = pill.className;
+  if (S.active && agenteNombre(S.active.session_id) === 'Laila') pill.innerHTML = pill.innerHTML.replace(/\bARA\b/g, 'Laila');
   const estado = /active/.test(cls) ? 'on' : /human/.test(cls) ? 'human' : /paused/.test(cls) ? 'paused' : 'off';
   pill.className = 'mi ara-st'; pill.setAttribute('role', 'menuitem');
   const texto = pill.textContent.trim();
@@ -2091,6 +2105,10 @@ async function openAra(tab = 'general') {
   const dias = [[1, 'Lunes'], [2, 'Martes'], [3, 'Miércoles'], [4, 'Jueves'], [5, 'Viernes'], [6, 'Sábado'], [0, 'Domingo']];
   $('#araHorarios').innerHTML = dias.map(([i, n]) => `<label class="hrow"><span>${n}</span><input class="inp" data-dia="${i}" value="${esc(a.horarios[i] || '')}" placeholder="cerrado (ej: 09:00-18:00)"></label>`).join('');
   $('#araInstr').value = a.instructions; $('#araKnow').value = a.knowledge;
+  $('#lailaOn').checked = a.lailaEnabled !== false; $('#tmNum').value = a.tutuMatchNumero || ''; $('#lailaInstr').value = a.lailaInstructions || '';
+  $('#lailaSessions').innerHTML = S.sessions.map(x => `<label><input type="checkbox" value="${x.id}" ${(a.lailaSessions || []).includes(x.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('') || '<span class="small">No hay celulares conectados.</span>';
+  const autoL = S.sessions.filter(x => (a.agentes || {})[x.id] === 'laila').map(x => x.name);
+  $('#lailaAuto').textContent = (a.lailaSessions || []).length ? '' : (autoL.length ? `Sin marcar: atiende en el celular de Tutu Match (${autoL.join(', ')}).` : 'Sin marcar: atiende en el celular cuyo número sea el de Tutu Match. Todavía no hay ninguno conectado con ese número.');
   $('#ctText').value = a.contract || ''; ctInfo();
   $('#stockEnabled').checked = !!a.stockEnabled; $('#stockUrl').value = a.stockUrl || ''; $('#stockMin').value = a.stockMinutes / 60;
   $('#stockPhotos').value = a.maxPhotos; $('#stockSend').checked = !!a.sendPhotos;
@@ -2129,17 +2147,18 @@ function showAraTab(t) {
   araTab = t;
   document.querySelectorAll('#araModal .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('#araModal .pane').forEach(p => p.classList.toggle('hidden', p.dataset.pane !== t));
-  $('#araSavebar').classList.toggle('hidden', !['general', 'train', 'skills', 'stock'].includes(t));
+  $('#araSavebar').classList.toggle('hidden', !['general', 'train', 'skills', 'stock', 'laila'].includes(t));
   if (t === 'stock') loadStock();
   if (t === 'skills') renderSkills();
   if (t === 'citas') loadCitas();
   if (t === 'leads') loadLeads();
   if (t === 'sim') { renderSim(); $('#simText').focus(); }
+  document.querySelectorAll('[name=simAg]').forEach(r => r.onchange = () => $('#simReset').click());
 }
 document.querySelectorAll('#araModal .tab').forEach(b => b.onclick = () => showAraTab(b.dataset.tab));
 document.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => {
   if (!confirm('¿Reemplazar el texto por el ejemplo original?')) return;
-  (b.dataset.reset === 'instructions' ? $('#araInstr') : $('#araKnow')).value = S.ara.defaults[b.dataset.reset];
+  ({ instructions: $('#araInstr'), knowledge: $('#araKnow'), lailaInstructions: $('#lailaInstr') })[b.dataset.reset].value = S.ara.defaults[b.dataset.reset];
 });
 $('#araModal').querySelector('[data-close]').addEventListener('click', () => { araTab = null; });
 
@@ -2152,6 +2171,8 @@ function araForm() {
   return {
     enabled: $('#araEnabled').checked, testNumbers: $('#araTest').value.trim(),
     sessions: [...document.querySelectorAll('#araSessions input:checked')].map(i => i.value),
+    lailaEnabled: $('#lailaOn').checked, lailaSessions: [...document.querySelectorAll('#lailaSessions input:checked')].map(i => i.value),
+    tutuMatchNumero: $('#tmNum').value.replace(/\D/g, '') || '3512485401', lailaInstructions: $('#lailaInstr').value,
     pauseHours: +$('#araPause').value, handoffHours: +$('#araHandoff').value || 4, delaySec: +$('#araDelay').value, model: $('#araModel').value, maxPerSlot: +$('#araSlot').value,
     horarios, instructions: $('#araInstr').value, knowledge: $('#araKnow').value, contract: $('#ctText').value.trim(),
     skills: S.ara.skills,
@@ -2302,8 +2323,8 @@ $('#skillAdd').onclick = () => {
 function renderSim(extra = '') {
   $('#simMsgs').innerHTML = (simConv.length ? '' : '<div class="act">Empezá escribiendo como cliente.</div>') + simConv.map(m => m.act
     ? `<div class="act ${m.err ? 'err' : ''}">${esc(m.act)}</div>`
-    : m.audio ? `<div class="msg in"><div class="who" style="color:#5b3fd6">ARA · audio</div>${playerHtml({ seconds: 0, ptt: 1 }, m.audio)}<div class="transcript">${ic("note")} ${esc(m.text)}</div></div>`
-    : `<div class="msg ${m.role === 'user' ? 'out' : 'in'}">${m.role === 'assistant' ? '<div class="who" style="color:#5b3fd6">ARA</div>' : ''}${m.voz ? '🎤 ' : ''}${m.fotos ? `<div class="sim-photos">${m.fotos.map(f => `<img src="${esc(f)}" alt="">`).join('')}</div>` : ''}<div class="txt">${linkify(m.text)}</div></div>`).join('') + extra;
+    : m.audio ? `<div class="msg in"><div class="who" style="color:#5b3fd6">${simAg()} · audio</div>${playerHtml({ seconds: 0, ptt: 1 }, m.audio)}<div class="transcript">${ic("note")} ${esc(m.text)}</div></div>`
+    : `<div class="msg ${m.role === 'user' ? 'out' : 'in'}">${m.role === 'assistant' ? `<div class="who" style="color:#5b3fd6">${simAg()}</div>` : ''}${m.voz ? '🎤 ' : ''}${m.fotos ? `<div class="sim-photos">${m.fotos.map(f => `<img src="${esc(f)}" alt="">`).join('')}</div>` : ''}<div class="txt">${linkify(m.text)}</div></div>`).join('') + extra;
   $('#simMsgs').querySelectorAll('.player').forEach(bindPlayer);
   $('#simMsgs').scrollTop = $('#simMsgs').scrollHeight;
 }
@@ -2314,10 +2335,10 @@ $('#simForm').onsubmit = async (e) => {
   $('#simText').value = '';
   const voz = $('#simVoz').checked;
   simConv.push({ role: 'user', text: t, voz });
-  renderSim('<div class="act">ARA está escribiendo…</div>');
+  renderSim(`<div class="act">${simAg()} está escribiendo…</div>`);
   try {
     await saveAra(true);
-    const r = await api('/api/ara/test', { method: 'POST', body: { voz, conversation: simConv.filter(m => !m.act && !m.fotos).map(m => ({ role: m.role, text: m.voz ? '[Audio] ' + m.text : m.text })) } });
+    const r = await api('/api/ara/test', { method: 'POST', body: { voz, agente: document.querySelector('[name=simAg]:checked')?.value || 'ara', conversation: simConv.filter(m => !m.act && !m.fotos).map(m => ({ role: m.role, text: m.voz ? '[Audio] ' + m.text : m.text })) } });
     for (const a of r.actions) {
       const det = Object.entries(a.input || {}).map(([k, v]) => `${k}: ${v}`).join(' · ');
       const extra = a.tool === 'calificar_credito' && a.result?.ok ? `\n→ ${a.result.respuesta_final ? (a.result.tiene_credito ? '✓ Tiene crédito aprobado' : a.result.califica === false ? '✗ No califica' : 'A revisar por un asesor') : '⏳ Pendiente (los bancos siguen respondiendo)'}`

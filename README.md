@@ -94,3 +94,10 @@ Cada usuario (admin o vendedor) tiene su agenda: barra de celulares → **Tareas
 - Arriba de cada chat: **Origen** (Campaña, Web Tutu, Tutu Market, Instagram, Marketplace, Referido, Otro…). Al elegir Campaña se puede escribir cuál.
 - **Automático:** si el cliente escribe desde un anuncio de Facebook/Instagram (click-to-WhatsApp), queda en Campaña con el nombre del anuncio. Si no, se buscan las palabras clave de cada origen en sus primeros mensajes. Lo que se pone a mano nunca lo pisa la detección.
 - En el **Embudo**: etiqueta de origen en cada tarjeta y filtro por origen. **Editar orígenes** (admin): nombre, color y palabras clave.
+
+## 🤖 Dos agentes: ARA y Laila
+- **ARA — asesora virtual de Tutu Automotores:** solo atiende compradores. Ofrece únicamente autos de la web de Tutu (si no hay el modelo, lo dice y ofrece parecidos), califica crédito y busca cerrar la visita al Polo 52. Deriva solo si piden un asesor o no tiene la información. A quien quiere vender le pasa el número de Tutu Match (3512485401). No menciona Tutu Market.
+- **Laila — asesora exclusiva de Tutu Match:** explica Tutu Match y pregunta si quiere comprar o vender.
+  - Compra: nombre, auto que busca (marca, modelo, año, versión…), contado / permuta / financiar; si financia, DNI + DNI de un garante; califica, pide más garantes si no califica; si califica (o es contado) lo deriva a un asesor con toda la info y le deja el link de Tutu Market.
+  - Venta: el flujo de Tutu Match (datos, fotos a Tutu Market, consignación virtual/física, seguimiento).
+- Laila atiende el celular con el número de Tutu Match (o los que se marquen en Configuración → pestaña Laila); ARA, el resto. Las fotos de clientes solo se suben a Tutu Market en los celulares de Laila.
