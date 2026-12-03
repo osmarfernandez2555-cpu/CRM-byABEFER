@@ -924,7 +924,7 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? 
 // ================== Estado ==================
 const S = { me: { admin: true }, sessions: [], current: 'all', chats: [], filter: 'all', search: '', active: null, msgs: [], loadingOlder: false, noMore: false, speed: store.get('speed', 1), showQrFor: null, ara: { enabled: false } };
 let socket;
-const E = { etapas: [], colores: [] };                 // columnas del embudo
+const E = { etapas: [], colores: [], auto: true };                 // columnas del embudo
 const etapaDe = (id) => E.etapas.find(e => e.id === id);
 const O = { origenes: [], colores: [] };               // orígenes de lead
 const origenDe = (id) => O.origenes.find(e => e.id === id);
@@ -2058,6 +2058,7 @@ function renderEditor() {
       <button class="c-btn" data-up="${i}" title="Mover a la izquierda" ${i ? '' : 'disabled'}>${icon('left')}</button>
       <button class="c-btn" data-down="${i}" title="Mover a la derecha" ${i < B.editando.length - 1 ? '' : 'disabled'}>${icon('right')}</button>
       <button class="c-btn" data-quitar="${i}" title="Sacar columna">${icon('trash')}</button></div>`).join('')}
+    <label class="checks" style="margin-top:6px"><input type="checkbox" id="bAuto" ${E.auto !== false ? 'checked' : ''}> Acomodar automáticamente con IA los chats con mensajes nuevos (si movés una tarjeta a mano, se respeta por 12 horas)</label>
     <div class="t-err" id="bErr" role="alert"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost" id="bAdd">${ic('plus', 'Agregar columna')}</button><span style="flex:1"></span><button class="btn ghost" id="bCancel">Cancelar</button><button class="btn" id="bSave">Guardar columnas</button></div></div>`;
   box.querySelectorAll('[data-col-name]').forEach(el => el.oninput = () => { B.editando[+el.dataset.colName].nombre = el.value; });
@@ -2066,6 +2067,10 @@ function renderEditor() {
   box.querySelectorAll('[data-down]').forEach(b => b.onclick = () => { const i = +b.dataset.down; [B.editando[i + 1], B.editando[i]] = [B.editando[i], B.editando[i + 1]]; renderEditor(); });
   box.querySelectorAll('[data-quitar]').forEach(b => b.onclick = () => { B.editando.splice(+b.dataset.quitar, 1); renderEditor(); });
   $('#bAdd').onclick = () => { B.editando.push({ id: '', nombre: '', color: 'gray' }); renderEditor(); box.querySelector(`[data-col-name="${B.editando.length - 1}"]`)?.focus(); };
+  $('#bAuto').onchange = async (e) => {
+    try { const r = await api('/api/etapas/auto', { method: 'PUT', body: { auto: e.target.checked } }); E.auto = r.auto; toast(r.auto ? '✓ La IA acomoda los chats nuevos en su columna' : 'Listo: los chats ya no se acomodan solos'); }
+    catch (err) { e.target.checked = !e.target.checked; toast('✗ ' + err.message); }
+  };
   $('#bCancel').onclick = () => { B.editando = null; renderEditor(); };
   $('#bSave').onclick = async () => {
     const etapas = B.editando.map(e => ({ ...e, nombre: e.nombre.trim() })).filter(e => e.nombre);

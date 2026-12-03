@@ -19,6 +19,7 @@ import fs from 'fs';
 import * as vigilante from './vigilante.js';
 import * as tareas from './tareas.js';
 import * as origenes from './origenes.js';
+import * as embudo from './embudo.js';
 import { agenteDe } from './agentes.js';
 // Qué agente atiende cada celular (para mostrar "ARA" o "Laila" en el panel)
 const agentesPorCelular = () => Object.fromEntries(wa.list().map(x => [x.id, agenteDe(x.id)]));
@@ -343,7 +344,15 @@ const ETAPAS_DEFAULT = [
   { id: 'perdido', nombre: 'Lead perdido', color: 'red' },
 ];
 const getEtapas = () => { try { const v = JSON.parse(q.getSetting.get('etapas')?.value || 'null'); return Array.isArray(v) && v.length ? v : ETAPAS_DEFAULT; } catch { return ETAPAS_DEFAULT; } };
-app.get('/api/etapas', guard, (req, res) => res.json({ etapas: getEtapas(), colores: COLORES_ETAPA }));
+app.get('/api/etapas', guard, (req, res) => res.json({ etapas: getEtapas(), colores: COLORES_ETAPA, auto: embudo.activo() }));
+// Embudo automático: la IA acomoda cada chat con mensajes nuevos en su columna
+app.put('/api/etapas/auto', soloAdmin, wrap(async (req, res) => { embudo.setActivo(!!req.body?.auto); io.emit('etapasauto', { auto: embudo.activo() }); res.json({ auto: embudo.activo() }); }));
+app.post('/api/chat-etapa/auto', guard, wrap(async (req, res) => {
+  const { session, jid } = req.body || {};
+  chatPropio(req, session, jid);
+  const r = await embudo.acomodar(session, jid, { forzar: true });
+  res.json({ ok: true, etapa: r?.etapa || null, motivo: r?.motivo || '' });
+}));
 // Editar columnas (solo admin). Si se borra una columna, sus chats pasan a "moverA" o quedan sin columna.
 app.put('/api/etapas', soloAdmin, wrap(async (req, res) => {
   const lista = Array.isArray(req.body?.etapas) ? req.body.etapas : [];
@@ -490,6 +499,7 @@ for (const ev of ['bot', 'cita', 'citas', 'lead', 'actions', 'araerror', 'credit
 }
 ruthinaSync.eventos.on('fotomarket', (d) => emitir('fotomarket', d));
 origenes.eventos.on('origen', (d) => emitir('origen', d));
+embudo.eventos.on('etapa', (d) => emitir('etapa', d));
 // Cambio de responsable: le llega al admin, al celular del chat, al vendedor nuevo y al anterior
 derivacion.eventos.on('asignacion', (d) => {
   let r = io.to('admin').to('s:' + d.session_id);
@@ -522,5 +532,6 @@ server.listen(PORT, () => {
   vigilante.startVigilante();
   tareas.startTareas();
   derivacion.startDerivacion();
+  embudo.start({ getEtapas });
   { const c = credito.ruthinaConfig(getSettings()); console.log(c.listo ? `💳 Crédito: ARA califica clientes con Ruthina (${c.url})` : `💳 Crédito: ${c.key ? 'apagado en el panel' : 'falta RUTHINA_BOT_KEY'} — ARA no califica`); }
 });
