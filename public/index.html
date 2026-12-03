@@ -723,10 +723,11 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
       <p style="margin:0;color:var(--muted)">El cliente sigue escribiendo al mismo número. Cuando ARA o Laila derivan (o alguien toca <b>Derivar</b> en el chat), la consulta se reparte por turno entre los vendedores disponibles: le aparece en su CRM para contestar desde ese número y le llega un WhatsApp con la ficha. Si el cliente ya tenía vendedor, vuelve con el mismo.</p>
       <label class="checks"><input type="checkbox" id="dvOn"> <b>Repartir las consultas que derivan ARA y Laila</b></label>
       <div class="grid2">
-        <label>Pasar al siguiente si no contesta en (minutos)<input class="inp" id="dvSla" type="number" min="3" max="240" inputmode="numeric"></label>
+        <label>Recordarle al vendedor si no contesta en (minutos)<input class="inp" id="dvSla" type="number" min="3" max="240" inputmode="numeric"></label>
+        <label>No sacarle la consulta al vendedor durante (horas)<input class="inp" id="dvRet" type="number" min="1" max="168" inputmode="numeric"></label>
         <label>Horario de la ronda (si el vendedor no tiene uno propio)<div style="display:flex;gap:6px"><input class="inp" id="dvH1" type="time" aria-label="Desde"><input class="inp" id="dvH2" type="time" aria-label="Hasta"></div></label>
       </div>
-      <div class="checks"><label class="checks"><input type="checkbox" id="dvReasig"> Reasignar si no contesta</label><label class="checks"><input type="checkbox" id="dvWa"> Avisar al vendedor por WhatsApp (desde el celular del Vigilante)</label></div>
+      <div class="checks"><label class="checks"><input type="checkbox" id="dvReasig"> Pasar al siguiente si no contesta en ese plazo</label><label class="checks"><input type="checkbox" id="dvWa"> Avisar al vendedor por WhatsApp (desde el celular del Vigilante)</label></div>
       <div><b style="font-size:13px">Vendedores en la ronda</b> <span class="small">· el orden de la lista es el orden del turno</span><div class="dv-tabla" id="dvVend" style="margin-top:8px"></div></div>
       <div id="dvInfo" class="small" aria-live="polite"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="dvSave">Guardar</button></div>
@@ -1893,7 +1894,7 @@ const NOM_DIA = { 1: 'lunes', 2: 'martes', 3: 'miércoles', 4: 'jueves', 5: 'vie
 async function openDeriv() {
   $('#derivModal').classList.remove('hidden');
   let d; try { d = await api('/api/derivacion'); } catch (e) { toast('✗ ' + e.message); return; }
-  $('#dvOn').checked = d.enabled; $('#dvSla').value = d.slaMin; $('#dvH1').value = d.horaDesde; $('#dvH2').value = d.horaHasta;
+  $('#dvOn').checked = d.enabled; $('#dvSla').value = d.slaMin; $('#dvRet').value = d.retenerHoras ?? 24; $('#dvH1').value = d.horaDesde; $('#dvH2').value = d.horaHasta;
   $('#dvReasig').checked = d.reasignar; $('#dvWa').checked = d.avisarWa;
   const porSid = Object.fromEntries(d.vendedores.map(v => [v.sid, v]));
   // Primero los de la ronda (en su orden), después el resto de los celulares
@@ -1934,7 +1935,7 @@ $('#dvSave').onclick = async () => {
     dias: [...el.querySelectorAll('[data-dia]')].filter(x => x.checked).map(x => +x.dataset.dia),
   }));
   try {
-    await api('/api/derivacion', { method: 'PUT', body: { enabled: $('#dvOn').checked, slaMin: Number($('#dvSla').value) || 15, reasignar: $('#dvReasig').checked, avisarWa: $('#dvWa').checked, horaDesde: $('#dvH1').value || '09:00', horaHasta: $('#dvH2').value || '19:00', vendedores } });
+    await api('/api/derivacion', { method: 'PUT', body: { enabled: $('#dvOn').checked, slaMin: Number($('#dvSla').value) || 15, retenerHoras: Number($('#dvRet').value) || 24, reasignar: $('#dvReasig').checked, avisarWa: $('#dvWa').checked, horaDesde: $('#dvH1').value || '09:00', horaHasta: $('#dvH2').value || '19:00', vendedores } });
     toast('✓ Derivación guardada'); openDeriv();
   } catch (e) { toast('✗ ' + e.message); }
 };

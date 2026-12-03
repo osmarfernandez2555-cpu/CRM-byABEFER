@@ -84,7 +84,7 @@ Reglas automáticas:
 - El cliente siempre le escribe al mismo número (ARA, Laila…). Cuando ARA o Laila derivan, o alguien toca **Derivar** en el encabezado del chat, el repartidor le pasa la consulta a un vendedor.
 - Regla: si el cliente ya tenía vendedor, vuelve con el mismo; si no, **por turno** entre los vendedores disponibles ahora (días y horario de cada uno). El turno se guarda, así sigue bien aunque se reinicie el servidor.
 - El chat le aparece al vendedor en su CRM (entra con el nombre de su celular) y contesta **desde el mismo número**. Además el Vigilante le manda un WhatsApp con la ficha y el link al chat.
-- Si en 15 min (configurable) nadie le contesta al cliente, pasa al siguiente. Si ya pasó por todos, le avisa al admin.
+- La consulta no se le saca al vendedor durante 24 h (configurable). A los 15 min sin respuesta se le manda un recordatorio; recién a las 24 h, si sigue sin respuesta, pasa al siguiente. Si ya pasó por todos, le avisa al admin.
 - Admin: barra de celulares → 🔀 Derivación (vendedores de la ronda, días, horario, WhatsApp para avisar, minutos). Cada vendedor puede apagar "Recibo consultas" en su barra.
 
 ## 👁️ Vigilante (clientes sin respuesta)

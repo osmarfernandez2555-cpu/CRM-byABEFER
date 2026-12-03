@@ -8,7 +8,7 @@
 // El chat del cliente NO aparece en el panel del vendedor: solo le llega el resumen.
 // Cuando el vendedor le escribe al cliente desde su celular (conectado al CRM), se detecta porque coincide el número:
 // la consulta queda CONTACTADA, la tarjeta pasa a "En contacto" y ya no se pasa a otro vendedor.
-// Si en X minutos (15 por defecto) no le escribe, la consulta pasa al siguiente de la ronda. Si ya pasó por todos, se avisa al administrador.
+// A los X minutos (15) sin escribirle se le recuerda; la consulta no se le saca hasta que pasen 24 h (configurable). Si sigue sin respuesta, pasa al siguiente de la ronda. Si ya pasó por todos, se avisa al administrador.
 import { EventEmitter } from 'events';
 import db, { q } from './db.js';
 import wa from './wa.js';
@@ -31,14 +31,16 @@ db.exec(`CREATE TABLE IF NOT EXISTS asignaciones_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, jid TEXT, vendedor TEXT, de TEXT, por TEXT, motivo TEXT, at INTEGER)`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_asig_vend ON asignaciones (vendedor)');
 try { db.exec('ALTER TABLE asignaciones ADD COLUMN resumen TEXT'); } catch {}
-try { db.exec('ALTER TABLE asignaciones ADD COLUMN externo INTEGER DEFAULT 0'); } catch {}   // 1 = ya se derivó por fuera: no se avisa más nada   // resumen de la charla (se reusa al reasignar)
+try { db.exec('ALTER TABLE asignaciones ADD COLUMN externo INTEGER DEFAULT 0'); } catch {}
+try { db.exec('ALTER TABLE asignaciones ADD COLUMN recordado INTEGER DEFAULT 0'); } catch {}   // ya se le recordó al vendedor que no contestó   // 1 = ya se derivó por fuera: no se avisa más nada   // resumen de la charla (se reusa al reasignar)
 
 const st = {
   get: db.prepare('SELECT * FROM asignaciones WHERE session_id = ? AND jid = ?'),
   set: db.prepare(`INSERT INTO asignaciones (session_id, jid, vendedor, asignado_at, motivo, por, respondido_at, previos, agotado)
     VALUES (@session_id, @jid, @vendedor, @asignado_at, @motivo, @por, NULL, @previos, 0)
     ON CONFLICT(session_id, jid) DO UPDATE SET vendedor = excluded.vendedor, asignado_at = excluded.asignado_at, motivo = excluded.motivo,
-      por = excluded.por, respondido_at = NULL, previos = excluded.previos, agotado = 0, externo = 0`),
+      por = excluded.por, respondido_at = NULL, previos = excluded.previos, agotado = 0, externo = 0, recordado = 0`),
+  recordado: db.prepare('UPDATE asignaciones SET recordado = 1 WHERE session_id = ? AND jid = ?'),
   // "Ya derivado por fuera": queda atendida, sin vendedor y sin avisos
   externo: db.prepare(`INSERT INTO asignaciones (session_id, jid, vendedor, asignado_at, motivo, por, respondido_at, previos, agotado, externo)
     VALUES (?, ?, NULL, ?, ?, 'externo', ?, '[]', 1, 1)
@@ -62,7 +64,8 @@ const st = {
 // ---------------- Configuración ----------------
 export const DEFAULTS = {
   enabled: true,
-  slaMin: 15,              // minutos para la primera respuesta antes de pasarla al siguiente
+  slaMin: 15,              // minutos sin respuesta para recordarle al vendedor
+  retenerHoras: 24,        // la consulta no se le saca al vendedor hasta que pasen estas horas desde que se le derivó
   reasignar: true,
   avisarWa: true,          // además de mostrarla en el CRM, avisarle al vendedor por WhatsApp con la ficha
   horaDesde: '09:00', horaHasta: '19:00',
@@ -76,9 +79,10 @@ export function getConfig() {
 const hhmm = (t, def) => (/^\d{1,2}:\d{2}$/.test(String(t || '')) ? String(t).padStart(5, '0') : def);
 export function saveConfig(body = {}) {
   const c = getConfig();
-  for (const k of ['enabled', 'slaMin', 'reasignar', 'avisarWa', 'horaDesde', 'horaHasta', 'vendedores']) if (body[k] !== undefined) c[k] = body[k];
+  for (const k of ['enabled', 'slaMin', 'retenerHoras', 'reasignar', 'avisarWa', 'horaDesde', 'horaHasta', 'vendedores']) if (body[k] !== undefined) c[k] = body[k];
   c.enabled = !!c.enabled; c.reasignar = !!c.reasignar; c.avisarWa = !!c.avisarWa;
   c.slaMin = Math.max(3, Math.min(240, parseInt(c.slaMin) || 15));
+  c.retenerHoras = Math.max(1, Math.min(168, parseInt(c.retenerHoras) || 24));
   c.horaDesde = hhmm(c.horaDesde, '09:00'); c.horaHasta = hhmm(c.horaHasta, '19:00');
   const vistos = new Set();
   c.vendedores = (Array.isArray(c.vendedores) ? c.vendedores : []).filter(v => v?.sid && q.getSession.get(v.sid) && !vistos.has(v.sid) && vistos.add(v.sid))
@@ -172,7 +176,7 @@ export function textoAviso(a, f, c, extra = '', resumen = '') {
       : f.tel ? `👉 *Escribile desde este celular:*\n${waLink(f.tel)}` : '👉 WhatsApp no pasó el número de este cliente: pedíselo al administrador.',
     'Presentate como asesor de Tutu y retomá desde lo que ya habló, sin hacerle repetir nada.',
     f.tel ? '✅ Apenas le escribas, queda como *contactado* y la consulta es tuya.' : '',
-    c.reasignar ? `⏱️ Si en ${c.slaMin} min no le escribís, pasa al siguiente vendedor.` : '',
+    c.reasignar ? `⏱️ La consulta es tuya por ${c.retenerHoras} h. Si en ese tiempo no le escribís, pasa al siguiente vendedor.` : '',
   ].filter(Boolean).join('\n');
   return [cab, cuerpo, pie].filter(Boolean).join('\n\n');
 }
@@ -387,7 +391,9 @@ export function marcarRespuesta(sid, jid) {
   return ok;
 }
 
-// ---------------- SLA: si nadie contesta, pasa al siguiente ----------------
+// ---------------- SLA ----------------
+// A los X min sin respuesta se le recuerda al vendedor (una vez). La consulta NO se le saca hasta que pasen
+// retenerHoras (24 h por defecto) desde que se le derivó; recién ahí, si sigue sin respuesta, pasa al siguiente.
 let corriendo = false;
 export async function revisarSla() {
   const c = getConfig();
@@ -398,7 +404,18 @@ export async function revisarSla() {
     for (const a of st.pendientes.all()) {
       const inicio = Math.max(a.asignado_at || 0, desde);
       if (now() - inicio < c.slaMin * 60) continue;
-      if (a.asignado_at < now() - 3 * 86400) continue;                       // muy vieja: no la toco
+      if (a.asignado_at < now() - (c.retenerHoras * 3600 + 3 * 86400)) continue;   // muy vieja: no la toco
+      if (a.vendedor && now() - (a.asignado_at || 0) < c.retenerHoras * 3600) {
+        // Todavía es del vendedor: solo se le recuerda una vez
+        if (!a.recordado) {
+          st.recordado.run(a.session_id, a.jid);
+          const v0 = c.vendedores.find(x => x.sid === a.vendedor), f = ficha(a.session_id, a.jid);
+          const quedan = Math.max(1, Math.round((a.asignado_at + c.retenerHoras * 3600 - now()) / 3600));
+          if (c.avisarWa && v0) await avisar(telVendedor(v0), `⏰ *Recordatorio:* todavía no le escribiste a *${f.nombre || f.tel || 'un cliente'}*${f.tel ? ' (' + f.tel + ')' : ''}. La consulta sigue siendo tuya ${quedan} h más; después pasa al siguiente vendedor.${f.tel ? '\n' + waLink(f.tel) : ''}`);
+          console.log(`🔀 Derivación: recordatorio a ${nombreSesion(a.vendedor)} por ${f.nombre || a.jid.split('@')[0]}`);
+        }
+        continue;
+      }
       const previos = (() => { try { return JSON.parse(a.previos || '[]'); } catch { return []; } })();
       const v = elegir({ excluir: [a.session_id, ...previos, a.vendedor].filter(Boolean), c, jid: a.jid });
       if (!v) {
@@ -413,13 +430,13 @@ export async function revisarSla() {
       }
       const nueva = { session_id: a.session_id, jid: a.jid, vendedor: v.sid, asignado_at: now(), motivo: a.motivo, por: 'reasignada', previos: JSON.stringify([...new Set([...previos, v.sid])]) };
       st.set.run(nueva);
-      st.log.run(a.session_id, a.jid, v.sid, a.vendedor, 'reasignada', `sin respuesta en ${c.slaMin} min`, nueva.asignado_at);
+      st.log.run(a.session_id, a.jid, v.sid, a.vendedor, 'reasignada', `sin respuesta en ${c.retenerHoras} h`, nueva.asignado_at);
       guardarPuntero(v.sid);
       const f = ficha(a.session_id, a.jid);
       if (c.avisarWa) {
         await avisarConResumen(telVendedor(v), nueva, c, a.vendedor ? `${nombreSesion(a.vendedor)} no respondió` : '');
         const viejo = c.vendedores.find(x => x.sid === a.vendedor);
-        if (viejo) await avisar(telVendedor(viejo), `🔀 La consulta de *${f.nombre || f.tel || 'un cliente'}* pasó a ${nombreSesion(v.sid)} porque no tuvo respuesta en ${c.slaMin} min.`);
+        if (viejo) await avisar(telVendedor(viejo), `🔀 La consulta de *${f.nombre || f.tel || 'un cliente'}* pasó a ${nombreSesion(v.sid)} porque no tuvo respuesta en ${c.retenerHoras} h.`);
       }
       console.log(`🔀 Derivación: ${f.nombre || a.jid.split('@')[0]} reasignada de ${nombreSesion(a.vendedor) || 'nadie'} a ${nombreSesion(v.sid)}`);
       emitir(nueva, { de: a.vendedor, por: 'reasignada' });
@@ -448,6 +465,6 @@ export function opciones() {
 
 export function startDerivacion() {
   const c = getConfig();
-  console.log(c.enabled ? `🔀 Derivación: ${c.vendedores.length} vendedor(es) en la ronda · reasigna a los ${c.slaMin} min sin respuesta` : '🔀 Derivación: apagada');
+  console.log(c.enabled ? `🔀 Derivación: ${c.vendedores.length} vendedor(es) en la ronda · recuerda a los ${c.slaMin} min y reasigna recién a las ${c.retenerHoras} h sin respuesta` : '🔀 Derivación: apagada');
   setInterval(() => revisarSla(), 60 * 1000);
 }
