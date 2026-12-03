@@ -87,9 +87,11 @@ class WAManager extends EventEmitter {
     const ch = this.canal(id); if (ch) return ch.state(id);
     const s = this.sessions.get(id);
     const row = q.getSession.get(id);
+    const sordo = this.sordos?.get(id) || null;
     return {
       id, name: row?.name, phone: row?.phone,
       status: s?.status || 'idle', qr: s?.qr || null, pairingCode: s?.pairingCode || null,
+      sordo: s?.status === 'open' && sordo ? sordo : null,   // conectado pero no le llegan los mensajes: hay que volver a vincularlo
     };
   }
   list() { return q.listSessions.all().map(r => this.state(r.id)); }
@@ -414,7 +416,49 @@ class WAManager extends EventEmitter {
     const messageId = generateMessageIDV2(sock.user?.id);
     if (byBot) { this.botIds.add(messageId); setTimeout(() => this.botIds.delete(messageId), 10 * 60 * 1000); }
     const sent = await sock.sendMessage(jid, { text }, { messageId });
+    this.controlarLlegada(sid, jid, sent?.key?.id);
     return this.afterSend(sid, sock, sent);
+  }
+
+  // DETECTOR DE CELULAR "SORDO": cuando un celular del CRM le escribe a otro celular del CRM (por ejemplo, el aviso de
+  // derivación al vendedor), el mismo mensaje (mismo id) tiene que aparecer en el otro. Si a los 3 minutos no apareció,
+  // ese celular está conectado pero WhatsApp no le pasa los mensajes al CRM: se reinicia una vez y, si sigue igual,
+  // queda marcado para volver a vincularlo (se ve en el panel y se avisa por consola).
+  controlarLlegada(desde, jid, msgId) {
+    if (!msgId || !String(jid || '').endsWith('@s.whatsapp.net')) return;
+    const tel = String(jid).split('@')[0].replace(/\D/g, '').slice(-10);
+    const destino = q.listSessions.all().find(r => r.id !== desde && String(r.phone || '').replace(/\D/g, '').slice(-10) === tel);
+    if (!destino || this.canal(destino.id)) return;
+    setTimeout(() => {
+      const s = this.sessions.get(destino.id);
+      if (s?.status !== 'open') return;
+      if (q.getMsg.get(destino.id, msgId)) {                       // llegó: está bien
+        if (this.sordos?.delete(destino.id)) { console.log(`👂 ${destino.name} vuelve a recibir mensajes`); this.emitState(destino.id); }
+        this.fallas?.delete(destino.id);
+        return;
+      }
+      this.fallas ||= new Map(); this.sordos ||= new Map();
+      const n = (this.fallas.get(destino.id) || 0) + 1;
+      this.fallas.set(destino.id, n);
+      if (n === 1) {
+        console.warn(`📵 ${destino.name}: no le llegó un mensaje de ${q.getSession.get(desde)?.name || desde}. Reinicio la conexión por las dudas.`);
+        this.reiniciar(destino.id);
+      } else if (!this.sordos.has(destino.id)) {
+        this.sordos.set(destino.id, { desde: Date.now(), perdidos: n });
+        console.error(`📵 ${destino.name} está conectado pero NO recibe mensajes en el CRM: hay que volver a vincularlo (Celulares → Desvincular y escanear el QR de nuevo)`);
+        this.emitState(destino.id);
+        this.emit('sordo', { sessionId: destino.id, name: destino.name });
+      } else this.sordos.get(destino.id).perdidos = n;
+    }, 3 * 60 * 1000);
+  }
+
+  // Reiniciar la conexión de un celular sin desvincularlo (mismo QR)
+  async reiniciar(id) {
+    if (this.canal(id)) return;
+    const s = this.sessions.get(id);
+    if (s?.sock) { s.stopping = true; try { s.sock.end(undefined); } catch {} }
+    this.sessions.delete(id);
+    if (fs.existsSync(path.join(DATA_DIR, 'auth', id, 'creds.json'))) await this.start(id);
   }
 
   // "Escribiendo..." en el celular del cliente
@@ -488,6 +532,7 @@ class WAManager extends EventEmitter {
       try { s.sock.end(undefined); } catch {}
     }
     fs.rmSync(path.join(DATA_DIR, 'auth', id), { recursive: true, force: true });
+    this.sordos?.delete(id); this.fallas?.delete(id);
     this.sessions.set(id, { status: 'logged_out' });
     this.emitState(id);
   }
