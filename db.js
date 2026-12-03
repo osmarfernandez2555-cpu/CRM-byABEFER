@@ -175,7 +175,7 @@ export const q = {
     LEFT JOIN chat_bot b ON b.session_id = c.session_id AND b.jid = c.jid
     LEFT JOIN chat_etapa e ON e.session_id = c.session_id AND e.jid = c.jid
     LEFT JOIN asignaciones a ON a.session_id = c.session_id AND a.jid = c.jid
-    WHERE (@session_id IS NULL OR c.session_id = @session_id OR a.vendedor = @session_id) AND c.last_ts > 0
+    WHERE (@session_id IS NULL OR c.session_id = @session_id) AND c.last_ts > 0
     ORDER BY c.last_ts DESC LIMIT @limit`),
 
   insertMsg: db.prepare(`INSERT INTO messages (session_id, id, jid, from_me, sender_name, ts, type, text, media_file, media_mime, file_name, seconds, ptt, status, raw, by_bot)

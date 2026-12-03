@@ -513,10 +513,10 @@ const sidDe = (ev, d) => d?.sessionId || d?.session_id || d?.message?.session_id
 const jidEv = (d) => d?.jid || d?.message?.jid || d?.chat?.jid || null;
 const emitir = (ev, d) => {
   const sid = sidDe(ev, d);
-  // Chat derivado a un vendedor de otro celular: también le llega a él, con los datos de la asignación
+  // Datos de la derivación para el panel (el vendedor derivado NO recibe el chat: solo el resumen por WhatsApp)
   const jid = sid && jidEv(d), asig = jid ? derivacion.responsableDe(sid, jid) : null;
   if (asig && d?.chat && ev === 'message') Object.assign(d.chat, { vendedor: asig.vendedor, asignado_at: asig.asignado_at, respondido_at: asig.respondido_at, externo: asig.externo || 0, vendedor_nombre: asig.vendedor ? q.getSession.get(asig.vendedor)?.name : null });
-  if (sid) { let r = io.to('admin').to('s:' + sid); if (asig?.vendedor && asig.vendedor !== sid) r = r.to('s:' + asig.vendedor); r.emit(ev, d); }
+  if (sid) io.to('admin').to('s:' + sid).emit(ev, d);
   else if (ev === 'citas' || ev === 'arasettings') io.emit(ev, d);   // avisos sin datos de clientes
   else io.to('admin').emit(ev, d);
 };
@@ -529,10 +529,9 @@ for (const ev of ['bot', 'cita', 'citas', 'lead', 'actions', 'araerror', 'credit
 ruthinaSync.eventos.on('fotomarket', (d) => emitir('fotomarket', d));
 origenes.eventos.on('origen', (d) => emitir('origen', d));
 embudo.eventos.on('etapa', (d) => emitir('etapa', d));
-// Cambio de responsable: le llega al admin, al celular del chat, al vendedor nuevo y al anterior
+// Cambio de responsable: le llega al admin y al celular del chat (no a los vendedores: ellos solo reciben el resumen)
 derivacion.eventos.on('asignacion', (d) => {
-  let r = io.to('admin').to('s:' + d.session_id);
-  for (const v of [d.vendedor, d.de]) if (v) r = r.to('s:' + v);
+  const r = io.to('admin').to('s:' + d.session_id);
   const chat = q.getChat.get(d.session_id, d.jid);
   if (chat) d = { ...d, chat: { ...chat, session_name: q.getSession.get(d.session_id)?.name, vendedor: d.vendedor, vendedor_nombre: d.vendedor ? q.getSession.get(d.vendedor)?.name : null, asignado_at: d.asignado_at, respondido_at: d.respondido_at, externo: d.externo || 0 } };
   r.emit('asignacion', d);
@@ -554,6 +553,7 @@ server.listen(PORT, () => {
   console.log(`🧠 ARA responde con: ${/^gemini/.test(st.model) ? 'Gemini (' + st.model + ')' : 'Claude (' + st.model + ')'}`);
   if (!process.env.PANEL_PASSWORD) console.warn('⚠️  Falta PANEL_PASSWORD: se usa la contraseña por defecto "cambiar123"');
   social.startSocial();
+  origenes.completarOrigenes();
   wa.startAll();
   startStockSync();
   ara.startCreditPoller();

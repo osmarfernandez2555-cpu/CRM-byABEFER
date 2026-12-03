@@ -20,3 +20,12 @@ export function agenteDe(sid) {
   return n && tel.endsWith(n) ? 'laila' : 'ara';
 }
 export const nombreAgente = (sid) => agenteDe(sid) === 'laila' ? 'Laila' : 'ARA';
+
+// ¿En este celular atiende un agente de IA (ARA o Laila)? Si ARA no tiene celulares elegidos, atiende en todos.
+export function esDeBot(sid) {
+  if (agenteDe(sid) === 'laila') return true;
+  const lista = Array.isArray(cfg().sessions) ? cfg().sessions : [];
+  return !lista.length || lista.includes(sid);
+}
+// Origen del lead según el agente que lo atendió
+export const origenAgente = (sid) => (agenteDe(sid) === 'laila' ? 'tutumatch' : 'ara');
