@@ -452,6 +452,21 @@ class WAManager extends EventEmitter {
     }, 3 * 60 * 1000);
   }
 
+  // Marcar / desmarcar un celular como "sordo" (lo usa también el Vigilante en su revisión de cada hora)
+  marcarSordo(id, info = {}) {
+    this.sordos ||= new Map();
+    const nuevo = !this.sordos.has(id);
+    this.sordos.set(id, { desde: this.sordos.get(id)?.desde || Date.now(), ...info });
+    if (nuevo) { this.emitState(id); this.emit('sordo', { sessionId: id, name: q.getSession.get(id)?.name }); }
+    return nuevo;
+  }
+  limpiarSordo(id) {
+    this.fallas?.delete(id);
+    if (this.sordos?.delete(id)) { this.emitState(id); return true; }
+    return false;
+  }
+  esSordo(id) { return !!this.sordos?.has(id); }
+
   // Reiniciar la conexión de un celular sin desvincularlo (mismo QR)
   async reiniciar(id) {
     if (this.canal(id)) return;

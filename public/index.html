@@ -703,6 +703,12 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
         <label>Horario de avisos<div style="display:flex;gap:6px"><input class="inp" id="vigH1" type="time"><input class="inp" id="vigH2" type="time"></div></label>
       </div>
       <div><b style="font-size:13px">Celulares que vigila</b><div id="vigCel" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px"></div></div>
+      <div style="border-top:1px solid var(--line,#e5e7eb);padding-top:10px;display:grid;gap:8px">
+        <label class="checks"><input type="checkbox" id="vigCelOn"> <b>Revisar que los celulares reciban los mensajes</b></label>
+        <label style="max-width:260px">Cada cuántas horas<input class="inp" id="vigCelH" type="number" min="1" max="24"></label>
+        <div id="vigCelRes" class="small"></div>
+        <div><button class="btn ghost sm" id="vigCelNow" type="button">Revisar celulares ahora</button></div>
+      </div>
       <div id="vigInfo" class="small"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="vigSave">Guardar</button><button class="btn ghost" id="vigTest">Mandar mensaje de prueba</button><button class="btn ghost" id="vigNow">Revisar y avisar ahora</button></div>
       <div><b style="font-size:13px">Esperando respuesta ahora</b><div id="vigList" style="margin-top:6px;display:grid;gap:6px"></div></div>
@@ -2340,6 +2346,8 @@ function renderCol() {
 async function openVig() {
   $('#vigModal').classList.remove('hidden');
   let v; try { v = await api('/api/vigilante'); } catch (e) { toast('✗ ' + e.message); return; }
+  $('#vigCelOn').checked = v.revisarCelulares !== false; $('#vigCelH').value = v.celularesHoras || 1;
+  api('/api/vigilante/celulares').then(vigCelPintar).catch(() => {});
   $('#vigOn').checked = v.enabled; $('#vigMin').value = v.minutos; $('#vigDest').value = v.destino; $('#vigH1').value = v.horaDesde; $('#vigH2').value = v.horaHasta;
   $('#vigDesde').innerHTML = `<option value="">Automático (el de número ${esc(v.desdeNumero)})</option>` + S.sessions.map(s => `<option value="${s.id}" ${v.desdeSesion === s.id ? 'selected' : ''}>${esc(s.name)}${s.phone ? ' · +' + esc(s.phone) : ''}</option>`).join('');
   $('#vigCel').innerHTML = S.sessions.map(s => `<label class="checks"><input type="checkbox" data-vc="${s.id}" ${(v.excluir || []).includes(s.id) ? '' : 'checked'}> ${esc(s.name)}</label>`).join('');
@@ -2365,8 +2373,20 @@ async function vigGuardar() {
   return api('/api/vigilante', { method: 'PUT', body: {
     enabled: $('#vigOn').checked, minutos: Number($('#vigMin').value), destino: $('#vigDest').value.trim(), desdeSesion: $('#vigDesde').value,
     horaDesde: $('#vigH1').value || '08:00', horaHasta: $('#vigH2').value || '21:00',
+    revisarCelulares: $('#vigCelOn').checked, celularesHoras: Number($('#vigCelH').value) || 1,
     excluir: [...document.querySelectorAll('[data-vc]')].filter(x => !x.checked).map(x => x.dataset.vc) } });
 }
+function vigCelPintar(r) {
+  if (!r?.at) { $('#vigCelRes').textContent = 'Todavía no hizo ninguna revisión.'; return; }
+  const txt = { ok: '✅ recibe bien', sordo: '⚠️ no recibe mensajes: volvé a vincularlo', desconectado: '🔴 desconectado', desvinculado: '🔴 desvinculado', 'sin control': '— no se pudo probar' };
+  $('#vigCelRes').innerHTML = `Última revisión: ${new Date(r.at * 1000).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}<br>` +
+    r.resultado.map(x => `<b>${esc(x.name)}</b>: ${txt[x.estado] || x.estado}${x.enviados ? ` (${x.recibidos}/${x.enviados})` : ''}`).join('<br>');
+}
+$('#vigCelNow').onclick = async () => {
+  const b = $('#vigCelNow'); b.disabled = true; b.textContent = 'Revisando… (puede tardar 3 min)';
+  try { await vigGuardar(); vigCelPintar(await api('/api/vigilante/celulares', { method: 'POST' })); toast('✓ Celulares revisados'); }
+  catch (e) { toast('✗ ' + e.message); } finally { b.disabled = false; b.textContent = 'Revisar celulares ahora'; }
+};
 $('#vigSave').onclick = async () => { try { await vigGuardar(); toast('✓ Vigilante guardado'); openVig(); } catch (e) { toast('✗ ' + e.message); } };
 $('#vigTest').onclick = async () => { try { await vigGuardar(); const r = await api('/api/vigilante/probar', { method: 'POST' }); toast(`✓ Mensaje de prueba enviado desde ${r.desde}`); } catch (e) { alert('✗ ' + e.message); } };
 $('#vigNow').onclick = async () => { try { await vigGuardar(); const r = await api('/api/vigilante/revisar', { method: 'POST' }); toast(r.enviados ? `✓ Avisé ${r.enviados} cliente(s)` : 'No hay clientes nuevos para avisar'); vigLista(); } catch (e) { alert('✗ ' + e.message); } };

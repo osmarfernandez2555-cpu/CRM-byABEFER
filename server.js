@@ -497,6 +497,8 @@ app.get('/api/vigilante', soloAdmin, (req, res) => {
 app.put('/api/vigilante', soloAdmin, wrap(async (req, res) => res.json(vigilante.saveConfig(req.body || {}))));
 app.get('/api/vigilante/esperando', soloAdmin, (req, res) => res.json(vigilante.esperando().map(({ last_text, ...r }) => ({ ...r, last_text: String(last_text || '').slice(0, 140) }))));
 app.post('/api/vigilante/probar', soloAdmin, wrap(async (req, res) => res.json(await vigilante.probar())));
+app.get('/api/vigilante/celulares', soloAdmin, (req, res) => res.json(vigilante.ultimaRevisionCelulares() || {}));
+app.post('/api/vigilante/celulares', soloAdmin, wrap(async (req, res) => res.json(await vigilante.revisarCelulares({ forzar: true }) || {})));
 app.post('/api/vigilante/revisar', soloAdmin, wrap(async (req, res) => res.json(await vigilante.revisar({ forzar: true }) || { enviados: 0 })));
 
 app.get('/health', (req, res) => res.json({ ok: true }));

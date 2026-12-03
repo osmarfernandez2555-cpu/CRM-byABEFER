@@ -4,6 +4,8 @@
 //  - Junta en un solo mensaje todos los clientes que se pasaron del tiempo.
 //  - Fuera del horario configurado no manda nada: lo pendiente sale junto al abrir.
 //  - Ignora grupos, difusiones, chats entre los celulares de Tutu y mensajes de cierre ("ok", "gracias", 👍).
+// Además, cada 1 hora (en horario) revisa que cada celular conectado esté RECIBIENDO los mensajes en el CRM
+// (ver revisarCelulares) y avisa por WhatsApp si alguno quedó "sordo" o desconectado.
 import db, { q } from './db.js';
 import wa from './wa.js';
 
@@ -21,6 +23,8 @@ export const DEFAULTS = {
   horaHasta: '21:00',
   excluir: [],            // ids de celulares que no vigila
   maxHoras: 24,           // no avisa por mensajes más viejos que esto
+  revisarCelulares: true, // revisar cada tanto que los celulares reciban los mensajes
+  celularesHoras: 1,      // cada cuántas horas
 };
 
 export function getConfig() {
@@ -32,6 +36,8 @@ export function saveConfig(body = {}) {
   for (const k of Object.keys(DEFAULTS)) if (body[k] !== undefined) c[k] = body[k];
   c.minutos = Math.max(5, Math.min(1440, parseInt(c.minutos) || 60));
   c.maxHoras = Math.max(1, Math.min(168, parseInt(c.maxHoras) || 24));
+  c.celularesHoras = Math.max(1, Math.min(24, parseInt(c.celularesHoras) || 1));
+  c.revisarCelulares = c.revisarCelulares !== false;
   c.enabled = !!c.enabled;
   if (!Array.isArray(c.excluir)) c.excluir = [];
   q.setSetting.run('vigilante', JSON.stringify(c));
@@ -143,6 +149,85 @@ export async function revisar({ forzar = false } = {}) {
   } finally { corriendo = false; }
 }
 
+// ---------------- Revisión de los celulares (cada 1 hora) ----------------
+// Para cada celular de WhatsApp conectado:
+//  1) Si en la última hora otro celular del CRM le escribió (avisos de derivación, charlas internas), el mismo
+//     mensaje (mismo id) tiene que estar guardado también en él. Si no llegó ninguno: está sordo.
+//  2) Si no hubo esos mensajes y el celular no registró nada en las últimas 2 horas, se le manda un mensajito
+//     de control desde el celular del Vigilante y a los 3 minutos se mira si llegó.
+// Un celular sordo se reinicia una vez; si sigue sordo queda en amarillo en el panel y se avisa por WhatsApp
+// (el aviso se repite como mucho cada 3 horas mientras siga igual).
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const yaAvisado = new Map();   // id -> epoch del último aviso por WhatsApp
+let revisandoCel = false, ultimaRevision = null;
+
+function llegadas(destino, desde, hasta) {
+  const tel = digitos(destino.phone);
+  if (!tel) return { enviados: 0, recibidos: 0 };
+  const msgs = db.prepare(`SELECT session_id, id FROM messages WHERE jid = ? AND session_id != ? AND from_me = 1 AND ts BETWEEN ? AND ?`)
+    .all(tel + '@s.whatsapp.net', destino.id, desde, hasta);
+  const est = db.prepare('SELECT 1 FROM messages WHERE session_id = ? AND id = ?');
+  return { enviados: msgs.length, recibidos: msgs.filter(m => est.get(destino.id, m.id)).length };
+}
+
+export async function revisarCelulares({ forzar = false } = {}) {
+  const c = getConfig();
+  if (revisandoCel || (!forzar && (!c.revisarCelulares || !enHorario(c)))) return null;
+  revisandoCel = true;
+  const t = now(), res = [];
+  try {
+    const emisora = sesionEmisora(c);
+    const lista = wa.list().filter(s => !/^m[fi]_/.test(s.id) && !(c.excluir || []).includes(s.id));
+    const aControlar = [];
+    for (const s of lista) {
+      if (s.status !== 'open') { res.push({ id: s.id, name: s.name, estado: s.status === 'logged_out' ? 'desvinculado' : 'desconectado' }); continue; }
+      const r = llegadas(s, t - 3600, t - 180);
+      if (r.enviados) { res.push({ id: s.id, name: s.name, estado: r.recibidos ? 'ok' : 'sordo', ...r }); continue; }
+      const ultimo = db.prepare('SELECT MAX(ts) AS ts FROM messages WHERE session_id = ?').get(s.id)?.ts || 0;
+      if (ultimo > t - 2 * 3600) { res.push({ id: s.id, name: s.name, estado: 'ok', actividad: true }); continue; }
+      aControlar.push(s);
+    }
+    // Mensaje de control a los celulares sin movimiento (desde el Vigilante; al propio Vigilante, desde otro celular)
+    const enviados = [];
+    for (const s of aControlar) {
+      const desde = emisora && emisora.id !== s.id && emisora.status === 'open' ? emisora : lista.find(x => x.id !== s.id && x.status === 'open' && !wa.esSordo(x.id));
+      if (!desde || !s.phone) { res.push({ id: s.id, name: s.name, estado: 'sin control', detalle: 'no hay otro celular para probarlo' }); continue; }
+      try {
+        const m = await wa.sendText(desde.id, digitos(s.phone) + '@s.whatsapp.net', '👁️ Control automático del ARM (podés ignorar este mensaje)', { byBot: true });
+        enviados.push({ s, id: m?.id });
+      } catch (e) { res.push({ id: s.id, name: s.name, estado: 'sin control', detalle: e.message }); }
+    }
+    if (enviados.length) await sleep(3 * 60 * 1000);
+    for (const { s, id } of enviados) {
+      const llego = id && db.prepare('SELECT 1 FROM messages WHERE session_id = ? AND id = ?').get(s.id, id);
+      res.push({ id: s.id, name: s.name, estado: llego ? 'ok' : 'sordo', control: true });
+    }
+    // Resultado: marcar en el panel, reiniciar una vez y avisar
+    const problemas = [];
+    for (const r of res) {
+      if (r.estado === 'ok') { if (wa.limpiarSordo(r.id)) console.log(`👁️ Vigilante: ${r.name} vuelve a recibir mensajes`); yaAvisado.delete(r.id); continue; }
+      if (r.estado === 'sordo') {
+        if (!wa.esSordo(r.id)) { wa.marcarSordo(r.id, { perdidos: r.enviados ? r.enviados - r.recibidos : 1 }); wa.reiniciar(r.id).catch(() => {}); }
+        problemas.push(`• *${r.name}*: figura conectado pero no le llegan los mensajes al ARM${r.enviados ? ` (le llegaron ${r.recibidos} de ${r.enviados} en la última hora)` : ''}. Hay que volver a vincularlo (Celulares → Desconectar y escanear el QR).`);
+      } else if (r.estado === 'desconectado' || r.estado === 'desvinculado') {
+        problemas.push(`• *${r.name}*: ${r.estado === 'desvinculado' ? 'se desvinculó, hay que escanear el QR de nuevo' : 'está desconectado'}.`);
+      }
+    }
+    const nuevos = res.filter(r => ['sordo', 'desconectado', 'desvinculado'].includes(r.estado) && (!yaAvisado.has(r.id) || yaAvisado.get(r.id) < t - 3 * 3600));
+    if (nuevos.length && problemas.length) {
+      try {
+        await enviar(`📵 *VIGILANTE · CELULARES*\n${problemas.join('\n')}`, c);
+        for (const r of nuevos) yaAvisado.set(r.id, t);
+      } catch (e) { console.error('👁️ Vigilante celulares:', e.message); }
+    }
+    ultimaRevision = { at: t, resultado: res };
+    console.log(`👁️ Vigilante: revisé ${res.length} celular(es) — ${res.filter(r => r.estado === 'ok').length} bien${problemas.length ? ', ' + problemas.length + ' con problemas' : ''}`);
+    return ultimaRevision;
+  } catch (e) { console.error('👁️ Vigilante celulares:', e.message); return null; }
+  finally { revisandoCel = false; }
+}
+export const ultimaRevisionCelulares = () => ultimaRevision;
+
 export async function probar() {
   const c = getConfig();
   const lista = esperando(c);
@@ -155,4 +240,13 @@ export function startVigilante() {
   console.log(c.enabled ? `👁️ Vigilante: avisa a ${c.destino} si un cliente espera más de ${c.minutos} min (de ${c.horaDesde} a ${c.horaHasta})` : '👁️ Vigilante: apagado');
   setTimeout(() => revisar().catch(() => {}), 90 * 1000);       // espera que se conecten los celulares
   setInterval(() => revisar().catch(() => {}), 5 * 60 * 1000);
+  // Revisión de los celulares: la primera a los 10 min de arrancar, después cada celularesHoras (1 h por defecto)
+  setTimeout(() => revisarCelulares().catch(() => {}), 10 * 60 * 1000);
+  let ultima = Date.now();
+  setInterval(() => {
+    if (Date.now() - ultima < getConfig().celularesHoras * 3600 * 1000 - 30 * 1000) return;
+    ultima = Date.now();
+    revisarCelulares().catch(() => {});
+  }, 60 * 1000);
+  if (c.revisarCelulares) console.log(`👁️ Vigilante: revisa que los celulares reciban mensajes cada ${c.celularesHoras} h`);
 }
