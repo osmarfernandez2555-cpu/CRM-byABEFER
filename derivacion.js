@@ -151,26 +151,45 @@ export function ficha(sid, jid) {
   };
 }
 const waLink = (tel) => (tel ? 'https://wa.me/' + tel.replace(/\D/g, '') : '');
+const SEP = '━━━━━━━━━━━━━━';
+const fmtTel = (t) => { const d = String(t || '').replace(/\D/g, ''); const m = d.match(/^549(\d{3})(\d{3})(\d{4})$/); return m ? `+54 9 ${m[1]} ${m[2]}-${m[3]}` : (t || ''); };
+const vieneDe = (sid) => (nombreAgente(sid) === 'Laila' ? 'Tutu Match' : 'ARA');
+
+// El aviso que le llega al vendedor: siempre con el mismo orden, para leerlo de un vistazo
 export function textoAviso(a, f, c, extra = '', resumen = '') {
-  const l = [
-    `🔀 *CONSULTA DERIVADA*${extra ? ' — ' + extra : ''}`,
-    `👤 *${f.nombre || 'Cliente sin nombre'}*${f.tel ? ' (' + f.tel + ')' : ''}`,
-    `📍 Viene de: ${nombreAgente(a.session_id) === 'Laila' ? 'Tutu Match (Laila)' : 'ARA'} · número ${nombreSesion(a.session_id)}`,
-    a.motivo ? `📝 ${String(a.motivo).slice(0, 400)}` : '',
-    f.busca ? `🚗 Busca: ${f.busca.slice(0, 200)}` : '', f.permuta ? `🔁 Entrega: ${f.permuta.slice(0, 150)}` : '',
-    f.pago ? `💵 Pago: ${f.pago}` : '', f.credito ? `💳 Crédito: ${String(f.credito).slice(0, 120)}` : '',
-  ];
-  const cuerpo = resumen
-    ? `🧾 *RESUMEN DE LA CONVERSACIÓN*\n${resumen}`
-    : (f.ultimo ? `💬 Último mensaje: «${String(f.ultimo).replace(/\s+/g, ' ').slice(0, 300)}»` : '');
+  const cab = [
+    `🔀 *NUEVA CONSULTA DERIVADA*${extra ? '\n_' + extra + '_' : ''}`,
+    SEP,
+    `👤 *Cliente:* ${f.nombre || 'Sin nombre'}`,
+    f.tel ? `📞 *Teléfono:* ${fmtTel(f.tel)}` : '',
+    `📍 *Viene de:* ${vieneDe(a.session_id)}`,
+    a.motivo ? `📝 *Motivo:* ${String(a.motivo).replace(/\s+/g, ' ').slice(0, 300)}` : '',
+  ].filter(Boolean).join('\n');
+  const cuerpo = resumen || seccionesDeFicha(f);
   const pie = [
-    redDeChat(a.jid) ? `📲 *Escribió por ${redDeChat(a.jid)}*: no tenemos su WhatsApp. Pedile al administrador que le pida el número por ahí.`
-      : f.tel ? `📞 *Escribile desde este celular:*\n${waLink(f.tel)}` : '📞 WhatsApp no pasó el número de este cliente: pedíselo al administrador.',
+    SEP,
+    redDeChat(a.jid) ? `📲 Escribió por *${redDeChat(a.jid)}*: no tenemos su WhatsApp. Pedile al administrador que le pida el número por ahí.`
+      : f.tel ? `👉 *Escribile desde este celular:*\n${waLink(f.tel)}` : '👉 WhatsApp no pasó el número de este cliente: pedíselo al administrador.',
     'Presentate como asesor de Tutu y retomá desde lo que ya habló, sin hacerle repetir nada.',
-    f.tel ? '✅ Apenas le escribas desde este celular, queda marcado como *contactado* y la consulta es tuya.' : '',
+    f.tel ? '✅ Apenas le escribas, queda como *contactado* y la consulta es tuya.' : '',
     c.reasignar ? `⏱️ Si en ${c.slaMin} min no le escribís, pasa al siguiente vendedor.` : '',
-  ];
-  return [l.filter(Boolean).join('\n'), cuerpo, pie.filter(Boolean).join('\n')].filter(Boolean).join('\n\n');
+  ].filter(Boolean).join('\n');
+  return [cab, cuerpo, pie].filter(Boolean).join('\n\n');
+}
+
+// Arma las secciones (solo las que tienen datos)
+function seccion(titulo, items) {
+  const l = items.filter(([, v]) => v && String(v).trim() && !/^(no|sin dato|n\/a|-|—|null|desconocido|no se habló)\.?$/i.test(String(v).trim()))
+    .map(([k, v]) => (k ? `• ${k}: ${String(v).trim()}` : `• ${String(v).trim()}`));
+  return l.length ? `*${titulo}*\n${l.join('\n')}` : '';
+}
+function seccionesDeFicha(f, extra = []) {
+  return [
+    seccion('🎯 QUÉ BUSCA', [['Auto', f.busca]]),
+    seccion('💵 PAGO Y CRÉDITO', [['Forma de pago', f.pago], ['Crédito', f.credito]]),
+    seccion('🔁 PERMUTA', [['Entrega', f.permuta]]),
+    extra.length ? `*💬 ÚLTIMOS MENSAJES*\n${extra.join('\n')}` : '',
+  ].filter(Boolean).join('\n\n');
 }
 
 // ---------------- Resumen de la conversación (Gemini) ----------------
@@ -185,50 +204,69 @@ function transcripcion(sid, jid, max = 120) {
     return t || tipo ? `${quienHabla(m)}: ${tipo}${t}`.slice(0, 700) : '';
   }).filter(Boolean);
 }
-async function resumirConGemini(lineas) {
+async function resumirConGemini(lineas, f) {
   const ara = (await import('./ara.js')).default;
   const key = ara.geminiKey();
   if (!key) throw new Error('falta GEMINI_API_KEY');
   const model = await ara.resolveGemini('gemini-auto');
   const base = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
-  const prompt = `Sos el asistente de una concesionaria de autos (Tutu Automotores, Córdoba). Un vendedor va a tomar este cliente y le va a escribir desde OTRO número, así que necesita saber TODO lo que se habló sin abrir el chat.
-Hacé un resumen completo de la conversación en español rioplatense, para WhatsApp, con viñetas "•" y sin markdown de títulos. Incluí todo lo que aparezca (si algo no se habló, no lo inventes ni lo pongas):
-• Quién es (nombre, de dónde es, a qué se dedica si lo dijo)
-• Qué quiere: comprar o vender, qué auto/modelo/año/presupuesto
-• Forma de pago: contado, financiado, anticipo, cuotas que puede pagar
-• Permuta: qué auto entrega (marca, modelo, año, km, estado)
-• Crédito: si se calificó, con qué DNI, resultado
-• Visita: si agendó, día y horario
-• Dudas, objeciones o quejas que planteó y qué se le respondió
-• Qué le prometimos y qué quedó pendiente
-• Tono del cliente (apurado, desconfiado, entusiasmado…) y la mejor forma de retomarlo
-Máximo 1500 caracteres. "Bot" es la asistente virtual; "Tutu" es una persona del equipo.
+  const prompt = `Sos el asistente de una concesionaria de autos (Tutu Automotores, Córdoba). Un vendedor va a tomar este cliente y le va a escribir desde OTRO número, así que necesita saber todo lo importante sin abrir el chat.
+Leé la conversación y devolvé SOLO un JSON con estos campos (texto corto en español rioplatense; si algo no se habló, dejalo en "" — no inventes):
+{
+ "operacion": "Compra / Venta / Consignación / Consulta",
+ "auto": "qué auto/modelo/año busca o quiere vender",
+ "presupuesto": "presupuesto, anticipo o cuota que puede pagar",
+ "pago": "contado, financiado, permuta…",
+ "dni": "DNI que pasó",
+ "garante": "si tiene garante o no",
+ "credito": "si se calificó y el resultado",
+ "permuta": "auto que entrega: marca, modelo, año, km, estado",
+ "visita": "si agendó visita: día y horario",
+ "resumen": "2 a 4 frases con lo que pasó en la charla, dudas u objeciones y qué se le respondió",
+ "pendiente": ["lo que quedó pendiente o se le prometió", "..."],
+ "como_retomar": "tono del cliente y la mejor forma de retomarlo, en una frase"
+}
+"Bot" es la asistente virtual; "Tutu" es alguien del equipo.
+Datos ya cargados: nombre=${f.nombre || '-'}; busca=${f.busca || '-'}; pago=${f.pago || '-'}; credito=${f.credito || '-'}; permuta=${f.permuta || '-'}.
 
 CONVERSACIÓN:
 ${lineas.join('\n')}`;
   const res = await fetch(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
     method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 2048, temperature: 0.3 } }),
-    signal: AbortSignal.timeout(45000),
+    // 8192: los modelos que "piensan" gastan parte del límite antes de escribir (con 2048 a veces no llegaban a responder)
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 8192, temperature: 0.2, responseMimeType: 'application/json' } }),
+    signal: AbortSignal.timeout(60000),
   });
   const d = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Gemini (${res.status}): ${d?.error?.message || 'error'}`);
   const txt = (d.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('').trim();
-  if (!txt) throw new Error('Gemini no devolvió el resumen');
-  return txt.replace(/\*\*(.+?)\*\*/g, '*$1*').replace(/^#+\s*/gm, '').slice(0, 2500);
+  if (!txt) throw new Error('Gemini no devolvió el resumen (' + (d.candidates?.[0]?.finishReason || 'sin texto') + ')');
+  let j; try { j = JSON.parse(txt.replace(/^```(json)?|```$/g, '')); } catch { throw new Error('Gemini devolvió un resumen que no es JSON'); }
+  const v = (k) => String(j[k] ?? '').replace(/\*\*/g, '').trim();
+  const pend = (Array.isArray(j.pendiente) ? j.pendiente : [j.pendiente]).map(x => String(x || '').trim()).filter(Boolean);
+  return [
+    seccion('🎯 QUÉ BUSCA', [['Operación', v('operacion')], ['Auto', v('auto') || f.busca], ['Presupuesto', v('presupuesto')]]),
+    seccion('💵 PAGO Y CRÉDITO', [['Forma de pago', v('pago') || f.pago], ['DNI', v('dni')], ['Garante', v('garante')], ['Crédito', v('credito') || f.credito]]),
+    seccion('🔁 PERMUTA', [['Entrega', v('permuta') || f.permuta]]),
+    seccion('📅 VISITA', [['', v('visita')]]),
+    v('resumen') ? `*💬 QUÉ PASÓ EN LA CHARLA*\n${v('resumen')}` : '',
+    seccion('⚠️ PENDIENTE', pend.slice(0, 5).map(x => ['', x])),
+    v('como_retomar') ? `*🧭 CÓMO RETOMARLO*\n${v('como_retomar')}` : '',
+  ].filter(Boolean).join('\n\n').slice(0, 3000);
 }
 // Resumen de la charla: lo hace una vez por derivación y lo guarda (al reasignar se manda el mismo).
-// Si Gemini falla, manda los últimos mensajes tal cual para que el vendedor igual tenga el contexto.
+// Si Gemini falla, manda los datos cargados y los últimos mensajes, cada uno en su renglón.
 export async function resumenConversacion(sid, jid, { forzar = false } = {}) {
   const a = st.get.get(sid, jid);
   if (a?.resumen && !forzar) return a.resumen;
   const lineas = transcripcion(sid, jid);
   if (!lineas.length) return '';
+  const f = ficha(sid, jid);
   let r;
-  try { r = await resumirConGemini(lineas); }
+  try { r = await resumirConGemini(lineas, f); }
   catch (e) {
     console.error('🔀 Derivación: no pude resumir con Gemini:', e.message);
-    r = '(Últimos mensajes)\n' + lineas.slice(-15).map(x => x.slice(0, 250)).join('\n');
+    r = seccionesDeFicha(f, lineas.slice(-8).map(x => '• ' + x.replace(/^(Cliente|Bot|Tutu):/, '*$1:*').slice(0, 220)));
   }
   if (a) st.setResumen.run(r, sid, jid);
   return r;
