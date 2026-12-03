@@ -150,6 +150,24 @@ export async function acomodar(sid, jid, { forzar = false } = {}) {
   return r;
 }
 
+// Mover un chat a la columna de cierto tipo (por ejemplo 'contacto' cuando el vendedor ya le escribió).
+// No retrocede tarjetas que ya están más adelante (visita, negociación, ganado, perdido).
+export function ponerTipo(sid, jid, tipo, motivo = '') {
+  const etapas = getEtapas();
+  if (!etapas.length) return null;
+  const tipos = etapas.map((e, i) => ({ ...e, tipo: tipoDe(e, i) }));
+  const destino = tipos.find(e => e.tipo === tipo);
+  if (!destino) return null;
+  const fila = getEtapaChat.get(sid, jid);
+  const ta = fila ? tipos.find(e => e.id === fila.etapa)?.tipo : null;
+  if (fila?.etapa === destino.id || ['visita', 'negociacion', 'ganado', 'perdido'].includes(ta)) return null;
+  const t = now();
+  q.setEtapa.run(sid, jid, destino.id, t, QUIEN);
+  eventos.emit('etapa', { session_id: sid, jid, etapa: destino.id, etapa_at: t });
+  console.log(`📊 Embudo: ${q.getChat.get(sid, jid)?.name || jid.split('@')[0]} → ${destino.nombre}${motivo ? ' (' + motivo + ')' : ''}`);
+  return destino.id;
+}
+
 export function start(opts = {}) {
   if (opts.getEtapas) getEtapas = opts.getEtapas;
   wa.on('message', (d) => { try { onMessage(d); } catch (e) { console.error('📊 Embudo:', e.message); } });

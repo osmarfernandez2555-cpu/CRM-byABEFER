@@ -4,12 +4,17 @@
 //  - Si el cliente ya tenía vendedor, se respeta (vuelve con el mismo).
 //  - Si no, por turno (round-robin) entre los vendedores disponibles ahora (día y horario de cada uno).
 // Al vendedor le llega un WhatsApp con la ficha y un RESUMEN COMPLETO de la conversación (hecho con Gemini),
-// sin link del CRM: le escribe al cliente desde su celular corporativo (link wa.me directo al cliente). Si en X minutos (15 por defecto) nadie le contesta al cliente, la consulta
-// pasa al siguiente de la ronda. Si ya pasó por todos, se avisa al administrador.
+// sin link del CRM: le escribe al cliente desde su celular corporativo (link wa.me directo al cliente).
+// El chat del cliente NO aparece en el panel del vendedor: solo le llega el resumen.
+// Cuando el vendedor le escribe al cliente desde su celular (conectado al CRM), se detecta porque coincide el número:
+// la consulta queda CONTACTADA, la tarjeta pasa a "En contacto" y ya no se pasa a otro vendedor.
+// Si en X minutos (15 por defecto) no le escribe, la consulta pasa al siguiente de la ronda. Si ya pasó por todos, se avisa al administrador.
 import { EventEmitter } from 'events';
 import db, { q } from './db.js';
 import wa from './wa.js';
 import { enviarA, getConfig as vigConfig } from './vigilante.js';
+import { ponerTipo } from './embudo.js';
+import { nombreAgente } from './agentes.js';
 
 const TZ = 'America/Argentina/Cordoba';
 export const eventos = new EventEmitter();
@@ -42,7 +47,8 @@ const st = {
   del: db.prepare('DELETE FROM asignaciones WHERE session_id = ? AND jid = ?'),
   respondida: db.prepare('UPDATE asignaciones SET respondido_at = ? WHERE session_id = ? AND jid = ? AND respondido_at IS NULL'),
   // El vendedor le escribió al cliente desde SU celular (conectado al CRM): misma persona, otro número
-  pendientesDe: db.prepare('SELECT * FROM asignaciones WHERE vendedor = ? AND jid = ? AND respondido_at IS NULL'),
+  sinContactar: db.prepare('SELECT * FROM asignaciones WHERE respondido_at IS NULL AND COALESCE(externo,0) = 0 AND asignado_at > ?'),
+  contactado: db.prepare('UPDATE asignaciones SET vendedor = ?, respondido_at = ?, agotado = 0 WHERE session_id = ? AND jid = ?'),
   setResumen: db.prepare('UPDATE asignaciones SET resumen = ? WHERE session_id = ? AND jid = ?'),
   agotada: db.prepare('UPDATE asignaciones SET agotado = 1 WHERE session_id = ? AND jid = ?'),
   pendientes: db.prepare('SELECT * FROM asignaciones WHERE respondido_at IS NULL'),
@@ -128,7 +134,8 @@ function telVendedor(v) {
 }
 export function responsableDe(sid, jid) { return st.get.get(sid, jid) || null; }
 export function esExterno(sid, jid) { return !!st.get.get(sid, jid)?.externo; }
-export function puedeVer(vendedorSid, sid, jid) { const a = st.get.get(sid, jid); return !!(a && a.vendedor && a.vendedor === vendedorSid); }
+// El vendedor ya no ve en su panel los chats que le derivan (le llega solo el resumen por WhatsApp)
+export function puedeVer() { return false; }
 const URL_BASE = () => (process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : 'https://arm-byabefer-production.up.railway.app')).replace(/\/$/, '');
 
 export function ficha(sid, jid) {
@@ -148,7 +155,7 @@ export function textoAviso(a, f, c, extra = '', resumen = '') {
   const l = [
     `🔀 *CONSULTA DERIVADA*${extra ? ' — ' + extra : ''}`,
     `👤 *${f.nombre || 'Cliente sin nombre'}*${f.tel ? ' (' + f.tel + ')' : ''}`,
-    `📱 Escribió a: ${nombreSesion(a.session_id)}`,
+    `📍 Viene de: ${nombreAgente(a.session_id) === 'Laila' ? 'Tutu Match (Laila)' : 'ARA'} · número ${nombreSesion(a.session_id)}`,
     a.motivo ? `📝 ${String(a.motivo).slice(0, 400)}` : '',
     f.busca ? `🚗 Busca: ${f.busca.slice(0, 200)}` : '', f.permuta ? `🔁 Entrega: ${f.permuta.slice(0, 150)}` : '',
     f.pago ? `💵 Pago: ${f.pago}` : '', f.credito ? `💳 Crédito: ${String(f.credito).slice(0, 120)}` : '',
@@ -157,9 +164,10 @@ export function textoAviso(a, f, c, extra = '', resumen = '') {
     ? `🧾 *RESUMEN DE LA CONVERSACIÓN*\n${resumen}`
     : (f.ultimo ? `💬 Último mensaje: «${String(f.ultimo).replace(/\s+/g, ' ').slice(0, 300)}»` : '');
   const pie = [
-    redDeChat(a.jid) ? `📲 *Escribió por ${redDeChat(a.jid)}*: respondele desde el ARM (entrá con tu usuario, el chat ya te aparece):\n${URL_BASE()}/#chat=${encodeURIComponent(a.session_id + '|' + a.jid)}`
-      : f.tel ? `📞 *Escribile desde tu celular corporativo:*\n${waLink(f.tel)}` : '📞 Escribile desde tu celular corporativo (WhatsApp no pasó el número de este cliente; pedíselo al administrador).',
+    redDeChat(a.jid) ? `📲 *Escribió por ${redDeChat(a.jid)}*: no tenemos su WhatsApp. Pedile al administrador que le pida el número por ahí.`
+      : f.tel ? `📞 *Escribile desde este celular:*\n${waLink(f.tel)}` : '📞 WhatsApp no pasó el número de este cliente: pedíselo al administrador.',
     'Presentate como asesor de Tutu y retomá desde lo que ya habló, sin hacerle repetir nada.',
+    f.tel ? '✅ Apenas le escribas desde este celular, queda marcado como *contactado* y la consulta es tuya.' : '',
     c.reasignar ? `⏱️ Si en ${c.slaMin} min no le escribís, pasa al siguiente vendedor.` : '',
   ];
   return [l.filter(Boolean).join('\n'), cuerpo, pie.filter(Boolean).join('\n')].filter(Boolean).join('\n\n');
@@ -238,10 +246,13 @@ const avisarAdmin = (texto) => avisar(vigConfig().destino, texto);
 
 // ---------------- El repartidor ----------------
 // Por turno entre los disponibles ahora, salteando a los que ya la tuvieron y al propio celular del chat
-export function elegir({ excluir = [], c = getConfig() } = {}) {
+const ult10 = (t) => String(t || '').replace(/\D/g, '').slice(-10);
+// ¿El "cliente" es el propio vendedor? (por ejemplo, un vendedor probando el bot desde su celular)
+const esElCliente = (v, jid) => { const t = ult10(jid?.split('@')[0]); return t.length >= 8 && (ult10(telVendedor(v)) === t || ult10(q.getSession.get(v.sid)?.phone) === t); };
+export function elegir({ excluir = [], c = getConfig(), jid = '' } = {}) {
   const lista = c.vendedores;
   if (!lista.length) return null;
-  const libres = lista.filter(v => disponibleAhora(v, c) && !excluir.includes(v.sid));
+  const libres = lista.filter(v => disponibleAhora(v, c) && !excluir.includes(v.sid) && !esElCliente(v, jid));
   if (!libres.length) return null;
   const i = lista.findIndex(v => v.sid === c.puntero);
   for (let k = 1; k <= lista.length; k++) {
@@ -274,7 +285,7 @@ export async function derivar(sid, jid, { motivo = '', por = 'manual', vendedor 
     v = c.vendedores.find(x => x.sid === prev.vendedor);        // el cliente ya tenía vendedor: vuelve con el mismo
     extra = 'el cliente volvió a escribir';
   } else {
-    v = elegir({ excluir: [sid], c });
+    v = elegir({ excluir: [sid], c, jid });
   }
   const a = { session_id: sid, jid, vendedor: v?.sid || null, asignado_at: now(), motivo: String(motivo || prev?.motivo || '').slice(0, 600), por, previos: JSON.stringify(v ? [v.sid] : []) };
   st.set.run(a);
@@ -312,16 +323,27 @@ export function quitar(sid, jid, quien = '') {
   return { ok: true };
 }
 
-// Una persona (no el bot) le escribió al cliente: la consulta quedó atendida
+// Una persona (no el bot) le escribió a un cliente.
+//  - En el mismo chat (desde el panel o el celular de ARA/Laila): la consulta quedó atendida.
+//  - Desde el celular de un vendedor a un número que coincide con una consulta derivada: queda CONTACTADA por ese
+//    vendedor (aunque se la hubieran pasado a otro), la tarjeta pasa a "En contacto" y ya no se reasigna.
 export function marcarRespuesta(sid, jid) {
   let ok = false;
+  const t = now();
   const a = st.get.get(sid, jid);
-  if (a && !a.respondido_at) { st.respondida.run(now(), sid, jid); emitir(a, { respondida: true }); ok = true; }
-  // El vendedor le escribió al cliente desde su celular corporativo (conectado al CRM con su usuario)
-  for (const b of st.pendientesDe.all(sid, jid)) {
-    st.respondida.run(now(), b.session_id, b.jid);
-    emitir(b, { respondida: true });
-    console.log(`🔀 Derivación: ${nombreSesion(sid)} le escribió al cliente desde su celular`);
+  if (a && !a.respondido_at) { st.respondida.run(t, sid, jid); emitir(a, { respondida: true }); ok = true; }
+  const tel = ult10(String(jid || '').split('@')[0]);
+  if (!/@s\.whatsapp\.net$/.test(jid || '') || tel.length < 8) return ok;
+  const c = getConfig();
+  const esVendedor = c.vendedores.some(v => v.sid === sid);
+  for (const b of st.sinContactar.all(t - 7 * 86400)) {
+    if (b.session_id === sid || ult10(b.jid.split('@')[0]) !== tel) continue;
+    if (b.vendedor !== sid && !esVendedor) continue;
+    st.contactado.run(sid, t, b.session_id, b.jid);
+    if (b.vendedor !== sid) st.log.run(b.session_id, b.jid, sid, b.vendedor, 'contactado', 'le escribió desde su celular', t);
+    emitir(b, { respondida: true, contactado: true, de: b.vendedor !== sid ? b.vendedor : null });
+    try { ponerTipo(b.session_id, b.jid, 'contacto', `${nombreSesion(sid)} le escribió`); } catch {}
+    console.log(`🔀 Derivación: ${nombreSesion(sid)} le escribió a ${tel} desde su celular → contactado`);
     ok = true;
   }
   return ok;
@@ -340,7 +362,7 @@ export async function revisarSla() {
       if (now() - inicio < c.slaMin * 60) continue;
       if (a.asignado_at < now() - 3 * 86400) continue;                       // muy vieja: no la toco
       const previos = (() => { try { return JSON.parse(a.previos || '[]'); } catch { return []; } })();
-      const v = elegir({ excluir: [a.session_id, ...previos, a.vendedor].filter(Boolean), c });
+      const v = elegir({ excluir: [a.session_id, ...previos, a.vendedor].filter(Boolean), c, jid: a.jid });
       if (!v) {
         if (!a.vendedor) continue;                                          // sigue esperando que alguien esté disponible
         if (!a.agotado) {

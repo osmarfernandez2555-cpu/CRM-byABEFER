@@ -959,7 +959,7 @@ const agenteNombre = (sid) => (S.ara?.agentes || {})[sid] === 'laila' ? 'Laila' 
 const T = { tareas: [], vencidas: [], tel: '', form: null, pendHoy: 0, y: 0, m: 0, sel: '' };
 const D = { enabled: true, slaMin: 15, vendedores: [], yo: null };   // derivación de consultas
 // ¿Este chat va en la vista actual? (su celular, o derivado al vendedor de la vista)
-const enVista = (c) => S.current === 'all' || S.current === c.session_id || (!!c.vendedor && S.current === c.vendedor);
+const enVista = (c) => S.current === 'all' || S.current === c.session_id;
 
 // ================== Login ==================
 function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#pass').focus(); }
@@ -1133,7 +1133,8 @@ function connectSocket() {
     } else if (!S.me.admin && d.de === yo && d.vendedor !== yo && act && d.session_id !== yo) {
       toast(`🔀 Esta consulta pasó a ${d.vendedor_nombre || 'otro vendedor'}`);
       document.body.classList.remove('in-chat'); $('#conv-wrap').classList.add('hidden'); $('#conv-empty').classList.remove('hidden'); S.active = null; setHash('');
-    } else if (S.me.admin && d.agotada) toast('⚠️ Una consulta derivada pasó por todos los vendedores y nadie le contestó');
+    } else if (S.me.admin && d.contactado) toast(`✅ ${d.vendedor_nombre || 'El vendedor'} ya le escribió a ${d.chat ? displayName(d.chat) : 'el cliente'}: contactado`);
+    else if (S.me.admin && d.agotada) toast('⚠️ Una consulta derivada pasó por todos los vendedores y nadie le contestó');
     renderChats(); renderRail();
     if (document.body.classList.contains('board-open')) renderBoard();
     if (!$('#derivModal').classList.contains('hidden')) dvLista();
@@ -1258,9 +1259,8 @@ function asigTag(c) {
   if (!c.asignado_at) return '';
   if (c.externo) return `<span class="tag asig" title="Ya derivado por fuera: no se avisa más nada de este chat">Derivado por fuera</span>`;
   if (!c.vendedor) return `<span class="tag asig esperando" title="Derivada, esperando que haya un vendedor disponible">Sin asignar</span>`;
-  const mia = !S.me.admin && c.vendedor === S.me.session && c.session_id !== S.me.session;
-  const txt = mia ? 'Derivada · ' + (c.session_name || '') : '→ ' + (c.vendedor_nombre || '');
-  return `<span class="tag asig ${c.respondido_at ? '' : 'esperando'}" title="${c.respondido_at ? 'Atendida por ' : 'Esperando la primera respuesta de '}${esc(c.vendedor_nombre || '')}">${esc(txt)}</span>`;
+  const txt = c.respondido_at ? '✓ Contactado · ' + (c.vendedor_nombre || '') : '→ ' + (c.vendedor_nombre || '');
+  return `<span class="tag asig ${c.respondido_at ? '' : 'esperando'}" title="${c.respondido_at ? 'Contactado por ' + esc(c.vendedor_nombre || '') + ': ya le escribió al cliente' : 'Se le mandó el resumen a ' + esc(c.vendedor_nombre || '') + ', todavía no le escribió al cliente'}">${esc(txt)}</span>`;
 }
 $('#search').oninput = (e) => { S.search = e.target.value; renderChats(); };
 document.querySelectorAll('.chip').forEach(ch => ch.onclick = () => {
@@ -1828,10 +1828,10 @@ function renderDeriv() {
   if (!c) return;
   const grupo = !/@(s\.whatsapp\.net|lid)$/.test(c.jid);
   b.hidden = grupo;
-  const lbl = c.externo ? 'Derivado por fuera' : c.vendedor ? 'Atiende: ' + (c.vendedor_nombre || '') : (c.asignado_at ? 'Sin asignar' : 'Derivar');
+  const lbl = c.externo ? 'Derivado por fuera' : c.vendedor ? (c.respondido_at ? 'Contactado por ' : 'Derivado a ') + (c.vendedor_nombre || '') : (c.asignado_at ? 'Sin asignar' : 'Derivar');
   $('#derivLbl').textContent = lbl;
   b.className = 'pill ' + (c.externo ? 'deriv' : c.vendedor ? 'deriv' + (c.respondido_at ? '' : ' esperando') : (c.asignado_at ? 'deriv esperando' : 'off'));
-  b.title = c.externo ? 'Ya lo derivaste por fuera: no se avisa más nada de este chat. Tocá para cambiar.' : c.vendedor ? `Consulta derivada a ${c.vendedor_nombre || ''}${c.respondido_at ? ' (ya le contestaron)' : ' (todavía no le contestaron)'}. Tocá para cambiar.` : 'Derivar esta consulta a un vendedor';
+  b.title = c.externo ? 'Ya lo derivaste por fuera: no se avisa más nada de este chat. Tocá para cambiar.' : c.vendedor ? (c.respondido_at ? `${c.vendedor_nombre || ''} ya le escribió al cliente desde su celular. Tocá para cambiar.` : `Se le mandó el resumen a ${c.vendedor_nombre || ''}; todavía no le escribió al cliente. Tocá para cambiar.`) : 'Derivar esta consulta a un vendedor';
   b.setAttribute('aria-label', lbl);
   marcarDesborde();
 }

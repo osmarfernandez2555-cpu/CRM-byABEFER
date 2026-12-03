@@ -8,6 +8,7 @@
 import db, { q } from './db.js';
 import { BufferJSON } from 'baileys';
 import { EventEmitter } from 'events';
+import { esDeBot, origenAgente, nombreAgente } from './agentes.js';
 export const eventos = new EventEmitter();
 
 db.exec(`CREATE TABLE IF NOT EXISTS chat_origen (
@@ -15,7 +16,14 @@ db.exec(`CREATE TABLE IF NOT EXISTS chat_origen (
   updated_at INTEGER, updated_by TEXT, PRIMARY KEY (session_id, jid))`);
 
 export const COLORES = ['green', 'blue', 'violet', 'amber', 'red', 'gray', 'teal', 'rose'];
+// Los dos de arriba son los canales de los agentes: todo chat que atiende ARA o Laila queda con su origen
+// (hasta que haya un dato mejor, como un anuncio de Facebook/Instagram).
+export const AGENTES = [
+  { id: 'ara', nombre: 'ARA', color: 'green', palabras: '' },
+  { id: 'tutumatch', nombre: 'Tutu Match', color: 'teal', palabras: '' },
+];
 export const DEFAULTS = [
+  ...AGENTES,
   { id: 'campana', nombre: 'Campaña', color: 'violet', palabras: '' },
   { id: 'web', nombre: 'Web Tutu', color: 'blue', palabras: 'tutuautomotores.com, vi en la web, vi en la página, desde la web' },
   { id: 'market', nombre: 'Tutu Market', color: 'teal', palabras: 'tutu market, vi en tutu market' },
@@ -27,7 +35,10 @@ export const DEFAULTS = [
 ];
 
 export function getOrigenes() {
-  try { const v = JSON.parse(q.getSetting.get('origenes')?.value || 'null'); return Array.isArray(v) && v.length ? v : DEFAULTS; } catch { return DEFAULTS; }
+  let v = null; try { v = JSON.parse(q.getSetting.get('origenes')?.value || 'null'); } catch {}
+  if (!Array.isArray(v) || !v.length) return DEFAULTS;
+  const faltan = AGENTES.filter(a => !v.some(o => o.id === a.id));   // listas guardadas antes: se suman ARA y Tutu Match
+  return faltan.length ? [...faltan, ...v] : v;
 }
 export function saveOrigenes(lista) {
   const vistos = new Set(), out = [];
@@ -99,6 +110,8 @@ export function detectar(row) {
       if (camp) return asignar(row.session_id, row.jid, camp.id, { detalle: [ad.titulo, ad.red && 'vía ' + ad.red].filter(Boolean).join(' · ') || 'Anuncio', auto: true, quien: 'automático' });
     }
     if (previo) return null;
+    // Celular de ARA o Laila: el origen es el agente que lo atiende
+    if (esDeBot(row.session_id)) return asignar(row.session_id, row.jid, origenAgente(row.session_id), { detalle: 'atendió ' + nombreAgente(row.session_id), auto: true, quien: 'automático' });
     // Palabras clave: solo en los primeros mensajes del cliente
     if (st.entrantes.get(row.session_id, row.jid).n > 3) return null;
     const txt = norm(row.text);
@@ -110,4 +123,21 @@ export function detectar(row) {
     }
   } catch (e) { console.error('Origen:', e.message); }
   return null;
+}
+
+// Al arrancar: los chats de los celulares de ARA/Laila que todavía no tienen origen quedan con el del agente
+export function completarOrigenes() {
+  let n = 0;
+  try {
+    const filas = db.prepare(`SELECT c.session_id, c.jid FROM chats c LEFT JOIN chat_origen o ON o.session_id = c.session_id AND o.jid = c.jid
+      WHERE o.origen IS NULL AND (c.jid LIKE '%@s.whatsapp.net' OR c.jid LIKE '%@lid') AND c.last_ts > ?`).all(Math.floor(Date.now() / 1000) - 60 * 86400);
+    const t = Math.floor(Date.now() / 1000);
+    for (const f of filas) {
+      if (!esDeBot(f.session_id)) continue;
+      st.set.run(f.session_id, f.jid, origenAgente(f.session_id), 'atendió ' + nombreAgente(f.session_id), 1, t, 'automático');
+      n++;
+    }
+  } catch (e) { console.error('Origen:', e.message); }
+  if (n) console.log(`📍 Origen: ${n} chat(s) de ARA/Laila completados con su origen`);
+  return n;
 }
