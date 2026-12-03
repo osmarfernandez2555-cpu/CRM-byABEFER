@@ -3,8 +3,8 @@
 // (porque ARA/Laila derivan o porque alguien toca "Derivar" en el chat), el repartidor elige un vendedor:
 //  - Si el cliente ya tenía vendedor, se respeta (vuelve con el mismo).
 //  - Si no, por turno (round-robin) entre los vendedores disponibles ahora (día y horario de cada uno).
-// El chat le aparece al vendedor en su CRM y responde desde el mismo número del cliente; además el Vigilante
-// le manda un WhatsApp con la ficha. Si en X minutos (15 por defecto) nadie le contesta al cliente, la consulta
+// Al vendedor le llega un WhatsApp con la ficha y un RESUMEN COMPLETO de la conversación (hecho con Gemini),
+// sin link del CRM: le escribe al cliente desde su celular corporativo (link wa.me directo al cliente). Si en X minutos (15 por defecto) nadie le contesta al cliente, la consulta
 // pasa al siguiente de la ronda. Si ya pasó por todos, se avisa al administrador.
 import { EventEmitter } from 'events';
 import db, { q } from './db.js';
@@ -25,6 +25,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS asignaciones (
 db.exec(`CREATE TABLE IF NOT EXISTS asignaciones_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, jid TEXT, vendedor TEXT, de TEXT, por TEXT, motivo TEXT, at INTEGER)`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_asig_vend ON asignaciones (vendedor)');
+try { db.exec('ALTER TABLE asignaciones ADD COLUMN resumen TEXT'); } catch {}   // resumen de la charla (se reusa al reasignar)
 
 const st = {
   get: db.prepare('SELECT * FROM asignaciones WHERE session_id = ? AND jid = ?'),
@@ -34,6 +35,9 @@ const st = {
       por = excluded.por, respondido_at = NULL, previos = excluded.previos, agotado = 0`),
   del: db.prepare('DELETE FROM asignaciones WHERE session_id = ? AND jid = ?'),
   respondida: db.prepare('UPDATE asignaciones SET respondido_at = ? WHERE session_id = ? AND jid = ? AND respondido_at IS NULL'),
+  // El vendedor le escribió al cliente desde SU celular (conectado al CRM): misma persona, otro número
+  pendientesDe: db.prepare('SELECT * FROM asignaciones WHERE vendedor = ? AND jid = ? AND respondido_at IS NULL'),
+  setResumen: db.prepare('UPDATE asignaciones SET resumen = ? WHERE session_id = ? AND jid = ?'),
   agotada: db.prepare('UPDATE asignaciones SET agotado = 1 WHERE session_id = ? AND jid = ?'),
   pendientes: db.prepare('SELECT * FROM asignaciones WHERE respondido_at IS NULL'),
   log: db.prepare('INSERT INTO asignaciones_log (session_id, jid, vendedor, de, por, motivo, at) VALUES (?,?,?,?,?,?,?)'),
@@ -131,8 +135,8 @@ export function ficha(sid, jid) {
     ultimo: ultimo ? (ultimo.type === 'text' ? ultimo.text : `[${ultimo.type}]`) : '',
   };
 }
-export function textoAviso(a, f, c, extra = '') {
-  const link = `${URL_BASE()}/#chat=${encodeURIComponent(a.session_id + '|' + a.jid)}`;
+const waLink = (tel) => (tel ? 'https://wa.me/' + tel.replace(/\D/g, '') : '');
+export function textoAviso(a, f, c, extra = '', resumen = '') {
   const l = [
     `🔀 *CONSULTA DERIVADA*${extra ? ' — ' + extra : ''}`,
     `👤 *${f.nombre || 'Cliente sin nombre'}*${f.tel ? ' (' + f.tel + ')' : ''}`,
@@ -140,11 +144,82 @@ export function textoAviso(a, f, c, extra = '') {
     a.motivo ? `📝 ${String(a.motivo).slice(0, 400)}` : '',
     f.busca ? `🚗 Busca: ${f.busca.slice(0, 200)}` : '', f.permuta ? `🔁 Entrega: ${f.permuta.slice(0, 150)}` : '',
     f.pago ? `💵 Pago: ${f.pago}` : '', f.credito ? `💳 Crédito: ${String(f.credito).slice(0, 120)}` : '',
-    f.ultimo ? `💬 «${String(f.ultimo).replace(/\s+/g, ' ').slice(0, 160)}»` : '',
   ];
-  const pie = [`Respondele desde el CRM (entrá con tu usuario), así le sigue escribiendo al mismo número:`, link,
-    c.reasignar ? `⏱️ Si en ${c.slaMin} min no le contestás, pasa al siguiente vendedor.` : ''];
-  return l.filter(Boolean).join('\n') + '\n\n' + pie.filter(Boolean).join('\n');
+  const cuerpo = resumen
+    ? `🧾 *RESUMEN DE LA CONVERSACIÓN*\n${resumen}`
+    : (f.ultimo ? `💬 Último mensaje: «${String(f.ultimo).replace(/\s+/g, ' ').slice(0, 300)}»` : '');
+  const pie = [
+    f.tel ? `📞 *Escribile desde tu celular corporativo:*\n${waLink(f.tel)}` : '📞 Escribile desde tu celular corporativo (WhatsApp no pasó el número de este cliente; pedíselo al administrador).',
+    'Presentate como asesor de Tutu y retomá desde lo que ya habló, sin hacerle repetir nada.',
+    c.reasignar ? `⏱️ Si en ${c.slaMin} min no le escribís, pasa al siguiente vendedor.` : '',
+  ];
+  return [l.filter(Boolean).join('\n'), cuerpo, pie.filter(Boolean).join('\n')].filter(Boolean).join('\n\n');
+}
+
+// ---------------- Resumen de la conversación (Gemini) ----------------
+const quienHabla = (m) => (!m.from_me ? 'Cliente' : m.by_bot ? 'Bot' : 'Tutu');
+function transcripcion(sid, jid, max = 120) {
+  const desde = now() - 10 * 86400;
+  const msgs = db.prepare(`SELECT from_me, by_bot, ts, type, text, seconds FROM messages WHERE session_id = ? AND jid = ? AND ts >= ?
+    ORDER BY ts DESC LIMIT ?`).all(sid, jid, desde, max).reverse();
+  return msgs.map(m => {
+    const t = String(m.text || '').replace(/\s+/g, ' ').trim();
+    const tipo = m.type === 'text' ? '' : m.type === 'audio' || m.type === 'ptt' ? '[audio] ' : `[${m.type}] `;
+    return t || tipo ? `${quienHabla(m)}: ${tipo}${t}`.slice(0, 700) : '';
+  }).filter(Boolean);
+}
+async function resumirConGemini(lineas) {
+  const ara = (await import('./ara.js')).default;
+  const key = ara.geminiKey();
+  if (!key) throw new Error('falta GEMINI_API_KEY');
+  const model = await ara.resolveGemini('gemini-auto');
+  const base = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
+  const prompt = `Sos el asistente de una concesionaria de autos (Tutu Automotores, Córdoba). Un vendedor va a tomar este cliente y le va a escribir desde OTRO número, así que necesita saber TODO lo que se habló sin abrir el chat.
+Hacé un resumen completo de la conversación en español rioplatense, para WhatsApp, con viñetas "•" y sin markdown de títulos. Incluí todo lo que aparezca (si algo no se habló, no lo inventes ni lo pongas):
+• Quién es (nombre, de dónde es, a qué se dedica si lo dijo)
+• Qué quiere: comprar o vender, qué auto/modelo/año/presupuesto
+• Forma de pago: contado, financiado, anticipo, cuotas que puede pagar
+• Permuta: qué auto entrega (marca, modelo, año, km, estado)
+• Crédito: si se calificó, con qué DNI, resultado
+• Visita: si agendó, día y horario
+• Dudas, objeciones o quejas que planteó y qué se le respondió
+• Qué le prometimos y qué quedó pendiente
+• Tono del cliente (apurado, desconfiado, entusiasmado…) y la mejor forma de retomarlo
+Máximo 1500 caracteres. "Bot" es la asistente virtual; "Tutu" es una persona del equipo.
+
+CONVERSACIÓN:
+${lineas.join('\n')}`;
+  const res = await fetch(`${base}/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 2048, temperature: 0.3 } }),
+    signal: AbortSignal.timeout(45000),
+  });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Gemini (${res.status}): ${d?.error?.message || 'error'}`);
+  const txt = (d.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('').trim();
+  if (!txt) throw new Error('Gemini no devolvió el resumen');
+  return txt.replace(/\*\*(.+?)\*\*/g, '*$1*').replace(/^#+\s*/gm, '').slice(0, 2500);
+}
+// Resumen de la charla: lo hace una vez por derivación y lo guarda (al reasignar se manda el mismo).
+// Si Gemini falla, manda los últimos mensajes tal cual para que el vendedor igual tenga el contexto.
+export async function resumenConversacion(sid, jid, { forzar = false } = {}) {
+  const a = st.get.get(sid, jid);
+  if (a?.resumen && !forzar) return a.resumen;
+  const lineas = transcripcion(sid, jid);
+  if (!lineas.length) return '';
+  let r;
+  try { r = await resumirConGemini(lineas); }
+  catch (e) {
+    console.error('🔀 Derivación: no pude resumir con Gemini:', e.message);
+    r = '(Últimos mensajes)\n' + lineas.slice(-15).map(x => x.slice(0, 250)).join('\n');
+  }
+  if (a) st.setResumen.run(r, sid, jid);
+  return r;
+}
+async function avisarConResumen(numero, a, c, extra) {
+  if (!numero) return false;
+  const resumen = await resumenConversacion(a.session_id, a.jid).catch(() => '');
+  return avisar(numero, textoAviso(a, ficha(a.session_id, a.jid), c, extra, resumen));
 }
 async function avisar(numero, texto) {
   if (!numero) return false;
@@ -194,7 +269,8 @@ export async function derivar(sid, jid, { motivo = '', por = 'manual', vendedor 
   if (v && !vendedor && !extra) guardarPuntero(v.sid);
   const f = ficha(sid, jid);
   if (v) {
-    if (c.avisarWa) avisar(telVendedor(v), textoAviso(a, f, c, extra));
+    if (c.avisarWa) resumenConversacion(sid, jid, { forzar: true }).catch(() => '')       // resumen nuevo en cada derivación
+      .then(() => avisarConResumen(telVendedor(v), a, c, extra));
     console.log(`🔀 Derivación: ${f.nombre || jid.split('@')[0]} → ${nombreSesion(v.sid)} (${por})`);
   } else {
     console.log(`🔀 Derivación: ${f.nombre || jid.split('@')[0]} quedó sin asignar (no hay vendedores disponibles)`);
@@ -215,11 +291,17 @@ export function quitar(sid, jid, quien = '') {
 
 // Una persona (no el bot) le escribió al cliente: la consulta quedó atendida
 export function marcarRespuesta(sid, jid) {
+  let ok = false;
   const a = st.get.get(sid, jid);
-  if (!a || a.respondido_at) return false;
-  st.respondida.run(now(), sid, jid);
-  emitir(a, { respondida: true });
-  return true;
+  if (a && !a.respondido_at) { st.respondida.run(now(), sid, jid); emitir(a, { respondida: true }); ok = true; }
+  // El vendedor le escribió al cliente desde su celular corporativo (conectado al CRM con su usuario)
+  for (const b of st.pendientesDe.all(sid, jid)) {
+    st.respondida.run(now(), b.session_id, b.jid);
+    emitir(b, { respondida: true });
+    console.log(`🔀 Derivación: ${nombreSesion(sid)} le escribió al cliente desde su celular`);
+    ok = true;
+  }
+  return ok;
 }
 
 // ---------------- SLA: si nadie contesta, pasa al siguiente ----------------
@@ -252,7 +334,7 @@ export async function revisarSla() {
       guardarPuntero(v.sid);
       const f = ficha(a.session_id, a.jid);
       if (c.avisarWa) {
-        await avisar(telVendedor(v), textoAviso(nueva, f, c, a.vendedor ? `${nombreSesion(a.vendedor)} no respondió` : ''));
+        await avisarConResumen(telVendedor(v), nueva, c, a.vendedor ? `${nombreSesion(a.vendedor)} no respondió` : '');
         const viejo = c.vendedores.find(x => x.sid === a.vendedor);
         if (viejo) await avisar(telVendedor(viejo), `🔀 La consulta de *${f.nombre || f.tel || 'un cliente'}* pasó a ${nombreSesion(v.sid)} porque no tuvo respuesta en ${c.slaMin} min.`);
       }

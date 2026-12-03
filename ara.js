@@ -1123,7 +1123,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       this.emit('bot', { session_id: sid, jid, ...q.getBot.get(sid, jid), alerta: true, telefono: ctx.telefono, nombre: ctx.nombreWa });
       // Repartir la consulta a un vendedor (por turno entre los disponibles, o el mismo que ya lo atendía)
       derivacion.derivar(sid, jid, { motivo: input.motivo, por: ctx.agente || 'ara' }).catch(e => console.error('🔀 Derivación:', e.message));
-      return { ok: true, instruccion: 'Avisale al cliente que un asesor le escribe a la brevedad. Después de esto no sigas la conversación.' };
+      return { ok: true, instruccion: 'Avisale al cliente que un asesor de Tutu le va a escribir a la brevedad desde su WhatsApp (otro número), así lo agenda. Después de esto no sigas la conversación.' };
     }
     return { ok: false, error: 'Herramienta desconocida' };
   }
