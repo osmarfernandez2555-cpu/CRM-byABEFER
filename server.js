@@ -105,6 +105,7 @@ app.patch('/api/sessions/:id', soloAdmin, wrap(async (req, res) => {
   wa.emitState(req.params.id);
   res.json(wa.state(req.params.id));
 }));
+app.post('/api/sessions/:id/restart', soloAdmin, wrap(async (req, res) => { await wa.reiniciar(req.params.id); res.json({ ok: true }); }));
 app.post('/api/sessions/:id/logout', soloAdmin, wrap(async (req, res) => { await wa.logout(req.params.id); res.json({ ok: true }); }));
 app.delete('/api/sessions/:id', soloAdmin, wrap(async (req, res) => { await wa.remove(req.params.id); res.json({ ok: true }); }));
 
@@ -520,7 +521,7 @@ const emitir = (ev, d) => {
   else if (ev === 'citas' || ev === 'arasettings') io.emit(ev, d);   // avisos sin datos de clientes
   else io.to('admin').emit(ev, d);
 };
-for (const ev of ['session', 'message', 'media', 'status', 'refresh', 'removed', 'msgupdate', 'chatread']) {
+for (const ev of ['session', 'message', 'media', 'status', 'refresh', 'removed', 'msgupdate', 'chatread', 'sordo']) {
   wa.on(ev, (data) => emitir(ev, data));
 }
 for (const ev of ['bot', 'cita', 'citas', 'lead', 'actions', 'araerror', 'credito', 'recordatorio', 'tutumatch', 'reinicio']) {
