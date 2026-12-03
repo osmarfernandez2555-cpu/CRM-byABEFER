@@ -1007,10 +1007,38 @@ async function boot() {
 }
 
 // ================== Tiempo real ==================
+// Vuelve a pedir al servidor celulares, chats y los mensajes del chat abierto (por si se perdió algún aviso en vivo)
+let resyncEnCurso = false, ultimaResync = 0;
+async function resincronizar() {
+  if (resyncEnCurso || !socket) return;   // todavía no entró (login)
+  resyncEnCurso = true; ultimaResync = Date.now();
+  try {
+    try { S.sessions = await api('/api/sessions'); } catch {}
+    await loadChats();
+    if (document.body.classList.contains('board-open')) loadBoard();
+    const a = S.active;
+    if (a) {
+      const msgs = await api(`/api/messages?session=${a.session_id}&jid=${encodeURIComponent(a.jid)}`);
+      if (S.active === a) {
+        const nuevos = msgs.filter(m => !S.msgs.some(x => x.id === m.id));
+        if (nuevos.length) { nuevos.forEach(m => { S.msgs.push(m); appendMsg(m); }); api('/api/read', { method: 'POST', body: { session: a.session_id, jid: a.jid } }).catch(() => {}); }
+      }
+    }
+  } catch {} finally { resyncEnCurso = false; }
+}
+// Al volver a la pestaña (o despertar la compu) y, por las dudas, cada 60 segundos
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - ultimaResync > 5000) resincronizar(); });
+window.addEventListener('online', () => resincronizar());
+window.addEventListener('focus', () => { if (Date.now() - ultimaResync > 15000) resincronizar(); });
+setInterval(() => { if (!document.hidden) resincronizar(); }, 60 * 1000);
+
 function connectSocket() {
   if (socket) return;
   socket = io();
   socket.on('connect_error', (e) => { if (/autoriz/i.test(e.message)) showLogin(); });
+  // Si se cortó el tiempo real (redeploy, compu suspendida, wifi), al volver se trae todo lo que llegó en el medio
+  let primeraConexion = true;
+  socket.on('connect', () => { if (primeraConexion) { primeraConexion = false; return; } resincronizar(); });
   socket.on('session', (st) => {
     const i = S.sessions.findIndex(s => s.id === st.id);
     if (i >= 0) S.sessions[i] = st; else S.sessions.push(st);
