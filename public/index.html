@@ -265,6 +265,19 @@ select.inp{padding:8px 10px}
 .pill.human{background:#fdecea;color:#b3261e}
 .pill.off{background:#f1f4f6;color:var(--muted)}
 .tag.human{background:#fdecea;color:#b3261e;font-weight:700}
+.av{position:relative}
+.av .red{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;color:#fff}
+.av .red svg{width:10px;height:10px;fill:currentColor}
+.av .red.ig{background:#c13584}
+.av .red.fb{background:#1877f2}
+.coment-modo{display:flex;align-items:center;gap:6px;padding:6px 14px 0;font-size:12.5px;color:var(--muted)}
+.coment-modo button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer;min-height:30px}
+.coment-modo button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff}
+a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.redes{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px;margin:12px 0}
+.redes code{background:#f1f4f6;border-radius:6px;padding:2px 6px;font-size:12px;word-break:break-all}
+.redes ol{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13px}
+.st.error{color:#b3261e}
 .tag.asig{background:#e6f0fa;color:#1d5a94;font-weight:700;max-width:130px}
 .tag.asig.esperando{background:#fff1d6;color:#7a4f00}
 .pill.deriv{background:#e6f0fa;color:#1d5a94}
@@ -506,6 +519,8 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 17.2V20h2.8l9.4-9.4-2.8-2.8zm15.7-9.5a1 1 0 0 0 0-1.4l-2-2a1 1 0 0 0-1.4 0l-1.6 1.6 2.8 2.8z"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7m0 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9m0 2a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.4-2h-4.8a2.5 2.5 0 0 0 2.4 2m7-6V11a7 7 0 0 0-5.5-6.8V3a1.5 1.5 0 0 0-3 0v1.2A7 7 0 0 0 5 11v5l-2 2v1h18v-1z"/></symbol>
+  <symbol id="i-ig" viewBox="0 0 24 24"><path d="M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5zm0 2a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3H7zm5 3.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM17.3 5.4a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4z"/></symbol>
+  <symbol id="i-fb" viewBox="0 0 24 24"><path d="M14 8.5V6.6c0-.8.2-1.3 1.4-1.3H17V2.2c-.3 0-1.3-.2-2.5-.2-2.5 0-4.2 1.5-4.2 4.3v2.2H7.5V12h2.8v10H14V12h2.8l.4-3.5H14z"/></symbol>
   <symbol id="i-route" viewBox="0 0 24 24"><path d="M14 3h7v7l-2.6-2.6-4.4 4.4V21h-2v-9.9l5-5zM3 3h7L7.4 5.6l3.3 3.3-1.4 1.4-3.3-3.3L3 10z"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></symbol>
 </svg>
@@ -579,6 +594,10 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
         </div>
       </div>
       <div id="msgs"></div>
+      <div class="coment-modo" id="comentModo" hidden role="group" aria-label="Cómo responder el comentario">Responder:
+        <button type="button" data-m="publico" aria-pressed="true">En público</button>
+        <button type="button" data-m="privado" aria-pressed="false">Por privado (DM)</button>
+        <span id="comentAyuda"></span></div>
       <div class="composer" id="composer">
         <input type="file" id="fileIn" class="hidden">
         <button class="c-btn" id="attachBtn" title="Adjuntar"><svg class="icon"><use href="#i-clip"/></svg></button>
@@ -626,6 +645,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
     <div class="box-head"><h3>Celulares conectados</h3><button class="c-btn" data-close><svg class="icon"><use href="#i-x"/></svg></button></div>
     <div class="box-body">
       <div id="sessList"></div>
+      <div class="redes" id="redesBox"></div>
       <form class="addform" id="addForm">
         <b>Conectar un celular nuevo</b>
         <input class="inp" id="addName" placeholder="Nombre (ej: Ventas Abel)" required>
@@ -888,7 +908,12 @@ a11y();
 const COLORS = ['#e57373','#f06292','#ba68c8','#7986cb','#4fc3f7','#4db6ac','#81c784','#ffb74d','#a1887f','#90a4ae','#26a69a','#ef6c00'];
 const colorOf = (s) => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
 const numOf = (jid) => (jid || '').split('@')[0];
-const fmtPhone = (jid) => jid?.endsWith('@g.us') ? 'Grupo' : '+' + numOf(jid);
+// Canal del chat: WhatsApp, o Instagram / Facebook (mensaje privado o comentarios)
+const RED_TXT = { ig: 'Instagram', igc: 'Instagram · comentarios', fb: 'Facebook', fbc: 'Facebook · comentarios' };
+const redOf = (jid) => { const d = String(jid || '').split('@')[1]; return RED_TXT[d] ? d : null; };
+const esComent = (jid) => /@(ig|fb)c$/.test(jid || '');
+const fmtPhone = (jid) => jid?.endsWith('@g.us') ? 'Grupo' : redOf(jid) ? RED_TXT[redOf(jid)] : '+' + numOf(jid);
+const sessSub = (s) => s.red ? (s.red === 'ig' ? 'Instagram' : 'Facebook') + (s.usuario ? ' · @' + s.usuario : '') : (s.phone ? '+' + s.phone : '');
 const displayName = (c) => c.name || fmtPhone(c.jid);
 const initials = (s) => { const w = String(s).replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/); return ((w[0]?.[0] || '#') + (w[1]?.[0] || '')).toUpperCase(); };
 const fmtDur = (s) => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -973,6 +998,11 @@ async function boot() {
   const h = location.hash.slice(1);
   if (h === 'tareas') openTasks();
   else if (h === 'embudo') openBoard();
+  else if (h.startsWith('redes=')) {
+    const r = decodeURIComponent(h.slice(6)); setHash('');
+    toast(r.startsWith('ok:') ? `✓ ${r.slice(3)} cuenta(s) de redes conectada(s)` : '✗ No se conectaron las redes: ' + r.replace(/^(error|cancelado):\s*/, ''));
+    S.sessions = await api('/api/sessions'); renderRail(); openSessModal();
+  }
   else if (h.startsWith('chat=')) { const [sid, ...j] = decodeURIComponent(h.slice(5)).split('|'); if (sid && j.length) openChat(sid, j.join('|')); }
 }
 
@@ -1109,11 +1139,11 @@ function renderRail() {
     ${S.me.admin ? `<div class="rail-item ${S.current === 'all' ? 'active' : ''}" data-s="all"><button class="rail-btn ${S.current === 'all' ? 'active' : ''}" title="Todos los celulares">${icon('all')}</button><span class="rail-name">Todos los celulares</span></div>
     <div class="rail-sep"></div>` : ''}
     ${S.sessions.map(s => `
-      <div class="rail-item ${S.current === s.id ? 'active' : ''}" data-s="${s.id}" title="${esc(s.name)}${s.phone ? ' · +' + s.phone : ''}">
+      <div class="rail-item ${S.current === s.id ? 'active' : ''}" data-s="${s.id}" title="${esc(s.name)}${sessSub(s) ? ' · ' + sessSub(s) : ''}">
         <button class="rail-btn ${S.current === s.id ? 'active' : ''}">
           ${esc(initials(s.name))}<span class="dot ${s.status}"></span>
         </button>
-        <span class="rail-name">${esc(s.name)}${s.phone ? `<br><span style="font-weight:400;font-size:11px;color:#8fa1b2">+${esc(s.phone)}</span>` : ''}</span>
+        <span class="rail-name">${esc(s.name)}${sessSub(s) ? `<br><span style="font-weight:400;font-size:11px;color:#8fa1b2">${esc(sessSub(s))}</span>` : ''}</span>
       </div>`).join('')}
     ${S.me.admin ? `<div class="rail-row" id="railAdd"><button class="rail-btn" title="Conectar celular">${icon('plus')}</button>Conectar celular</div>` : ''}
     <div class="rail-bottom">
@@ -1151,7 +1181,7 @@ function renderRail() {
   $('#railOut').onclick = async () => { await api('/api/logout', { method: 'POST' }); location.reload(); };
   const cur = S.sessions.find(s => s.id === S.current);
   $('#listTitle').innerHTML = cur
-    ? `<span class="cel-dot ${cur.status === 'open' ? 'on' : ''}"></span>${esc(cur.name)}${cur.phone ? ` <small>+${esc(cur.phone)}</small>` : ''}`
+    ? `<span class="cel-dot ${cur.status === 'open' ? 'on' : ''}"></span>${esc(cur.name)}${sessSub(cur) ? ` <small>${esc(sessSub(cur))}</small>` : ''}`
     : `Todos los celulares <small>(${S.sessions.length})</small>`;
 }
 
@@ -1177,7 +1207,7 @@ function renderChats() {
     const name = displayName(c);
     const active = S.active && S.active.session_id === c.session_id && S.active.jid === c.jid;
     return `<div class="chat ${active ? 'active' : ''}" data-sid="${c.session_id}" data-jid="${esc(c.jid)}" role="button" tabindex="0" aria-label="Abrir chat con ${esc(name)}${c.unread ? ', ' + c.unread + ' sin leer' : ''}">
-      <div class="av" style="background:${colorOf(c.jid)}">${esc(initials(name))}</div>
+      <div class="av" style="background:${colorOf(c.jid)}">${esc(initials(name))}${redOf(c.jid) ? `<span class="red ${redOf(c.jid).slice(0, 2)}" aria-hidden="true">${icon(redOf(c.jid).slice(0, 2))}</span>` : ''}</div>
       <div class="chat-main">
         <div class="row"><span class="chat-name">${esc(name)}</span><span class="chat-time ${c.unread ? 'unread' : ''}">${c.last_ts ? fmtTime(c.last_ts, true) : ''}</span></div>
         <div class="row" style="margin-top:3px">
@@ -1226,8 +1256,10 @@ async function openChat(sid, jid) {
   $('#cAv').textContent = initials(name); $('#cAv').style.background = colorOf(jid);
   $('#cName').textContent = name;
   const sess = S.sessions.find(s => s.id === sid);
-  $('#cSub').textContent = (jid.endsWith('@g.us') ? 'Grupo' : fmtPhone(jid)) + ' · vía ' + (sess?.name || '') + (sess && sess.status !== 'open' ? ' (desconectado)' : '');
+  $('#cSub').textContent = redOf(jid) ? (esComent(jid) ? 'Comentarios' : 'Mensaje privado') + ' · ' + (sess?.name || '') + (sess && sess.status !== 'open' ? ' (hay que reconectar)' : '')
+    : (jid.endsWith('@g.us') ? 'Grupo' : fmtPhone(jid)) + ' · vía ' + (sess?.name || '') + (sess && sess.status !== 'open' ? ' (desconectado)' : '');
   renderEtapaSel(chat); renderOrigenSel(chat); renderDeriv();
+  comentModo = 'publico'; renderComentModo(); if (!esComent(jid)) $('#text').placeholder = 'Escribí un mensaje';
   if (chat.paused_until === undefined) api(`/api/ara/chat?session=${sid}&jid=${encodeURIComponent(jid)}`).then(b => { Object.assign(chat, { paused_until: b.paused_until, needs_human: b.needs_human }); renderPill(); }).catch(() => {});
   renderPill();
   $('#msgs').innerHTML = '<div class="load-more">Cargando…</div>';
@@ -1407,11 +1439,22 @@ function syncComposer() {
   const has = t.value.trim().length > 0;
   b.innerHTML = icon(has ? 'send' : 'mic'); b.title = has ? 'Enviar' : 'Grabar audio';
 }
+let comentModo = 'publico';
+function renderComentModo() {
+  const c = S.active, box = $('#comentModo');
+  box.hidden = !c || !esComent(c.jid);
+  if (box.hidden) return;
+  box.querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === comentModo)));
+  $('#comentAyuda').textContent = comentModo === 'publico' ? 'se publica debajo de su último comentario' : 'le llega por mensaje privado (una vez por comentario)';
+  $('#text').placeholder = comentModo === 'publico' ? 'Respuesta pública al comentario' : 'Mensaje privado';
+}
+$('#comentModo').addEventListener('click', (e) => { const b = e.target.closest('[data-m]'); if (b) { comentModo = b.dataset.m; renderComentModo(); $('#text').focus(); } });
 async function sendText() {
   const t = $('#text'); const v = t.value.trim();
   if (!v || !S.active) return;
   t.value = ''; syncComposer();
-  try { addSent(await api('/api/send/text', { method: 'POST', body: { session: S.active.session_id, jid: S.active.jid, text: v } })); }
+  const privado = esComent(S.active.jid) && comentModo === 'privado';
+  try { addSent(await api(privado ? '/api/meta/privado' : '/api/send/text', { method: 'POST', body: { session: S.active.session_id, jid: S.active.jid, text: v } })); }
   catch (e) { toast('No se envió: ' + e.message); t.value = v; syncComposer(); }
 }
 async function sendFile(e) {
@@ -1523,23 +1566,40 @@ async function sendVoice(blob) {
 bindComposer();
 
 // ================== Modal celulares ==================
-const STATUS_TXT = { open: 'Conectado', qr: 'Esperando escaneo', connecting: 'Conectando…', reconnecting: 'Reconectando…', idle: 'Desconectado', logged_out: 'Sesión cerrada' };
-function openSessModal() { $('#sessModal').classList.remove('hidden'); renderSessModal(); }
+const STATUS_TXT = { error: 'Hay que reconectar', open: 'Conectado', qr: 'Esperando escaneo', connecting: 'Conectando…', reconnecting: 'Reconectando…', idle: 'Desconectado', logged_out: 'Sesión cerrada' };
+function openSessModal() { $('#sessModal').classList.remove('hidden'); renderSessModal(); renderRedes(); }
+// Bloque "Redes sociales": conectar Instagram y Facebook con el login oficial de Meta
+async function renderRedes() {
+  const box = $('#redesBox'); if (!box) return;
+  if (!S.me.admin) { box.hidden = true; return; }
+  let m; try { m = await api('/api/meta'); } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
+  box.innerHTML = `<b>${icon('ig')} ${icon('fb')} Redes sociales</b>
+    <span class="small">Los mensajes privados y los comentarios de Instagram y de la página de Facebook entran acá como un celular más: ARA responde los privados, se derivan y van al embudo.</span>
+    ${m.configurado ? `<div><a class="btn" href="/api/meta/conectar">Conectar Instagram / Facebook</a></div>
+      <span class="small">Te lleva al login de Facebook: elegí la página de Tutu (y su Instagram) y aceptá los permisos. Para sumar o sacar cuentas, volvé a tocar el botón.</span>` : ''}
+    <details ${m.configurado ? '' : 'open'}><summary class="small" style="cursor:pointer;font-weight:700">${m.configurado ? 'Datos del webhook (para la app de Meta)' : 'Falta configurar la app de Meta (una sola vez)'}</summary>
+      <ol style="margin-top:8px">
+        ${m.configurado ? '' : '<li>Creá una app tipo <b>Empresa</b> en developers.facebook.com y sumale los productos <b>Messenger</b>, <b>Instagram</b> y <b>Facebook Login for Business</b>.</li><li>En Railway agregá las variables <code>META_APP_ID</code> y <code>META_APP_SECRET</code> (Configuración de la app → Básica).</li>'}
+        <li>En Facebook Login → Configuración, URI de redirección: <code>${esc(m.callback)}</code></li>
+        <li>Webhooks (objetos <b>Page</b> e <b>Instagram</b>): URL <code>${esc(m.webhook)}</code> · token de verificación <code>${esc(m.verifyToken)}</code>. Campos: <b>messages</b>, <b>message_echoes</b>, <b>feed</b> (Page) y <b>messages</b>, <b>comments</b> (Instagram).</li>
+        <li>Para clientes reales, Meta pide <b>verificar el negocio</b> y aprobar en App Review: ${m.permisos.map(p => `<code>${esc(p)}</code>`).join(' ')}</li>
+      </ol></details>`;
+}
 function renderSessModal() {
   if ($('#sessModal').classList.contains('hidden')) return;
   $('#sessList').innerHTML = S.sessions.length ? S.sessions.map(s => `
     <div class="sess" data-id="${s.id}">
       <div class="sess-top">
-        <div class="av" style="background:${colorOf(s.id)}">${esc(initials(s.name))}</div>
-        <div class="t"><b>${esc(s.name)}</b><span class="small">${s.phone ? '+' + s.phone : 'Sin vincular'}</span><br><span class="st ${s.status}">${STATUS_TXT[s.status] || s.status}</span></div>
+        <div class="av" style="background:${colorOf(s.id)}">${esc(initials(s.name))}${s.red ? `<span class="red ${s.red}" aria-hidden="true">${icon(s.red)}</span>` : ''}</div>
+        <div class="t"><b>${esc(s.name)}</b><span class="small">${sessSub(s) || 'Sin vincular'}</span><br><span class="st ${s.status}">${s.red && s.status === 'open' ? 'Conectada' : STATUS_TXT[s.status] || s.status}</span>${s.error ? `<br><span class="small bad">${esc(s.error)}</span>` : ''}</div>
       </div>
       ${s.status === 'qr' ? `<div class="qrwrap">
         ${s.pairingCode ? `<div class="small">En el celular: WhatsApp → Dispositivos vinculados → Vincular → <b>Vincular con número de teléfono</b> y escribí:</div><div class="code">${esc(s.pairingCode.replace(/(.{4})(?=.)/, '$1-'))}</div>`
           : `<img src="${s.qr}" alt="QR"><ol><li>Abrí WhatsApp en el celular</li><li>Menú ⋮ → <b>Dispositivos vinculados</b> → <b>Vincular un dispositivo</b></li><li>Escaneá este código</li></ol>`}
       </div>` : ''}
       <div class="sess-actions">
-        ${['idle', 'logged_out'].includes(s.status) ? `<button class="btn sm" data-a="connect">Conectar (QR)</button><button class="btn sm ghost" data-a="pair">Conectar con código</button>` : ''}
-        ${['open', 'qr', 'connecting', 'reconnecting'].includes(s.status) ? `<button class="btn sm ghost" data-a="logout">Desconectar</button>` : ''}
+        ${s.red ? (s.status !== 'open' ? `<a class="btn sm" href="/api/meta/conectar">Reconectar</a>` : '') : ['idle', 'logged_out'].includes(s.status) ? `<button class="btn sm" data-a="connect">Conectar (QR)</button><button class="btn sm ghost" data-a="pair">Conectar con código</button>` : ''}
+        ${!s.red && ['open', 'qr', 'connecting', 'reconnecting'].includes(s.status) ? `<button class="btn sm ghost" data-a="logout">Desconectar</button>` : ''}
         <button class="btn sm ghost" data-a="rename">Renombrar</button>
         <button class="btn sm danger" data-a="delete">Eliminar</button>
       </div>
@@ -1557,7 +1617,7 @@ async function sessAction(id, a) {
     }
     if (a === 'logout' && confirm(`¿Desconectar "${s.name}"? Vas a tener que escanear el QR de nuevo.`)) await api(`/api/sessions/${id}/logout`, { method: 'POST' });
     if (a === 'rename') { const n = prompt('Nuevo nombre:', s.name); if (n) await api(`/api/sessions/${id}`, { method: 'PATCH', body: { name: n } }); }
-    if (a === 'delete' && confirm(`¿Eliminar "${s.name}" y todos sus chats guardados en el CRM? (En el celular no se borra nada.)`)) await api(`/api/sessions/${id}`, { method: 'DELETE' });
+    if (a === 'delete' && confirm(s.red ? `¿Desconectar "${s.name}" del ARM y borrar sus chats guardados acá? (En ${s.red === 'ig' ? 'Instagram' : 'Facebook'} no se borra nada.)` : `¿Eliminar "${s.name}" y todos sus chats guardados en el CRM? (En el celular no se borra nada.)`)) await api(`/api/sessions/${id}`, { method: 'DELETE' });
   } catch (e) { toast(e.message); }
 }
 $('#addForm').onsubmit = async (e) => {
@@ -1587,7 +1647,7 @@ document.querySelectorAll('.modal').forEach(m => m.addEventListener('mousedown',
 
 // ================== Nuevo chat ==================
 $('#newChatBtn').onclick = () => {
-  const open = S.sessions.filter(s => s.status === 'open');
+  const open = S.sessions.filter(s => s.status === 'open' && !s.red);   // en Instagram/Facebook el cliente escribe primero
   if (!open.length) return toast('Primero conectá un celular');
   $('#newSess').innerHTML = open.map(s => `<option value="${s.id}" ${s.id === S.current ? 'selected' : ''}>Desde: ${esc(s.name)}</option>`).join('');
   $('#newErr').textContent = ''; $('#newModal').classList.remove('hidden'); $('#newPhone').focus();

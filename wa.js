@@ -79,7 +79,12 @@ class WAManager extends EventEmitter {
     this.botIds = new Set();     // ids de mensajes que mandó ARA
   }
 
+  // Otros canales (Instagram y Facebook, ver social.js) se enchufan acá: el resto del ARM los usa como un celular más
+  registrarCanal(prefijo, h) { (this.canales ||= new Map()).set(prefijo, h); }
+  canal(id) { if (this.canales) for (const [p, h] of this.canales) if (String(id || '').startsWith(p)) return h; return null; }
+
   state(id) {
+    const ch = this.canal(id); if (ch) return ch.state(id);
     const s = this.sessions.get(id);
     const row = q.getSession.get(id);
     return {
@@ -105,6 +110,7 @@ class WAManager extends EventEmitter {
   }
 
   async start(id, { pairPhone } = {}) {
+    if (this.canal(id)) throw new Error('Las cuentas de Instagram y Facebook se reconectan desde Celulares → Redes sociales');
     const old = this.sessions.get(id);
     if (old?.sock && ['connecting', 'qr', 'open'].includes(old.status)) {
       if (!pairPhone) return;
@@ -335,6 +341,7 @@ class WAManager extends EventEmitter {
 
   // Descarga (si hace falta) y devuelve la fila del mensaje con media_file
   downloadMedia(sid, msgId) {
+    const ch = this.canal(sid); if (ch) return ch.downloadMedia(sid, msgId);
     const k = sid + '|' + msgId;
     if (this.downloads.has(k)) return this.downloads.get(k);
     const p = (async () => {
@@ -402,6 +409,7 @@ class WAManager extends EventEmitter {
   }
 
   async sendText(sid, jid, text, { byBot } = {}) {
+    const ch = this.canal(sid); if (ch) return ch.sendText(sid, jid, text, { byBot });
     const sock = this.sockOf(sid);
     const messageId = generateMessageIDV2(sock.user?.id);
     if (byBot) { this.botIds.add(messageId); setTimeout(() => this.botIds.delete(messageId), 10 * 60 * 1000); }
@@ -411,6 +419,7 @@ class WAManager extends EventEmitter {
 
   // "Escribiendo..." en el celular del cliente
   async typing(sid, jid, on, mode = 'composing') {
+    const ch = this.canal(sid); if (ch) return ch.typing(sid, jid, on);
     const s = this.sessions.get(sid);
     if (s?.status !== 'open') return;
     try { await s.sock.sendPresenceUpdate(on ? mode : 'paused', jid); } catch {}
@@ -422,6 +431,7 @@ class WAManager extends EventEmitter {
   }
 
   async sendVoice(sid, jid, recorded, { byBot } = {}) {
+    const ch = this.canal(sid); if (ch) return ch.sendVoice(sid, jid, recorded, { byBot });
     const sock = this.sockOf(sid);
     const ogg = await toVoiceNote(recorded);
     const seconds = await durationOf(ogg);
@@ -433,6 +443,7 @@ class WAManager extends EventEmitter {
   }
 
   async sendFile(sid, jid, buf, mimetype, fileName, caption, { byBot } = {}) {
+    const ch = this.canal(sid); if (ch) return ch.sendFile(sid, jid, buf, mimetype, fileName, caption, { byBot });
     const sock = this.sockOf(sid);
     let content;
     if (/^image\/(jpeg|png|webp)/.test(mimetype)) content = { image: buf, caption, mimetype };
@@ -461,6 +472,7 @@ class WAManager extends EventEmitter {
   }
 
   async checkNumber(sid, phone) {
+    const ch = this.canal(sid); if (ch) return ch.checkNumber(sid, phone);
     const sock = this.sockOf(sid);
     const [r] = await sock.onWhatsApp(phone.replace(/\D/g, ''));
     if (!r?.exists) throw new Error('Ese número no tiene WhatsApp');
@@ -468,6 +480,7 @@ class WAManager extends EventEmitter {
   }
 
   async logout(id) {
+    const ch = this.canal(id); if (ch) return ch.logout(id);
     const s = this.sessions.get(id);
     if (s?.sock) {
       s.stopping = true;
@@ -480,7 +493,8 @@ class WAManager extends EventEmitter {
   }
 
   async remove(id) {
-    await this.logout(id);
+    const ch = this.canal(id);
+    if (ch) await ch.remove(id); else await this.logout(id);
     this.sessions.delete(id);
     q.delSessionMsgs.run(id); q.delSessionChats.run(id); q.delSessionContacts.run(id); q.delSession.run(id);
     fs.rmSync(path.join(DATA_DIR, 'media', id), { recursive: true, force: true });

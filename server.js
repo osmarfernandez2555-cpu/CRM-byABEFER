@@ -15,6 +15,7 @@ import * as credito from './credito.js';
 import * as market from './market.js';
 import * as ruthinaSync from './ruthina-sync.js';
 import * as derivacion from './derivacion.js';
+import * as social from './social.js';
 import fs from 'fs';
 import * as vigilante from './vigilante.js';
 import * as tareas from './tareas.js';
@@ -50,7 +51,8 @@ const server = http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: 1e6 });
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 * 1024 * 1024 } });
 
-app.use(express.json({ limit: '2mb' }));
+// Los avisos de Meta se firman sobre el cuerpo crudo: se guarda para verificar la firma
+app.use(express.json({ limit: '5mb', verify: (req, res, buf) => { if (req.originalUrl.startsWith('/webhooks/')) req.rawBody = buf; } }));
 app.use(cookieParser());
 
 const guard = (req, res, next) => { req.user = usuarioDe(req.cookies?.crm_token); req.user ? next() : res.status(401).json({ error: 'No autorizado' }); };
@@ -459,6 +461,33 @@ app.post('/api/derivar/atendida', guard, wrap(async (req, res) => {
   res.json({ ok: derivacion.marcarRespuesta(session, jid) });
 }));
 
+// ---------- Redes sociales: Instagram y Facebook (API oficial de Meta) ----------
+const baseUrl = (req) => (process.env.PUBLIC_URL || `${req.headers['x-forwarded-proto'] || req.protocol}://${req.headers['x-forwarded-host'] || req.get('host')}`).replace(/\/$/, '');
+app.get('/api/meta', soloAdmin, (req, res) => res.json(social.estado(baseUrl(req))));
+// El admin toca "Conectar Instagram / Facebook": lo mandamos al login oficial de Facebook
+app.get('/api/meta/conectar', soloAdmin, wrap(async (req, res) => res.redirect(social.urlConectar(baseUrl(req)))));
+app.get('/api/meta/callback', wrap(async (req, res) => {
+  if (req.query.error) return res.redirect('/#redes=' + encodeURIComponent('cancelado: ' + (req.query.error_description || req.query.error)));
+  try {
+    const hechas = await social.callback({ code: String(req.query.code || ''), state: String(req.query.state || ''), base: baseUrl(req) });
+    res.redirect('/#redes=' + encodeURIComponent('ok:' + hechas.length));
+  } catch (e) { res.redirect('/#redes=' + encodeURIComponent('error: ' + e.message)); }
+}));
+// Webhook: Meta verifica con un GET y después manda cada DM / comentario por POST
+app.get('/webhooks/meta', (req, res) => { const c = social.verificarWebhook(req.query); c !== null ? res.status(200).send(c) : res.sendStatus(403); });
+app.post('/webhooks/meta', (req, res) => {
+  if (!social.firmaValida(req.rawBody, req.get('x-hub-signature-256'))) { console.warn('📱 Redes: llegó un aviso sin firma válida (se ignora)'); return res.sendStatus(403); }
+  res.sendStatus(200);                                   // responder ya (Meta corta a los 20 s) y procesar después
+  social.procesar(req.body).catch(e => console.error('📱 Redes webhook:', e.message));
+});
+app.get('/api/meta/pub/:f', (req, res) => { const p = social.archivoPublico(req.params.f); p ? res.sendFile(p) : res.sendStatus(404); });
+app.post('/api/meta/privado', guard, wrap(async (req, res) => {
+  const { session, jid, text } = req.body || {};
+  chatPropio(req, session, jid);
+  if (!String(text || '').trim()) throw new Error('Escribí el mensaje');
+  res.json(await social.responderPrivado(session, jid, String(text).trim()));
+}));
+
 // ---------- Vigilante (avisa clientes sin respuesta) ----------
 app.get('/api/vigilante', soloAdmin, (req, res) => {
   const c = vigilante.getConfig(), em = vigilante.sesionEmisora(c);
@@ -524,6 +553,7 @@ server.listen(PORT, () => {
   console.log(ara.geminiKey() ? `🗣️ Voz: si el cliente manda audio, ARA responde con audio (voz ${st.voiceName})${st.voiceReplies ? '' : ' [apagado]'}` : '🗣️ Voz: falta GEMINI_API_KEY para responder con audio');
   console.log(`🧠 ARA responde con: ${/^gemini/.test(st.model) ? 'Gemini (' + st.model + ')' : 'Claude (' + st.model + ')'}`);
   if (!process.env.PANEL_PASSWORD) console.warn('⚠️  Falta PANEL_PASSWORD: se usa la contraseña por defecto "cambiar123"');
+  social.startSocial();
   wa.startAll();
   startStockSync();
   ara.startCreditPoller();

@@ -1145,7 +1145,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     const s = getSettings();
     if (!s.enabled) return false;
     if (s.sessions?.length && !s.sessions.includes(sid) && agenteDe(sid) !== 'laila') return false;
-    if (!/@(s\.whatsapp\.net|lid)$/.test(jid)) return false; // nunca en grupos
+    if (!/@(s\.whatsapp\.net|lid|ig|fb)$/.test(jid)) return false; // nunca en grupos ni en comentarios (sí en DMs de Instagram/Facebook)
     if (!this.matchesTest(s, jid)) return false;
     const b = q.getBot.get(sid, jid);
     if (b && b.paused_until > now()) return !!(b.needs_human && b.paused_until !== FOREVER);   // derivado a un asesor: ARA escucha igual

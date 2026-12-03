@@ -71,6 +71,14 @@ Reglas automáticas:
 - Nunca responde en grupos.
 
 
+## 📱 Redes sociales: Instagram y Facebook (API oficial de Meta)
+
+- Los mensajes privados y los comentarios de Instagram y de la página de Facebook entran al ARM como un "celular" más (Celulares → Redes sociales → **Conectar Instagram / Facebook**).
+- ARA responde los mensajes privados (no los comentarios). Todo lo demás funciona igual: derivación, embudo, orígenes (los anuncios quedan como "Campaña"), tareas, Vigilante.
+- Comentarios: se responde **en público** (debajo del comentario) o **por privado** (un DM por comentario, regla de Meta).
+- Regla de Meta: solo se le puede escribir a alguien que escribió primero, y hasta 24 h después de su último mensaje.
+- Configuración (una vez): app tipo Empresa en developers.facebook.com con Messenger, Instagram y Facebook Login for Business; variables `META_APP_ID` y `META_APP_SECRET` en Railway; la URL del webhook, el token de verificación y la URI de redirección aparecen en el panel. Para clientes reales Meta pide verificar el negocio y App Review.
+
 ## 🔀 Derivación de consultas (bandeja compartida)
 
 - El cliente siempre le escribe al mismo número (ARA, Laila…). Cuando ARA o Laila derivan, o alguien toca **Derivar** en el encabezado del chat, el repartidor le pasa la consulta a un vendedor.

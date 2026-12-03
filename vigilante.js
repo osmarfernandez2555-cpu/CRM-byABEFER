@@ -66,7 +66,7 @@ const espera = (seg) => {
   const h = Math.floor(m / 60), r = m % 60;
   return `${h} h${r ? ' ' + r + ' min' : ''}`;
 };
-const fmtTel = (jid) => { const d = jid.split('@')[0]; return jid.endsWith('@s.whatsapp.net') ? '+' + d : 'sin número visible'; };
+const fmtTel = (jid) => { const d = jid.split('@')[0]; return jid.endsWith('@s.whatsapp.net') ? '+' + d : /@igc?$/.test(jid) ? 'Instagram' : /@fbc?$/.test(jid) ? 'Facebook' : 'sin número visible'; };
 
 // Clientes esperando respuesta hace más de c.minutos (todos, avisados o no)
 export function esperando(c = getConfig()) {
@@ -80,7 +80,7 @@ export function esperando(c = getConfig()) {
     LEFT JOIN vigilante_avisos a ON a.session_id = c.session_id AND a.jid = c.jid
     LEFT JOIN asignaciones x ON x.session_id = c.session_id AND x.jid = c.jid
     WHERE c.last_from_me = 0 AND COALESCE(x.externo, 0) = 0 AND c.is_group = 0 AND c.last_ts BETWEEN ? AND ?
-      AND (c.jid LIKE '%@s.whatsapp.net' OR c.jid LIKE '%@lid')
+      AND (c.jid LIKE '%@s.whatsapp.net' OR c.jid LIKE '%@lid' OR c.jid LIKE '%@ig' OR c.jid LIKE '%@fb' OR c.jid LIKE '%@igc' OR c.jid LIKE '%@fbc')
     ORDER BY c.last_ts ASC`).all(t - c.maxHoras * 3600, t - c.minutos * 60);
   return rows.filter(r => {
     if ((c.excluir || []).includes(r.session_id)) return false;

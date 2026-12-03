@@ -20,6 +20,7 @@ export const DEFAULTS = [
   { id: 'web', nombre: 'Web Tutu', color: 'blue', palabras: 'tutuautomotores.com, vi en la web, vi en la página, desde la web' },
   { id: 'market', nombre: 'Tutu Market', color: 'teal', palabras: 'tutu market, vi en tutu market' },
   { id: 'instagram', nombre: 'Instagram', color: 'rose', palabras: 'instagram, vi en insta, por insta' },
+  { id: 'facebook', nombre: 'Facebook', color: 'blue', palabras: '' },
   { id: 'marketplace', nombre: 'Marketplace', color: 'amber', palabras: 'marketplace, vi en face, facebook' },
   { id: 'referido', nombre: 'Referido', color: 'green', palabras: 'me pasaron tu número, me recomendaron, me pasó tu contacto, referido' },
   { id: 'otro', nombre: 'Otro', color: 'gray', palabras: '' },

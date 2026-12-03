@@ -121,6 +121,7 @@ function aperturaHoy(c) {
 // ---------------- Datos de apoyo ----------------
 const nombreSesion = (sid) => q.getSession.get(sid)?.name || '';
 const telDeChat = (jid) => (jid?.endsWith('@s.whatsapp.net') ? '+' + jid.split('@')[0] : '');
+const redDeChat = (jid) => (/@igc?$/.test(jid || '') ? 'Instagram' : /@fbc?$/.test(jid || '') ? 'Facebook' : '');
 function telVendedor(v) {
   const t = v.telefono || q.getSetting.get('tareas_tel_' + v.sid)?.value || q.getSession.get(v.sid)?.phone || '';
   return String(t).replace(/\D/g, '');
@@ -156,7 +157,8 @@ export function textoAviso(a, f, c, extra = '', resumen = '') {
     ? `🧾 *RESUMEN DE LA CONVERSACIÓN*\n${resumen}`
     : (f.ultimo ? `💬 Último mensaje: «${String(f.ultimo).replace(/\s+/g, ' ').slice(0, 300)}»` : '');
   const pie = [
-    f.tel ? `📞 *Escribile desde tu celular corporativo:*\n${waLink(f.tel)}` : '📞 Escribile desde tu celular corporativo (WhatsApp no pasó el número de este cliente; pedíselo al administrador).',
+    redDeChat(a.jid) ? `📲 *Escribió por ${redDeChat(a.jid)}*: respondele desde el ARM (entrá con tu usuario, el chat ya te aparece):\n${URL_BASE()}/#chat=${encodeURIComponent(a.session_id + '|' + a.jid)}`
+      : f.tel ? `📞 *Escribile desde tu celular corporativo:*\n${waLink(f.tel)}` : '📞 Escribile desde tu celular corporativo (WhatsApp no pasó el número de este cliente; pedíselo al administrador).',
     'Presentate como asesor de Tutu y retomá desde lo que ya habló, sin hacerle repetir nada.',
     c.reasignar ? `⏱️ Si en ${c.slaMin} min no le escribís, pasa al siguiente vendedor.` : '',
   ];
@@ -258,7 +260,7 @@ function emitir(a, extra = {}) {
 export async function derivar(sid, jid, { motivo = '', por = 'manual', vendedor = null, quien = '' } = {}) {
   const c = getConfig();
   if (!c.enabled && por !== 'manual') return { ok: false, apagado: true };
-  if (!/@(s\.whatsapp\.net|lid)$/.test(jid)) throw new Error('Solo se pueden derivar chats con clientes (no grupos)');
+  if (!/@(s\.whatsapp\.net|lid|ig|fb|igc|fbc)$/.test(jid)) throw new Error('Solo se pueden derivar chats con clientes (no grupos)');
   const prev = st.get.get(sid, jid);
   if (prev?.externo && por !== 'manual') {   // ya lo derivaste por fuera: ARA/Laila no lo vuelven a repartir ni se avisa
     console.log(`🔀 Derivación: ${jid.split('@')[0]} ya está derivado por fuera, no aviso nada`);
@@ -292,7 +294,7 @@ export async function derivar(sid, jid, { motivo = '', por = 'manual', vendedor 
 }
 
 export function marcarExterno(sid, jid, quien = '') {
-  if (!/@(s\.whatsapp\.net|lid)$/.test(jid)) throw new Error('Solo se pueden marcar chats con clientes (no grupos)');
+  if (!/@(s\.whatsapp\.net|lid|ig|fb|igc|fbc)$/.test(jid)) throw new Error('Solo se pueden marcar chats con clientes (no grupos)');
   const prev = st.get.get(sid, jid), t = now();
   st.externo.run(sid, jid, t, 'Derivado por fuera' + (quien ? ' (' + quien + ')' : ''), t);
   st.log.run(sid, jid, null, prev?.vendedor || null, 'externo' + (quien ? ':' + quien : ''), 'Derivado por fuera', t);
@@ -377,7 +379,7 @@ export function estado() {
   };
 }
 export function activas(horas = 48) {
-  return st.activas.all(now() - horas * 3600).map(a => ({ ...a, vendedor_nombre: a.vendedor ? nombreSesion(a.vendedor) : null, tel: telDeChat(a.jid) }));
+  return st.activas.all(now() - horas * 3600).map(a => ({ ...a, vendedor_nombre: a.vendedor ? nombreSesion(a.vendedor) : null, tel: telDeChat(a.jid) || redDeChat(a.jid) }));
 }
 export function opciones() {
   const c = getConfig();
