@@ -25,14 +25,20 @@ db.exec(`CREATE TABLE IF NOT EXISTS asignaciones (
 db.exec(`CREATE TABLE IF NOT EXISTS asignaciones_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, jid TEXT, vendedor TEXT, de TEXT, por TEXT, motivo TEXT, at INTEGER)`);
 db.exec('CREATE INDEX IF NOT EXISTS idx_asig_vend ON asignaciones (vendedor)');
-try { db.exec('ALTER TABLE asignaciones ADD COLUMN resumen TEXT'); } catch {}   // resumen de la charla (se reusa al reasignar)
+try { db.exec('ALTER TABLE asignaciones ADD COLUMN resumen TEXT'); } catch {}
+try { db.exec('ALTER TABLE asignaciones ADD COLUMN externo INTEGER DEFAULT 0'); } catch {}   // 1 = ya se derivó por fuera: no se avisa más nada   // resumen de la charla (se reusa al reasignar)
 
 const st = {
   get: db.prepare('SELECT * FROM asignaciones WHERE session_id = ? AND jid = ?'),
   set: db.prepare(`INSERT INTO asignaciones (session_id, jid, vendedor, asignado_at, motivo, por, respondido_at, previos, agotado)
     VALUES (@session_id, @jid, @vendedor, @asignado_at, @motivo, @por, NULL, @previos, 0)
     ON CONFLICT(session_id, jid) DO UPDATE SET vendedor = excluded.vendedor, asignado_at = excluded.asignado_at, motivo = excluded.motivo,
-      por = excluded.por, respondido_at = NULL, previos = excluded.previos, agotado = 0`),
+      por = excluded.por, respondido_at = NULL, previos = excluded.previos, agotado = 0, externo = 0`),
+  // "Ya derivado por fuera": queda atendida, sin vendedor y sin avisos
+  externo: db.prepare(`INSERT INTO asignaciones (session_id, jid, vendedor, asignado_at, motivo, por, respondido_at, previos, agotado, externo)
+    VALUES (?, ?, NULL, ?, ?, 'externo', ?, '[]', 1, 1)
+    ON CONFLICT(session_id, jid) DO UPDATE SET vendedor = NULL, asignado_at = excluded.asignado_at, motivo = excluded.motivo, por = 'externo',
+      respondido_at = excluded.respondido_at, previos = '[]', agotado = 1, externo = 1`),
   del: db.prepare('DELETE FROM asignaciones WHERE session_id = ? AND jid = ?'),
   respondida: db.prepare('UPDATE asignaciones SET respondido_at = ? WHERE session_id = ? AND jid = ? AND respondido_at IS NULL'),
   // El vendedor le escribió al cliente desde SU celular (conectado al CRM): misma persona, otro número
@@ -120,6 +126,7 @@ function telVendedor(v) {
   return String(t).replace(/\D/g, '');
 }
 export function responsableDe(sid, jid) { return st.get.get(sid, jid) || null; }
+export function esExterno(sid, jid) { return !!st.get.get(sid, jid)?.externo; }
 export function puedeVer(vendedorSid, sid, jid) { const a = st.get.get(sid, jid); return !!(a && a.vendedor && a.vendedor === vendedorSid); }
 const URL_BASE = () => (process.env.PUBLIC_URL || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : 'https://arm-byabefer-production.up.railway.app')).replace(/\/$/, '');
 
@@ -253,6 +260,10 @@ export async function derivar(sid, jid, { motivo = '', por = 'manual', vendedor 
   if (!c.enabled && por !== 'manual') return { ok: false, apagado: true };
   if (!/@(s\.whatsapp\.net|lid)$/.test(jid)) throw new Error('Solo se pueden derivar chats con clientes (no grupos)');
   const prev = st.get.get(sid, jid);
+  if (prev?.externo && por !== 'manual') {   // ya lo derivaste por fuera: ARA/Laila no lo vuelven a repartir ni se avisa
+    console.log(`🔀 Derivación: ${jid.split('@')[0]} ya está derivado por fuera, no aviso nada`);
+    return { ok: false, externo: true };
+  }
   let v = null, extra = '';
   if (vendedor) {
     v = c.vendedores.find(x => x.sid === vendedor) || (q.getSession.get(vendedor) ? { sid: vendedor } : null);
@@ -278,6 +289,16 @@ export async function derivar(sid, jid, { motivo = '', por = 'manual', vendedor 
   }
   emitir(a, { de: prev?.vendedor || null, por });
   return { ok: true, vendedor: v?.sid || null, vendedor_nombre: v ? nombreSesion(v.sid) : null, mismo: !!extra };
+}
+
+export function marcarExterno(sid, jid, quien = '') {
+  if (!/@(s\.whatsapp\.net|lid)$/.test(jid)) throw new Error('Solo se pueden marcar chats con clientes (no grupos)');
+  const prev = st.get.get(sid, jid), t = now();
+  st.externo.run(sid, jid, t, 'Derivado por fuera' + (quien ? ' (' + quien + ')' : ''), t);
+  st.log.run(sid, jid, null, prev?.vendedor || null, 'externo' + (quien ? ':' + quien : ''), 'Derivado por fuera', t);
+  eventos.emit('asignacion', { ...st.get.get(sid, jid), vendedor_nombre: null, de: prev?.vendedor || null, por: 'externo' });
+  console.log(`🔀 Derivación: ${jid.split('@')[0]} marcado como derivado por fuera`);
+  return { ok: true };
 }
 
 export function quitar(sid, jid, quien = '') {

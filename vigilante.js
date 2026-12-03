@@ -78,7 +78,8 @@ export function esperando(c = getConfig()) {
       a.last_ts AS avisado_ts
     FROM chats c JOIN sessions s ON s.id = c.session_id
     LEFT JOIN vigilante_avisos a ON a.session_id = c.session_id AND a.jid = c.jid
-    WHERE c.last_from_me = 0 AND c.is_group = 0 AND c.last_ts BETWEEN ? AND ?
+    LEFT JOIN asignaciones x ON x.session_id = c.session_id AND x.jid = c.jid
+    WHERE c.last_from_me = 0 AND COALESCE(x.externo, 0) = 0 AND c.is_group = 0 AND c.last_ts BETWEEN ? AND ?
       AND (c.jid LIKE '%@s.whatsapp.net' OR c.jid LIKE '%@lid')
     ORDER BY c.last_ts ASC`).all(t - c.maxHoras * 3600, t - c.minutos * 60);
   return rows.filter(r => {

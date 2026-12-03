@@ -991,7 +991,7 @@ function connectSocket() {
   socket.on('refresh', () => loadChats());
   socket.on('message', ({ message, chat }) => {
     const i = S.chats.findIndex(c => c.session_id === chat.session_id && c.jid === chat.jid);
-    if (i >= 0) { const viejo = S.chats.splice(i, 1)[0]; if (chat.etapa === undefined) chat.etapa = viejo.etapa ?? null; if (chat.origen === undefined) Object.assign(chat, { origen: viejo.origen ?? null, origen_detalle: viejo.origen_detalle ?? null, origen_auto: viejo.origen_auto ?? 0 }); if (chat.vendedor === undefined) Object.assign(chat, { vendedor: viejo.vendedor ?? null, vendedor_nombre: viejo.vendedor_nombre ?? null, asignado_at: viejo.asignado_at ?? null, respondido_at: viejo.respondido_at ?? null }); }
+    if (i >= 0) { const viejo = S.chats.splice(i, 1)[0]; if (chat.etapa === undefined) chat.etapa = viejo.etapa ?? null; if (chat.origen === undefined) Object.assign(chat, { origen: viejo.origen ?? null, origen_detalle: viejo.origen_detalle ?? null, origen_auto: viejo.origen_auto ?? 0 }); if (chat.vendedor === undefined) Object.assign(chat, { vendedor: viejo.vendedor ?? null, vendedor_nombre: viejo.vendedor_nombre ?? null, asignado_at: viejo.asignado_at ?? null, respondido_at: viejo.respondido_at ?? null, externo: viejo.externo ?? 0 }); }
     if (message.from_me && !message.by_bot && chat.vendedor && !chat.respondido_at) chat.respondido_at = message.ts;
     chat.last_id = message.id; chat.last_status = message.status;
     if (document.body.classList.contains('board-open') && !chat.jid.endsWith('@g.us')) {
@@ -1059,7 +1059,7 @@ function connectSocket() {
   socket.on('origenes', ({ origenes }) => { O.origenes = origenes; if (S.active) renderOrigenSel(S.active); if (document.body.classList.contains('board-open')) { renderOrigenFiltro(); renderBoard(); } });
   socket.on('etapas', ({ etapas }) => { E.etapas = etapas; renderChats(); if (S.active) renderEtapaSel(S.active); if (document.body.classList.contains('board-open')) loadBoard(); });
   socket.on('asignacion', (d) => {
-    const campos = { vendedor: d.vendedor || null, vendedor_nombre: d.vendedor_nombre ?? d.chat?.vendedor_nombre ?? null, asignado_at: d.asignado_at || null, respondido_at: d.respondido_at || null };
+    const campos = { vendedor: d.vendedor || null, vendedor_nombre: d.vendedor_nombre ?? d.chat?.vendedor_nombre ?? null, asignado_at: d.asignado_at || null, respondido_at: d.respondido_at || null, externo: d.externo || 0 };
     for (const lista of [S.chats, B.chats]) {
       const i = lista.findIndex(x => x.session_id === d.session_id && x.jid === d.jid);
       if (i >= 0) { Object.assign(lista[i], campos); if (!enVista(lista[i])) lista.splice(i, 1); }
@@ -1198,6 +1198,7 @@ function renderChats() {
 // Etiqueta de derivación en la lista: a quién se le pasó (o "Derivada" si la ve el vendedor que la recibió)
 function asigTag(c) {
   if (!c.asignado_at) return '';
+  if (c.externo) return `<span class="tag asig" title="Ya derivado por fuera: no se avisa más nada de este chat">Derivado por fuera</span>`;
   if (!c.vendedor) return `<span class="tag asig esperando" title="Derivada, esperando que haya un vendedor disponible">Sin asignar</span>`;
   const mia = !S.me.admin && c.vendedor === S.me.session && c.session_id !== S.me.session;
   const txt = mia ? 'Derivada · ' + (c.session_name || '') : '→ ' + (c.vendedor_nombre || '');
@@ -1739,10 +1740,10 @@ function renderDeriv() {
   if (!c) return;
   const grupo = !/@(s\.whatsapp\.net|lid)$/.test(c.jid);
   b.hidden = grupo;
-  const lbl = c.vendedor ? 'Atiende: ' + (c.vendedor_nombre || '') : (c.asignado_at ? 'Sin asignar' : 'Derivar');
+  const lbl = c.externo ? 'Derivado por fuera' : c.vendedor ? 'Atiende: ' + (c.vendedor_nombre || '') : (c.asignado_at ? 'Sin asignar' : 'Derivar');
   $('#derivLbl').textContent = lbl;
-  b.className = 'pill ' + (c.vendedor ? 'deriv' + (c.respondido_at ? '' : ' esperando') : (c.asignado_at ? 'deriv esperando' : 'off'));
-  b.title = c.vendedor ? `Consulta derivada a ${c.vendedor_nombre || ''}${c.respondido_at ? ' (ya le contestaron)' : ' (todavía no le contestaron)'}. Tocá para cambiar.` : 'Derivar esta consulta a un vendedor';
+  b.className = 'pill ' + (c.externo ? 'deriv' : c.vendedor ? 'deriv' + (c.respondido_at ? '' : ' esperando') : (c.asignado_at ? 'deriv esperando' : 'off'));
+  b.title = c.externo ? 'Ya lo derivaste por fuera: no se avisa más nada de este chat. Tocá para cambiar.' : c.vendedor ? `Consulta derivada a ${c.vendedor_nombre || ''}${c.respondido_at ? ' (ya le contestaron)' : ' (todavía no le contestaron)'}. Tocá para cambiar.` : 'Derivar esta consulta a un vendedor';
   b.setAttribute('aria-label', lbl);
   marcarDesborde();
 }
@@ -1758,6 +1759,7 @@ $('#derivBtn').onclick = async (e) => {
     <button class="mi" role="menuitem" data-v=""><span class="ic">${icon('refresh')}Automático (por turno)</span></button>
     ${D.vendedores.length ? D.vendedores.map(v => `<button class="mi" role="menuitemradio" aria-checked="${c.vendedor === v.sid}" data-v="${v.sid}"><span class="vd ${v.ahora ? 'on' : ''}" aria-hidden="true"></span>${esc(v.nombre)}<small>${v.ahora ? 'disponible' : 'no disponible'}</small></button>`).join('')
       : `<div class="mi-h" style="text-transform:none;letter-spacing:0;font-weight:500">${S.me.admin ? 'Todavía no hay vendedores en la ronda: sumalos en Derivación.' : 'El administrador todavía no armó la ronda de vendedores.'}</div>`}
+    <div class="mi-sep" role="separator"></div><button class="mi" role="menuitemradio" aria-checked="${!!c.externo}" data-act="externo"><span class="ic">${icon('check')}Ya derivado (por fuera)</span><small>${c.externo ? 'marcado' : 'sin avisos'}</small></button>
     ${c.vendedor && !c.respondido_at ? `<div class="mi-sep" role="separator"></div><button class="mi" role="menuitem" data-act="atendida"><span class="ic">${icon('check')}Ya lo atendí por otro lado</span></button>` : ''}
     ${puedeQuitar ? `${c.vendedor && !c.respondido_at ? '' : '<div class="mi-sep" role="separator"></div>'}<button class="mi" role="menuitem" data-act="quitar"><span class="ic">${icon('x')}Quitar derivación</span></button>` : ''}`;
   m.hidden = false; $('#derivBtn').setAttribute('aria-expanded', 'true');
@@ -1773,6 +1775,7 @@ $('#derivMenu').addEventListener('click', async (e) => {
   const body = { session: c.session_id, jid: c.jid };
   try {
     if (it.dataset.act === 'quitar') { await api('/api/derivar/quitar', { method: 'POST', body }); toast('Listo: la consulta ya no está derivada'); return; }
+    if (it.dataset.act === 'externo') { if (c.externo) return; await api('/api/derivar/externo', { method: 'POST', body }); toast('✓ Marcado como derivado por fuera: no se avisa más nada de este chat'); return; }
     if (it.dataset.act === 'atendida') { await api('/api/derivar/atendida', { method: 'POST', body }); toast('✓ Marcada como atendida: no se reasigna'); return; }
     const r = await api('/api/derivar', { method: 'POST', body: { ...body, vendedor: it.dataset.v || null } });
     toast(r.vendedor ? `✓ Derivada a ${r.vendedor_nombre}${r.mismo ? ' (ya era su cliente)' : ''}` : 'Quedó sin asignar: no hay vendedores disponibles ahora. Se le pasa al primero que esté.');

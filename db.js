@@ -125,6 +125,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS asignaciones (
 try { db.exec('ALTER TABLE messages ADD COLUMN by_bot INTEGER DEFAULT 0'); } catch {}
 try { db.exec('ALTER TABLE leads ADD COLUMN visita TEXT'); } catch {}   // visita acordada sin hora exacta (día y mañana/tarde)
 try { db.exec('ALTER TABLE chat_bot ADD COLUMN recordado INTEGER DEFAULT 0'); } catch {} // ya le recordó al cliente que lo derivó
+try { db.exec('ALTER TABLE asignaciones ADD COLUMN externo INTEGER DEFAULT 0'); } catch {}   // ya derivado por fuera (sin avisos)
+try { db.exec('ALTER TABLE asignaciones ADD COLUMN resumen TEXT'); } catch {}
 try { db.exec('ALTER TABLE citas ADD COLUMN recordatorio INTEGER DEFAULT 0'); } catch {} // 0 pendiente, 1 enviado, -1 no corresponde
 
 export const q = {
@@ -167,7 +169,7 @@ export const q = {
       (SELECT o.origen FROM chat_origen o WHERE o.session_id = c.session_id AND o.jid = c.jid) AS origen,
       (SELECT o.detalle FROM chat_origen o WHERE o.session_id = c.session_id AND o.jid = c.jid) AS origen_detalle,
       (SELECT o.auto FROM chat_origen o WHERE o.session_id = c.session_id AND o.jid = c.jid) AS origen_auto,
-      a.vendedor, a.asignado_at, a.respondido_at, (SELECT sv.name FROM sessions sv WHERE sv.id = a.vendedor) AS vendedor_nombre
+      a.vendedor, a.asignado_at, a.respondido_at, a.externo, (SELECT sv.name FROM sessions sv WHERE sv.id = a.vendedor) AS vendedor_nombre
     FROM chats c
     JOIN sessions s ON s.id = c.session_id
     LEFT JOIN chat_bot b ON b.session_id = c.session_id AND b.jid = c.jid

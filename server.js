@@ -436,6 +436,13 @@ app.post('/api/derivar/quitar', guard, wrap(async (req, res) => {
   propio(req, session);          // el admin o el dueño del celular del chat (el vendedor derivado no se la puede sacar)
   res.json(derivacion.quitar(session, jid, quienEs(req)));
 }));
+// "Ya derivado por fuera": no se reparte ni se avisa más nada de este chat (se saca con "Quitar derivación")
+app.post('/api/derivar/externo', guard, wrap(async (req, res) => {
+  const { session, jid } = req.body || {};
+  chatPropio(req, session, jid);
+  if (!q.getChat.get(session, jid)) throw new Error('No existe ese chat');
+  res.json(derivacion.marcarExterno(session, jid, quienEs(req)));
+}));
 // El vendedor ya habló con el cliente por otro lado (llamada, su celular): frena la reasignación
 app.post('/api/derivar/atendida', guard, wrap(async (req, res) => {
   const { session, jid } = req.body || {};
@@ -470,7 +477,7 @@ const emitir = (ev, d) => {
   const sid = sidDe(ev, d);
   // Chat derivado a un vendedor de otro celular: también le llega a él, con los datos de la asignación
   const jid = sid && jidEv(d), asig = jid ? derivacion.responsableDe(sid, jid) : null;
-  if (asig && d?.chat && ev === 'message') Object.assign(d.chat, { vendedor: asig.vendedor, asignado_at: asig.asignado_at, respondido_at: asig.respondido_at, vendedor_nombre: asig.vendedor ? q.getSession.get(asig.vendedor)?.name : null });
+  if (asig && d?.chat && ev === 'message') Object.assign(d.chat, { vendedor: asig.vendedor, asignado_at: asig.asignado_at, respondido_at: asig.respondido_at, externo: asig.externo || 0, vendedor_nombre: asig.vendedor ? q.getSession.get(asig.vendedor)?.name : null });
   if (sid) { let r = io.to('admin').to('s:' + sid); if (asig?.vendedor && asig.vendedor !== sid) r = r.to('s:' + asig.vendedor); r.emit(ev, d); }
   else if (ev === 'citas' || ev === 'arasettings') io.emit(ev, d);   // avisos sin datos de clientes
   else io.to('admin').emit(ev, d);
@@ -488,7 +495,7 @@ derivacion.eventos.on('asignacion', (d) => {
   let r = io.to('admin').to('s:' + d.session_id);
   for (const v of [d.vendedor, d.de]) if (v) r = r.to('s:' + v);
   const chat = q.getChat.get(d.session_id, d.jid);
-  if (chat) d = { ...d, chat: { ...chat, session_name: q.getSession.get(d.session_id)?.name, vendedor: d.vendedor, vendedor_nombre: d.vendedor ? q.getSession.get(d.vendedor)?.name : null, asignado_at: d.asignado_at, respondido_at: d.respondido_at } };
+  if (chat) d = { ...d, chat: { ...chat, session_name: q.getSession.get(d.session_id)?.name, vendedor: d.vendedor, vendedor_nombre: d.vendedor ? q.getSession.get(d.vendedor)?.name : null, asignado_at: d.asignado_at, respondido_at: d.respondido_at, externo: d.externo || 0 } };
   r.emit('asignacion', d);
 });
 derivacion.eventos.on('config', () => io.emit('derivacion', {}));

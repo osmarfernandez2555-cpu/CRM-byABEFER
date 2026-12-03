@@ -1119,6 +1119,10 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       return { ok: true };
     }
     if (name === 'derivar_a_humano') {
+      if (!simulate && derivacion.esExterno(sid, jid)) {   // ya lo derivaste por fuera: sin avisos ni nueva derivación
+        q.setBot.run({ session_id: sid, jid, paused_until: now() + Math.round(s.handoffHours * 3600), needs_human: 0, reason: String(input.motivo || '').slice(0, 300) });
+        return { ok: true, instruccion: 'Este cliente ya está con un asesor de Tutu que le escribe desde su WhatsApp. Decile que su asesor lo contacta a la brevedad y no sigas la conversación.' };
+      }
       if (simulate) return { ok: true, simulado: true, instruccion: 'Avisale al cliente que un asesor le escribe a la brevedad.' };
       q.setBot.run({ session_id: sid, jid, paused_until: now() + Math.round(s.handoffHours * 3600), needs_human: 1, reason: String(input.motivo || '').slice(0, 300) });
       this.emit('bot', { session_id: sid, jid, ...q.getBot.get(sid, jid), alerta: true, telefono: ctx.telefono, nombre: ctx.nombreWa });
@@ -1193,7 +1197,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     if (m.ts < now() - 600) return;          // mensajes viejos que llegan al reconectar
     if (!this.canReply(sid, jid)) return;
     const bh = q.getBot.get(sid, jid);
-    if (bh?.needs_human && bh.paused_until <= now()) {
+    if (bh?.needs_human && bh.paused_until <= now() && !derivacion.esExterno(sid, jid)) {
       const key = sid + '|' + jid + '|' + bh.paused_until;
       this._avisados = this._avisados || new Set();
       if (!this._avisados.has(key)) {
