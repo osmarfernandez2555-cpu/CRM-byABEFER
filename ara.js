@@ -730,7 +730,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       contents,
       tools: tools.length ? [{ functionDeclarations: tools.map(t => ({ name: t.name, description: t.description, parameters: t.input_schema })) }] : undefined,
       toolConfig: tools.length && sinLlamar ? { functionCallingConfig: { mode: 'NONE' } } : undefined,
-      generationConfig: { maxOutputTokens: 4096, temperature: 0.7 },
+      generationConfig: { maxOutputTokens: 16384, temperature: 0.7 },
     };
     const base = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
     const res = await fetch(`${base}/models/${encodeURIComponent(id)}:generateContent`, {
@@ -740,6 +740,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     if (!res.ok) throw new Error(`Gemini ${id} (${res.status}): ${d?.error?.message || 'error'}`);
     const cand = d.candidates?.[0];
     if (!cand) throw new Error('Gemini no respondió' + (d.promptFeedback?.blockReason ? ` (bloqueado: ${d.promptFeedback.blockReason})` : ''));
+    if (cand.finishReason === 'MAX_TOKENS') console.warn(`⚠️ Gemini ${id} cortó la respuesta por largo (MAX_TOKENS)`);
     const raw = cand.content?.parts || [];
     const content = [];
     raw.forEach((p, i) => {
@@ -1231,6 +1232,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
         derivado: deriv ? { motivo: deriv.reason || 'sin detalle', recordado: !!deriv.recordado } : null };
       await wa.typing(sid, jid, true, voz ? 'recording' : 'composing');
       let { text, actions } = await this.runAgent(ctx, history, false);
+      text = completarLinks(text);
       // Derivado: si le recordó que ya lo pasó con un asesor, no se lo vuelve a decir (una sola vez por derivación)
       if (deriv && /\[RECORDATORIO\]/i.test(text || '')) {
         text = text.replace(/\[RECORDATORIO\]\s*/gi, '').trim();
@@ -1400,7 +1402,8 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     }
     while (turns.length && turns[0].role !== 'user') turns.shift();
     if (!turns.length || turns.at(-1).role !== 'user') throw new Error('Escribí un mensaje como cliente');
-    const { text, actions } = await this.runAgent({ sid: 'sim', jid: 'sim', voz, agente: agente === 'laila' ? 'laila' : 'ara', telefono: '+5493510000000', nombreWa: 'Cliente de prueba' }, turns, true);
+    let { text, actions } = await this.runAgent({ sid: 'sim', jid: 'sim', voz, agente: agente === 'laila' ? 'laila' : 'ara', telefono: '+5493510000000', nombreWa: 'Cliente de prueba' }, turns, true);
+    text = completarLinks(text);
     const silent = !text || text.includes('[SILENCIO]');
     if (!silent && voz) {
       const { hablado, links } = splitVoice(text);
@@ -1426,6 +1429,18 @@ function habilidadesTexto(skills) {
   if (!on.length) return '';
   return '=== HABILIDADES DE VENTA (aplicalas en cada conversación) ===\n\n'
     + on.map(x => `### ${x.nombre}\n${x.texto.trim()}`).join('\n\n') + '\n\n';
+}
+
+// Si la IA corta el link de Tutu Market (p. ej. "https://tutu-market-bytut"), lo completa con el link bien escrito
+export function completarLinks(text) {
+  if (!text) return text;
+  const base = String(getSettings().marketUrl || 'https://tutu-market-bytutumatch.up.railway.app').replace(/\/+$/, '');
+  const limpio = (u) => u.replace(/^https?:\/\//i, '').toLowerCase();
+  return String(text).replace(/(?:https?:\/\/)?tutu-market[^\s)\]>"']*/gi, (u) => {
+    const sinFin = u.replace(/[.,;:!?…]+$/, ''), fin = u.slice(sinFin.length);
+    if (limpio(sinFin).startsWith(limpio(base) + '/')) return 'https://' + limpio(base).split('/')[0] + sinFin.replace(/^https?:\/\/[^/]+/i, '') + fin;  // link completo (con ?auto=...)
+    return base + '/' + fin;                                   // cortado o mal escrito: va el link del market
+  });
 }
 
 // Separa lo que se dice en voz alta de los links (que van escritos)

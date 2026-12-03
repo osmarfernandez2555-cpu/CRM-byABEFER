@@ -9,6 +9,7 @@
 //   RUTHINA_SYNC=0  apaga todo esto
 import db, { q } from './db.js';
 import { EventEmitter } from 'events';
+import { agenteDe } from './agentes.js';
 export const eventos = new EventEmitter();
 
 db.exec(`CREATE TABLE IF NOT EXISTS ruthina_envios (
@@ -30,17 +31,19 @@ const soloNum = (v) => {
   return String(/mill|palo/.test(t) && n > 0 && n < 10000 ? n * 1000000 : n || '');   // "5 millones" -> 5000000
 };
 
-// ARA solo trabaja en los celulares elegidos en el panel (vacío = todos): la misma regla vale para las fotos
-function sesionDeAra(sid) {
+// Las fotos de los autos las sube LAILA (Tutu Match), no ARA: solo se suben las de los celulares de Laila
+function sesionDeAra(sid) { return agenteDe(sid) === 'laila'; }
+// Para cargar compradores en Ruthina: cualquier celular donde trabaje ARA o Laila (como antes)
+function sesionConAgente(sid) {
   let s = {}; try { s = JSON.parse(q.getSetting.get('ara')?.value || '{}'); } catch {}
-  return !s.sessions?.length || s.sessions.includes(sid);
+  return !s.sessions?.length || s.sessions.includes(sid) || agenteDe(sid) === 'laila';
 }
 
 // Qué significa cada resultado (se muestra debajo de la foto en el panel)
 const DETALLE = {
   ok: 'Publicada en Tutu Market', revisar: 'En revisión manual en Tutu Market', pendiente: 'Subida, la está revisando la IA de Tutu Market',
   repetida: 'Ya estaba subida', movida: 'Pasada al auto que corresponde', tope: 'Ese cliente ya tiene 15 fotos (tope)', filtrada: 'Tutu Market la descartó: no es un vehículo',
-  apagado: 'No se sube: ARA no trabaja en este celular (o RUTHINA_SYNC=0)', sin_telefono: 'No se sube: chat sin número de teléfono',
+  apagado: 'No se sube: Laila no trabaja en este celular (o RUTHINA_SYNC=0)', sin_telefono: 'No se sube: chat sin número de teléfono',
   falta_clave: 'No se sube: falta la variable MARKET_KEY en Railway', formato: 'No se sube: formato de imagen no admitido',
 };
 function registrar(sid, jid, msgId, res) {
@@ -210,7 +213,7 @@ async function barridoLeads() {
     const atendidos = db.prepare(`SELECT DISTINCT session_id, jid FROM messages WHERE by_bot = 1 AND ts > ? AND jid LIKE '%@s.whatsapp.net'`).all(desde);
     let n = 0;
     for (const { session_id: sid, jid } of atendidos) {
-      if (!sesionDeAra(sid)) continue;
+      if (!sesionConAgente(sid)) continue;
       const lead = q.getLead.get(sid, jid);
       if (!lead || !(/compra|financ/i.test(lead.interes || '') || String(lead.vehiculo_interes || '').trim())) continue;   // solo compradores
       const env = db.prepare('SELECT updated_at FROM ruthina_envios WHERE session_id=? AND jid=? AND tipo=?').get(sid, jid, 'compra');
