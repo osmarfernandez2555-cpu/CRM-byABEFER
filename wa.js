@@ -1,6 +1,6 @@
 // Gestor de celulares conectados a WhatsApp (Baileys, multi-dispositivo: el celular queda como "dispositivo vinculado").
 import makeWASocket, {
-  useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, downloadMediaMessage,
+  useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, fetchLatestWaWebVersion, downloadMediaMessage,
   getContentType, normalizeMessageContent, BufferJSON, jidNormalizedUser, Browsers, generateMessageIDV2,
 } from 'baileys';
 import { EventEmitter } from 'events';
@@ -69,6 +69,34 @@ function parseContent(message) {
   }
 }
 
+// ---------- Versión de WhatsApp Web ----------
+// WhatsApp rechaza (error 405) las versiones viejas de WhatsApp Web. La que trae Baileys de fábrica, y la que publica
+// en GitHub, a veces quedan atrás (pasó el 1/12/2026: todos los celulares quedaron en "Conectando…").
+// Por eso: primero la versión real de web.whatsapp.com, después la de Baileys, y si ninguna responde, la última que anduvo.
+// Todo con tiempo límite: antes, si GitHub no respondía, el celular quedaba "Conectando…" para siempre.
+const VERSION_RESPALDO = [2, 3000, 1056491763];   // aceptada por WhatsApp en diciembre 2026 (la de Baileys 7.1.0)
+let versionOk = null, versionAt = 0;
+const conLimite = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+async function versionWA(forzar = false) {
+  if (!forzar && versionOk && Date.now() - versionAt < 6 * 3600 * 1000) return versionOk;
+  for (const [nombre, f] of [['web.whatsapp.com', fetchLatestWaWebVersion], ['Baileys', fetchLatestBaileysVersion]]) {
+    const r = await conLimite(f({ signal: AbortSignal.timeout(8000) }).catch(() => null), 10000);
+    if (r?.isLatest && Array.isArray(r.version)) {
+      if (versionOk?.join('.') !== r.version.join('.')) console.log(`📶 WhatsApp Web ${r.version.join('.')} (de ${nombre})`);
+      versionOk = r.version; versionAt = Date.now();
+      try { q.setSetting.run('wa_version', JSON.stringify(r.version)); } catch {}
+      return versionOk;
+    }
+    console.warn(`📶 No pude leer la versión de WhatsApp Web de ${nombre}:`, String(r?.error?.message || r?.error || 'sin respuesta'));
+  }
+  if (process.env.WA_VERSION) return process.env.WA_VERSION.split(/[.,]/).map(Number);
+  if (versionOk) return versionOk;
+  try { const g = JSON.parse(q.getSetting.get('wa_version')?.value || 'null'); if (Array.isArray(g) && g[2] >= VERSION_RESPALDO[2]) return (versionOk = g); } catch {}
+  // Nunca la de fábrica de esta versión de Baileys (2.3000.1043857760): WhatsApp la rechaza desde el 1/12/2026
+  return VERSION_RESPALDO;
+}
+const CONECTANDO_MAX = 90 * 1000;   // si en 90 s no conecta ni muestra QR, se corta y se vuelve a intentar
+
 class WAManager extends EventEmitter {
   constructor() {
     super();
@@ -115,13 +143,21 @@ class WAManager extends EventEmitter {
     if (this.canal(id)) throw new Error('Las cuentas de Instagram y Facebook se reconectan desde Celulares → Redes sociales');
     const old = this.sessions.get(id);
     if (old?.sock && ['connecting', 'qr', 'open'].includes(old.status)) {
-      if (!pairPhone) return;
+      // Un "Conectando…" trabado (más de 90 s) no frena: se corta y se arranca de nuevo
+      const trabado = old.status === 'connecting' && Date.now() - (old.desde || 0) > CONECTANDO_MAX;
+      if (!pairPhone && !trabado) return;
       old.stopping = true; try { old.sock.end(undefined); } catch {}
     }
+    if (this.arrancando?.has(id)) return;      // ya hay un arranque en curso para este celular
+    (this.arrancando ||= new Set()).add(id);
+    try { return await this._start(id, { pairPhone, fallos: old?.fallos || 0, versionVieja: old?.versionVieja }); }
+    finally { this.arrancando.delete(id); }
+  }
+
+  async _start(id, { pairPhone, fallos = 0, versionVieja = false } = {}) {
     const authDir = path.join(DATA_DIR, 'auth', id);
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
-    let version;
-    try { version = (await fetchLatestBaileysVersion()).version; } catch {}
+    const version = await versionWA(versionVieja);
 
     const sock = makeWASocket({
       version, auth: state, logger,
@@ -135,9 +171,17 @@ class WAManager extends EventEmitter {
       },
     });
 
-    const s = { sock, status: 'connecting', qr: null, pairingCode: null, qrCount: 0, stopping: false, pairPhone };
+    const s = { sock, status: 'connecting', qr: null, pairingCode: null, qrCount: 0, stopping: false, pairPhone, desde: Date.now(), fallos };
     this.sessions.set(id, s);
     this.emitState(id);
+    // Vigía: si no conecta ni pide QR en 90 s, se corta y se reintenta (antes quedaba "Conectando…" para siempre)
+    s.vigia = setTimeout(() => {
+      if (this.sessions.get(id) !== s || s.stopping || s.status === 'open' || s.status === 'qr') return;
+      console.warn(`📶 ${q.getSession.get(id)?.name || id}: 90 s sin conectar, reintento`);
+      s.stopping = true; try { sock.end(undefined); } catch {}
+      s.status = 'reconnecting'; s.fallos++;
+      this.start(id).catch(e => logger.error(e));
+    }, CONECTANDO_MAX);
 
     sock.ev.on('creds.update', saveCreds);
 
@@ -160,6 +204,7 @@ class WAManager extends EventEmitter {
         this.emitState(id);
       }
       if (u.connection === 'open') {
+        clearTimeout(s.vigia); s.fallos = 0; s.versionVieja = false;
         s.status = 'open'; s.qr = null; s.pairingCode = null; s.qrCount = 0; s.pairPhone = null;
         const phone = sock.user?.id ? jidNormalizedUser(sock.user.id).split('@')[0] : null;
         if (phone) q.setSessionPhone.run(phone, id);
@@ -171,14 +216,20 @@ class WAManager extends EventEmitter {
       if (u.connection === 'close') {
         const code = u.lastDisconnect?.error?.output?.statusCode;
         s.qr = null; s.pairingCode = null;
+        clearTimeout(s.vigia);
         if (code === DisconnectReason.loggedOut) {
           s.status = 'logged_out';
           fs.rmSync(authDir, { recursive: true, force: true });
           this.emitState(id);
         } else {
-          s.status = 'connecting';
+          s.status = 'connecting'; s.desde = Date.now();
           this.emitState(id);
-          const delay = code === DisconnectReason.restartRequired ? 500 : 3000;
+          // 405 = WhatsApp no acepta esta versión de WhatsApp Web: la próxima vez se busca la versión nueva sí o sí
+          if (code === 405) s.versionVieja = true;
+          s.fallos = (s.fallos || 0) + 1;
+          console.warn(`📶 ${q.getSession.get(id)?.name || id}: se cortó (código ${code ?? '—'}), reintento ${s.fallos}`);
+          // Reintentos cada vez más espaciados (3 s, 6 s, 12 s… hasta 2 min) para no parecer un robot desesperado
+          const delay = code === DisconnectReason.restartRequired ? 500 : Math.min(120000, 3000 * 2 ** Math.min(s.fallos - 1, 6));
           setTimeout(() => { if (this.sessions.get(id) === s && !s.stopping) { s.status = 'reconnecting'; this.start(id).catch(e => logger.error(e)); } }, delay);
         }
       }
