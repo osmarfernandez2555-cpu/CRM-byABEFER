@@ -17,6 +17,7 @@ import * as ruthinaSync from './ruthina-sync.js';
 import * as derivacion from './derivacion.js';
 import * as social from './social.js';
 import * as recontacto from './recontacto.js';
+import * as kommo from './kommo.js';
 import fs from 'fs';
 import * as vigilante from './vigilante.js';
 import * as tareas from './tareas.js';
@@ -490,6 +491,15 @@ app.post('/api/meta/privado', guard, wrap(async (req, res) => {
   chatPropio(req, session, jid);
   if (!String(text || '').trim()) throw new Error('Escribí el mensaje');
   res.json(await social.responderPrivado(session, jid, String(text).trim()));
+}));
+
+// ---------- Kommo: aviso de derivación (ClikData) ----------
+app.get('/api/kommo', soloAdmin, (req, res) => res.json(kommo.estado()));
+// Mandar el aviso a mano desde un chat (por si el bot no lo mandó)
+app.post('/api/kommo/avisar', soloAdmin, wrap(async (req, res) => {
+  const { session, jid } = req.body || {};
+  if (!q.getChat.get(session, jid)) throw new Error('No existe ese chat');
+  res.json(await kommo.avisarDerivacion(session, jid, { motivo: 'Derivado a mano desde el ARM' }));
 }));
 
 // ---------- Recontacto (cuando el cliente deja de contestarle a ARA/Laila) ----------

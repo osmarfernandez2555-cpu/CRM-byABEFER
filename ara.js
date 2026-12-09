@@ -14,6 +14,7 @@ import { agenteDe, TUTU_MATCH_NUMERO } from './agentes.js';
 import * as derivacion from './derivacion.js';
 import * as embudo from './embudo.js';
 import * as recontacto from './recontacto.js';
+import * as kommo from './kommo.js';
 export { DEFAULT_SKILLS };
 
 const TZ = 'America/Argentina/Cordoba';
@@ -983,6 +984,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       const cita = q.getCita.get(r.lastInsertRowid);
       this.emit('cita', { ...cita, session_name: q.getSession.get(sid)?.name });
       ruthina.marcarListo(sid, jid, 'Visita agendada', ctx.nombreWa).catch(() => {});   // lead cerrado: recién ahora pasa a Ruthina (con la cita)
+      kommo.avisarDerivacion(sid, jid, { motivo: 'Visita agendada: ' + input.fecha + ' ' + input.hora, nombre: ctx.nombreWa }).catch(() => {});   // señal a Kommo: lead trabajado
       return { ok: true, cita_id: cita.id, mensaje: 'Cita registrada', ubicacion_google_maps: s.mapsUrl || undefined };
     }
     if (name === 'marcar_perdido') {
@@ -1109,6 +1111,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       db.prepare('UPDATE leads SET visita = ? WHERE session_id = ? AND jid = ?').run(`${dia}por la ${franja}`, sid, jid);
       this.emit('lead', { session_id: sid, jid });
       ruthina.marcarListo(sid, jid, 'Visita anotada', ctx.nombreWa).catch(() => {});   // lead cerrado: pasa a Ruthina (tarjeta en Visita)
+      kommo.avisarDerivacion(sid, jid, { motivo: 'Visita anotada', nombre: ctx.nombreWa }).catch(() => {});   // señal a Kommo: lead trabajado
       return { ok: true, mensaje: 'Visita anotada', instruccion: 'Confirmale al cliente que lo esperás ' + (dia ? 'ese día ' : '') + 'por la ' + franja + ' en el Polo 52 y que un asesor lo recibe.' };
     }
     if (name === 'cancelar_cita') {
@@ -1167,6 +1170,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       // Repartir la consulta a un vendedor (por turno entre los disponibles, o el mismo que ya lo atendía)
       derivacion.derivar(sid, jid, { motivo: input.motivo, por: ctx.agente || 'ara' }).catch(e => console.error('🔀 Derivación:', e.message));
       ruthina.marcarListo(sid, jid, 'Derivado a un asesor', ctx.nombreWa).catch(() => {});   // lead cerrado: pasa a Ruthina
+      kommo.avisarDerivacion(sid, jid, { motivo: input.motivo, nombre: ctx.nombreWa }).catch(() => {});   // señal a Kommo: mueve el lead a la columna de la línea
       // Y avisarle al administrador por WhatsApp (anda aunque la derivación esté en pausa)
       derivacion.avisarConsultaAdmin(sid, jid, { motivo: input.motivo, agente: ctx.agente || 'ara' }).catch(e => console.error('🙋 Aviso admin:', e.message));
       return { ok: true, instruccion: 'Avisale al cliente que un asesor de Tutu le va a escribir a la brevedad desde su WhatsApp (otro número), así lo agenda. Después de esto no sigas la conversación.' };

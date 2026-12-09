@@ -116,7 +116,7 @@ export async function cargarAutoAStock({ stockId, tel, nombre, marca, modelo, ve
 }
 
 // Datos que ARA ya juntó de este cliente: DNI y resultado del crédito (titular y segundo DNI) y la cita agendada.
-function datosCompletos(sid, jid) {
+export function datosCompletos(sid, jid) {
   const out = { dniTitular: '', sexo: '', garante: null, lineas: [], visita: '' };
   try {
     const filas = db.prepare('SELECT * FROM creditos WHERE session_id=? AND jid=? ORDER BY id DESC').all(sid, jid);

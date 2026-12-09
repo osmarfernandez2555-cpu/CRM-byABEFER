@@ -765,6 +765,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
       <div><b style="font-size:13px">Vendedores en la ronda</b> <span class="small">· el orden de la lista es el orden del turno</span><div class="dv-tabla" id="dvVend" style="margin-top:8px"></div></div>
       <div id="dvInfo" class="small" aria-live="polite"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="dvSave">Guardar</button></div>
+      <div class="redes" id="dvKommo" style="margin:0"></div>
       <div><b style="font-size:13px">Consultas derivadas (últimas 48 h)</b><div id="dvList" style="margin-top:6px;display:grid;gap:6px"></div></div>
     </div>
   </div>
@@ -2016,7 +2017,16 @@ async function openDeriv() {
     try { await api('/api/derivacion', { method: 'PUT', body: { pausadoHasta: dias ? base + dias * 86400000 : null } }); toast(dias ? '⏸️ Derivación en pausa' : '▶️ Derivación reanudada'); openDeriv(); } catch (e) { toast('✗ ' + e.message); }
   });
   $('#dvInfo').textContent = (d.enHorario ? 'Ahora está en horario de la ronda.' : 'Ahora está fuera del horario de la ronda: las consultas quedan sin asignar hasta que haya alguien.') + (d.vendedores.length ? '' : ' Marcá al menos un vendedor para que se repartan las consultas.');
-  dvLista();
+  dvLista(); dvKommo();
+}
+async function dvKommo() {
+  const box = $('#dvKommo');
+  try {
+    const k = await api('/api/kommo');
+    const est = (l) => k.lineas[l] ? '<span class="ok">lista</span>' : `<span class="bad">falta la variable KOMMO_CLAVE_${l.toUpperCase()}</span>`;
+    box.innerHTML = `<b>📨 Aviso a Kommo</b><span class="small">Cuando ARA o Laila terminan de trabajar un lead (lo derivan a un asesor o dejan la visita agendada) se avisa a Kommo, que mueve el lead a la columna de la línea y le asigna el comercial. Línea ARA: ${est('ara')} · Línea Laila: ${est('laila')}</span>
+      ${k.avisos.length ? `<div style="display:grid;gap:3px">${k.avisos.slice(0, 12).map(a => `<span class="small">${new Date(a.at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${esc(a.name || a.telefono || '')} · ${esc(a.linea)} · ${a.ok ? `<span class="ok">${esc(a.accion)}${a.lead_id ? ' (lead ' + esc(a.lead_id) + ')' : ''}</span>` : `<span class="bad">${esc(a.error || 'error')}</span>`}</span>`).join('')}</div>` : '<span class="small">Todavía no se mandó ningún aviso.</span>'}`;
+  } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
 }
 async function dvLista() {
   const box = $('#dvList'); box.innerHTML = '<span class="small">Cargando…</span>';

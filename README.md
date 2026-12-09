@@ -71,6 +71,12 @@ Reglas automáticas:
 - Nunca responde en grupos.
 
 
+## 📨 Aviso de derivación a Kommo (ClikData)
+
+- Cuando ARA o Laila terminan de trabajar un lead (lo derivan a un asesor o dejan la visita agendada/anotada), el ARM hace un POST al webhook de ClikData y Kommo mueve el lead a la columna de la línea (`ara` o `laila`) y le asigna el comercial. La nota lleva todo lo que el bot le tomó al cliente.
+- Variables en Railway: `KOMMO_CLAVE_ARA` y `KOMMO_CLAVE_LAILA` (las entrega ClikData, una por línea). Opcionales: `KOMMO_WEBHOOK_URL`, `KOMMO_EMPRESA`.
+- El estado y los últimos avisos se ven en Derivación.
+
 ## 🔁 Recontacto y cierre de leads (ARA y Laila)
 
 - Antes de cerrar (visita o asesor) ARA y Laila juntan todo: compra o venta, qué auto, cómo paga (contado / financiado / permuta). Si financia, califican el DNI e insisten hasta 5 DNI; si ninguno califica, el lead pasa a **Perdido** ("No califica").
