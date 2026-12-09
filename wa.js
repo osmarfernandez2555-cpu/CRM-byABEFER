@@ -150,13 +150,18 @@ class WAManager extends EventEmitter {
     const u = l[l.length - 1] || null;
     const nd = (this.noDescifrados?.get(id) || []).filter(t => t > hora);
     const raros = l.filter(c => c.at > hora && !CORTES_NORMALES.has(c.code));
+    // Último mensaje que le entró (de cualquiera): si hace mucho y figura conectado, puede estar "sordo"
+    const ultEnt = q.getSetting ? (db.prepare('SELECT MAX(ts) AS ts FROM messages WHERE session_id = ? AND from_me = 0').get(id)?.ts || 0) : 0;
+    const horasSin = ultEnt ? Math.floor((Date.now() / 1000 - ultEnt) / 3600) : null;
     let aviso = null;
     if (nd.length >= 3) aviso = `Llegaron ${nd.length} mensajes en la última hora que no se pudieron leer: la vinculación está dañada, hay que volver a vincular.`;
     else if (u && u.code === 440 && l.filter(c => c.code === 440 && c.at > hora).length >= 2) aviso = MOTIVOS[440] + '. Si este número está vinculado en otro servidor o app con la misma sesión, cerralo ahí.';
+    else if (this.sessions.get(id)?.status === 'open' && horasSin !== null && horasSin >= 12)
+      aviso = `No le entra ningún mensaje desde hace ${horasSin >= 48 ? Math.floor(horasSin / 24) + ' días' : horasSin + ' h'}. Si en el celular sí hay mensajes nuevos, tocá Volver a vincular.`;
     else if (raros.length >= 3) aviso = `Se cortó ${raros.length} veces en la última hora. Último motivo: ${MOTIVOS[u?.code] || 'código ' + (u?.code ?? 'desconocido')}.`;
     return {
       ultimoCorte: u ? { code: u.code, at: u.at, motivo: MOTIVOS[u.code] || (u.code ? 'Código ' + u.code : 'Se cortó la conexión') } : null,
-      cortesHora: l.filter(c => c.at > hora).length, noDescifrados: nd.length, aviso,
+      cortesHora: l.filter(c => c.at > hora).length, noDescifrados: nd.length, aviso, ultimoEntrante: ultEnt ? ultEnt * 1000 : null,
     };
   }
   list() { return q.listSessions.all().map(r => this.state(r.id)); }

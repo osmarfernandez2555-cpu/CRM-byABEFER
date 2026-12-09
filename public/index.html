@@ -1613,10 +1613,11 @@ function diagHtml(s) {
   if (s.red) return '';
   const p = [];
   if (s.aviso) p.push(`<span class="bad" style="font-weight:700">${esc(s.aviso)}</span>`);
+  if (s.ultimoEntrante && s.status === 'open') p.push(`Último mensaje recibido: ${esc(hace(s.ultimoEntrante))}`);
   if (s.ultimoCorte) p.push(`Último corte: ${esc(hace(s.ultimoCorte.at))} — ${esc(s.ultimoCorte.motivo)}${s.cortesHora > 1 ? ` · ${s.cortesHora} cortes en la última hora` : ''}`);
   return p.length ? `<span class="small" style="display:block;margin-top:4px;line-height:1.4">${p.join('<br>')}</span>` : '';
 }
-function hace(ms) { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : `hace ${Math.floor(m / 60)} h ${m % 60} min`; }
+function hace(ms) { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : m < 2880 ? `hace ${Math.floor(m / 60)} h ${m % 60} min` : `hace ${Math.floor(m / 1440)} días`; }
 function openSessModal() { $('#sessModal').classList.remove('hidden'); renderSessModal(); renderRedes(); }
 // Bloque "Redes sociales": conectar Instagram y Facebook con el login oficial de Meta
 async function renderRedes() {
@@ -1650,7 +1651,7 @@ function renderSessModal() {
       <div class="sess-actions">
         ${s.red ? (s.status !== 'open' ? `<a class="btn sm" href="/api/meta/conectar">Reconectar</a>` : '') : ['idle', 'logged_out'].includes(s.status) ? `<button class="btn sm" data-a="connect">Conectar (QR)</button><button class="btn sm ghost" data-a="pair">Conectar con código</button>` : ''}
         ${!s.red && s.status === 'open' ? `<button class="btn sm ghost" data-a="restart">Reiniciar</button>` : ''}
-        ${!s.red && !['idle', 'logged_out', 'qr'].includes(s.status) && (s.sordo || s.aviso || s.cortesHora >= 3) ? `<button class="btn sm" data-a="relink">Volver a vincular</button>` : ''}
+        ${!s.red && !['idle', 'logged_out', 'qr'].includes(s.status) ? `<button class="btn sm ${s.sordo || s.aviso || s.cortesHora >= 3 ? '' : 'ghost'}" data-a="relink">Volver a vincular</button>` : ''}
         ${!s.red && ['open', 'qr', 'connecting', 'reconnecting'].includes(s.status) ? `<button class="btn sm ghost" data-a="logout">Desconectar</button>` : ''}
         <button class="btn sm ghost" data-a="rename">Renombrar</button>
         <button class="btn sm danger" data-a="delete">Eliminar</button>
