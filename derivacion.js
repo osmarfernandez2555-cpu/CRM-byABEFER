@@ -313,10 +313,10 @@ export async function avisarConsultaAdmin(sid, jid, { motivo = '', agente = 'ara
     motivo ? `📝 ${String(motivo).slice(0, 400)}` : '',
     f.busca ? `🚗 Busca: ${f.busca.slice(0, 200)}` : '', f.permuta ? `🔁 Entrega: ${f.permuta.slice(0, 150)}` : '',
     f.pago ? `💵 Pago: ${f.pago}` : '', f.credito ? `💳 Crédito: ${String(f.credito).slice(0, 120)}` : '',
+    f.ultimo ? `💬 «${String(f.ultimo).replace(/\s+/g, ' ').slice(0, 160)}»` : '',
   ].filter(Boolean);
-  const resumen = await resumenConversacion(sid, jid, { forzar: true }).catch(() => '');
-  const pie = [f.tel ? `👉 Escribile: ${waLink(f.tel)}` : '', `🔗 Toda la conversación: ${linkConversacion(sid, jid)}`, `🖥️ Abrir en el ARM: ${URL_BASE()}/#chat=${encodeURIComponent(sid + '|' + jid)}`].filter(Boolean);
-  const ok = await avisar(c.avisarAdminTel || '3704415138', l.slice(0, 4).join('\n') + '\n\n' + (resumen || l.slice(4).join('\n')) + '\n\n' + pie.join('\n'));
+  const pie = [f.tel ? `👉 Escribile: ${waLink(f.tel)}` : '', `🖥️ Ver el chat: ${URL_BASE()}/#chat=${encodeURIComponent(sid + '|' + jid)}`].filter(Boolean);
+  const ok = await avisar(c.avisarAdminTel || '3704415138', l.join('\n') + '\n\n' + pie.join('\n'));
   if (ok) console.log(`🙋 Aviso al admin: ${f.nombre || jid.split('@')[0]} quiere un asesor (${nombreSesion(sid)})`);
   return ok;
 }
