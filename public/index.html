@@ -721,6 +721,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
     <div class="box-head"><h3>Derivación de consultas</h3><button type="button" class="c-btn" data-close aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button></div>
     <div class="box-body" style="display:grid;gap:14px">
       <p style="margin:0;color:var(--muted)">El cliente sigue escribiendo al mismo número. Cuando ARA o Laila derivan (o alguien toca <b>Derivar</b> en el chat), la consulta se reparte por turno entre los vendedores disponibles: le aparece en su CRM para contestar desde ese número y le llega un WhatsApp con la ficha. Si el cliente ya tenía vendedor, vuelve con el mismo.</p>
+      <div id="dvPausa" class="redes" style="margin:0"></div>
       <label class="checks"><input type="checkbox" id="dvOn"> <b>Repartir las consultas que derivan ARA y Laila</b></label>
       <div class="grid2">
         <label>Recordarle al vendedor si no contesta en (minutos)<input class="inp" id="dvSla" type="number" min="3" max="240" inputmode="numeric"></label>
@@ -1923,6 +1924,14 @@ async function openDeriv() {
       </div></div>`;
   }).join('') || '<span class="small">No hay celulares conectados.</span>';
   $('#dvVend').querySelectorAll('[data-k="en"]').forEach(ch => ch.onchange = () => ch.closest('.dv-v').classList.toggle('fuera', !ch.checked));
+  const fp = d.pausadoHasta ? new Date(d.pausadoHasta).toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  $('#dvPausa').innerHTML = d.pausada
+    ? `<b>⏸️ Derivación en pausa hasta el ${esc(fp)}</b><span class="small">ARA y Laila no reparten consultas, no se mandan avisos ni recordatorios a los vendedores y no se reasigna nada. El ARM queda solo para mirar. Derivar a mano desde el chat sigue andando. Vuelve sola en esa fecha.</span><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" data-pausa="0">Reanudar ahora</button><button class="btn sm ghost" data-pausa="30">Extender 30 días más</button></div>`
+    : `<span class="small">La derivación automática está andando.</span><div><button class="btn sm ghost" data-pausa="30">Pausar 30 días</button></div>`;
+  $('#dvPausa').querySelectorAll('[data-pausa]').forEach(b => b.onclick = async () => {
+    const dias = +b.dataset.pausa, base = d.pausada && dias ? d.pausadoHasta : Date.now();
+    try { await api('/api/derivacion', { method: 'PUT', body: { pausadoHasta: dias ? base + dias * 86400000 : null } }); toast(dias ? '⏸️ Derivación en pausa' : '▶️ Derivación reanudada'); openDeriv(); } catch (e) { toast('✗ ' + e.message); }
+  });
   $('#dvInfo').textContent = (d.enHorario ? 'Ahora está en horario de la ronda.' : 'Ahora está fuera del horario de la ronda: las consultas quedan sin asignar hasta que haya alguien.') + (d.vendedores.length ? '' : ' Marcá al menos un vendedor para que se repartan las consultas.');
   dvLista();
 }

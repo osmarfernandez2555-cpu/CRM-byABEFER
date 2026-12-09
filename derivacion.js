@@ -79,7 +79,8 @@ export function getConfig() {
 const hhmm = (t, def) => (/^\d{1,2}:\d{2}$/.test(String(t || '')) ? String(t).padStart(5, '0') : def);
 export function saveConfig(body = {}) {
   const c = getConfig();
-  for (const k of ['enabled', 'slaMin', 'retenerHoras', 'reasignar', 'avisarWa', 'horaDesde', 'horaHasta', 'vendedores']) if (body[k] !== undefined) c[k] = body[k];
+  for (const k of ['enabled', 'pausadoHasta', 'slaMin', 'retenerHoras', 'reasignar', 'avisarWa', 'horaDesde', 'horaHasta', 'vendedores']) if (body[k] !== undefined) c[k] = body[k];
+  c.pausadoHasta = Number(c.pausadoHasta) > Date.now() ? Number(c.pausadoHasta) : null;
   c.enabled = !!c.enabled; c.reasignar = !!c.reasignar; c.avisarWa = !!c.avisarWa;
   c.slaMin = Math.max(3, Math.min(240, parseInt(c.slaMin) || 15));
   c.retenerHoras = Math.max(1, Math.min(168, parseInt(c.retenerHoras) || 24));
@@ -312,7 +313,7 @@ function emitir(a, extra = {}) {
 // Derivar una consulta. vendedor = sid elegido a mano, o null para que decida el repartidor.
 export async function derivar(sid, jid, { motivo = '', por = 'manual', vendedor = null, quien = '' } = {}) {
   const c = getConfig();
-  if (!c.enabled && por !== 'manual') return { ok: false, apagado: true };
+  if ((!c.enabled || pausada(c)) && por !== 'manual') return { ok: false, apagado: true };
   if (!/@(s\.whatsapp\.net|lid|ig|fb|igc|fbc)$/.test(jid)) throw new Error('Solo se pueden derivar chats con clientes (no grupos)');
   const prev = st.get.get(sid, jid);
   if (prev?.externo && por !== 'manual') {   // ya lo derivaste por fuera: ARA/Laila no lo vuelven a repartir ni se avisa
@@ -397,7 +398,7 @@ export function marcarRespuesta(sid, jid) {
 let corriendo = false;
 export async function revisarSla() {
   const c = getConfig();
-  if (corriendo || !c.enabled || !c.reasignar || !enHorario(c)) return;
+  if (corriendo || !c.enabled || pausada(c) || !c.reasignar || !enHorario(c)) return;
   corriendo = true;
   try {
     const desde = aperturaHoy(c);
@@ -446,11 +447,15 @@ export async function revisarSla() {
 }
 
 // ---------------- Para el panel ----------------
+// Pausa: mientras dure, ARA y Laila no reparten consultas, no hay recordatorios ni reasignaciones (el ARM queda solo para mirar).
+// Derivar a mano desde el chat sigue funcionando. Al vencer la fecha vuelve sola.
+export const pausada = (c = getConfig()) => !!(c.pausadoHasta && Date.now() < c.pausadoHasta);
+
 export function estado() {
   const c = getConfig();
   const carga = Object.fromEntries(st.cuenta.all().map(r => [r.vendedor, r.n]));
   return {
-    ...c, enHorario: enHorario(c),
+    ...c, enHorario: enHorario(c), pausada: pausada(c),
     sesiones: wa.list().map(s => ({ id: s.id, name: s.name, phone: s.phone, status: s.status })),
     vendedores: c.vendedores.map(v => ({ ...v, nombre: nombreSesion(v.sid), ahora: disponibleAhora(v, c), pendientes: carga[v.sid] || 0, telAviso: telVendedor(v) })),
   };
@@ -464,7 +469,13 @@ export function opciones() {
 }
 
 export function startDerivacion() {
+  // Pedido del 9/12/2026: dejar de derivar automático por un mes (el ARM queda solo de control). Se aplica una sola vez.
+  if (!q.getSetting.get('derivacion_pausa_dic2026')) {
+    const cc = getConfig(); cc.pausadoHasta = Date.now() + 30 * 86400 * 1000;
+    q.setSetting.run('derivacion', JSON.stringify(cc)); q.setSetting.run('derivacion_pausa_dic2026', '1');
+  }
   const c = getConfig();
+  if (pausada(c)) console.log(`🔀 Derivación: en pausa hasta el ${new Date(c.pausadoHasta).toLocaleDateString('es-AR', { timeZone: TZ })} (solo se deriva a mano)`);
   console.log(c.enabled ? `🔀 Derivación: ${c.vendedores.length} vendedor(es) en la ronda · recuerda a los ${c.slaMin} min y reasigna recién a las ${c.retenerHoras} h sin respuesta` : '🔀 Derivación: apagada');
   setInterval(() => revisarSla(), 60 * 1000);
 }
