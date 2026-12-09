@@ -12,6 +12,8 @@ import * as market from './market.js';
 import * as ruthina from './ruthina-sync.js';
 import { agenteDe, TUTU_MATCH_NUMERO } from './agentes.js';
 import * as derivacion from './derivacion.js';
+import * as embudo from './embudo.js';
+import * as recontacto from './recontacto.js';
 export { DEFAULT_SKILLS };
 
 const TZ = 'America/Argentina/Cordoba';
@@ -340,6 +342,14 @@ const TOOLS = [
     description: 'Pasa la conversación a un vendedor humano y ARA deja de responder en este chat. Usala si el cliente lo pide, está molesto, es un reclamo/postventa, o necesita información que no tenés.',
     input_schema: { type: 'object', properties: { motivo: { type: 'string' } }, required: ['motivo'] },
   },
+  {
+    name: 'marcar_perdido',
+    description: 'Da el lead por PERDIDO en el embudo y corta los mensajes de recontacto. Usala cuando: (a) ninguno de los DNI calificó (hasta 5) o el cliente no tiene más DNI para pasar → motivo "No califica"; (b) el cliente dice que no le interesa o ya compró → motivo con lo que contó.',
+    input_schema: { type: 'object', properties: {
+      motivo: { type: 'string', description: 'Motivo, corto: "No califica", "Ya compró en otro lado", "Le queda lejos", etc.' },
+      sorteo: { type: 'boolean', description: 'true si el cliente contó el motivo de su desinterés (participa del sorteo de hamburguesas del 5 de cada mes)' },
+    }, required: ['motivo'] },
+  },
 ];
 
 const STOCK_TOOLS = [
@@ -438,7 +448,7 @@ ${s.sendPhotos ? '- Si el cliente pide fotos o se interesa por una unidad concre
   2) Qué auto busca: marca, modelo, año, versión, kilómetros, color, presupuesto y para qué lo usa. Guardalo con registrar_lead (vehiculo_interes, presupuesto).
   3) Forma de pago: si es contado, si entrega un auto en permuta (pedí marca, modelo, año y km del usado y guardalo en usado_entrega) y si quiere financiar una parte.
   4) Si quiere financiar: pedile su DNI y el DNI de un garante, alguien de confianza (pareja, familiar, amigo). Cuando te diga si tiene garante o no, calificá con calificar_credito: primero el titular y después el garante con rol "segundo".
-  5) Si NO califica: decíselo con tacto y pedile el DNI de otro garante. Si no tiene más garantes o no quiere pasar más, no insistas: agradecele, dejá todo registrado con registrar_lead y despedite dejándole el link de Tutu Market.
+  5) Si NO califica: decíselo con tacto e insistí pidiendo el DNI de otro garante, uno por vez, hasta 5 DNI en total. Si ninguno de los 5 califica, o ya no tiene a quién pedirle, agradecele, dejá todo registrado con registrar_lead, usá marcar_perdido con motivo "No califica" y despedite dejándole el link de Tutu Market.
   6) Si califica con algún banco (o si compra de contado): decile "¡Felicitaciones, [nombre]!" si corresponde, usá derivar_a_humano con un motivo que resuma TODO lo que sabés del cliente (qué auto busca, forma de pago, permuta, si calificó y con qué DNI) y decile que un asesor de Tutu Match lo contacta enseguida. En el mismo mensaje agregá: "Para que puedas ir viendo, te dejo el market de Tutu Match: ${mkUrl}".
 - SI QUIERE VENDER, seguí estos pasos en orden, de a uno, sin mandar todo junto:
   1) Explicale Tutu Match: "es una red donde conectamos tu auto con miles de posibles compradores. Lo cargamos en Tutu Market, nuestra base de datos, donde la gente entra, ve los vehículos y consulta por ellos". El precio no se publica.
@@ -458,7 +468,7 @@ ${s.contract ? `- CONTRATO DE CONSIGNACIÓN (CONFIDENCIAL): usalo solo para ente
 ` : ''}`;
     const reglasCredito = credOk ? `- CRÉDITO: ${laila ? 'cuando el cliente quiera financiar, seguí el paso 4 de SI QUIERE COMPRAR.' : 'si el cliente quiere financiar o pregunta si le dan crédito, ofrecé consultarlo en el momento, sin compromiso: pedile el DNI del titular y consultalo con calificar_credito.'} El sexo del titular deducilo del nombre; si no te das cuenta, preguntalo con naturalidad.
 - Nunca digas montos, cuotas, tasas ni nombres de bancos (ni los que aprobaron ni los que rechazaron). ${laila ? 'Si califica, seguí el paso 6 de SI QUIERE COMPRAR.' : 'Si tiene crédito, decile: "¡Felicitaciones, [nombre]! Tenés crédito aprobado" y enseguida tratá de agendar la visita al Polo 52, siguiendo PROPONER LA VISITA.'}
-- Si NO califica: ${laila ? 'seguí el paso 5 de SI QUIERE COMPRAR.' : 'decíselo con tacto, sin culpas, y pedile el DNI de otra persona de su entorno (pareja, familiar) que pueda ser titular o garante; consultalo con calificar_credito con rol "segundo". Si ese tampoco califica, ofrecé otras opciones (contado, permuta) e invitalo igual a la agencia.'}
+- Si NO califica: ${laila ? 'seguí el paso 5 de SI QUIERE COMPRAR.' : 'decíselo con tacto, sin culpas, y pedile el DNI de otra persona de su entorno (pareja, familiar, amigo) que pueda ser titular o garante; consultalo con calificar_credito con rol "segundo". Insistí así hasta 5 DNI en total. Si ninguno califica, o no tiene más a quién pedirle, usá marcar_perdido con motivo "No califica".'}
 - Si la consulta queda pendiente, decile que lo estás consultando con los bancos y que le escribís en unos minutos. El sistema te avisa cuando llega el resultado. Nunca inventes un resultado.
 ` : '';
     const fijo = `${laila ? (s.lailaInstructions || DEFAULTS.lailaInstructions) : s.instructions}
@@ -474,6 +484,13 @@ ${habilidadesTexto(s.skills)}=== REGLAS FIJAS (tienen prioridad sobre todo lo an
 - No inventes precios, stock, tasas, cuotas ni condiciones. Si algo no está en CONOCIMIENTO, decí que lo confirmás con un asesor.
 ${laila ? reglasLaila : reglasAra}${reglasCredito}- Usá registrar_lead cada vez que el cliente te dé datos útiles (nombre, interés, presupuesto, usado, financiación).
 - VISITA: cuando el cliente diga que va a venir o quiere pasar por la agencia, tenés que dejarlo registrado SIEMPRE. Con día y hora exactos, usá agendar_cita. Si no hay hora exacta, preguntale como mínimo si viene a la mañana o a la tarde y usá registrar_visita. Nunca dejes una visita sin anotar.
+- DATOS COMPLETOS ANTES DE CERRAR: antes de proponer la visita o derivar a un asesor tenés que tener TODO esto (pedí lo que falte, de a uno o dos datos por mensaje, sin interrogatorio):
+  1) Si quiere comprar o vender (o las dos cosas).
+  2) Qué auto busca (marca, modelo, año aproximado) y/o qué auto quiere vender (marca, modelo, año, km).
+  3) Cómo paga: contado, financiado y/o con permuta (si entrega un auto: marca, modelo, año y km).
+  4) Si quiere financiar: el DNI del titular, y calificalo con calificar_credito. Si no califica, insistí con amabilidad pidiendo el DNI de otra persona (pareja, familiar, amigo, garante), uno por vez, hasta 5 DNI en total. Si ninguno de los 5 califica, o el cliente ya no tiene a quién pedirle, decíselo con tacto, agradecele y usá marcar_perdido con motivo "No califica".
+  Guardá cada dato con registrar_lead. Recién con todo esto completo avanzá a la visita (o a derivar).
+- NO LE INTERESA: si el cliente dice que no le interesa, que ya compró o que deje de escribirle, respetalo: agradecele, preguntale el motivo si no lo dijo (sin insistir) y, si te lo cuenta, decile que ya participa del sorteo de unas hamburguesas dobles que se hace el 5 de cada mes. Usá marcar_perdido con el motivo (sorteo: true si te contó el motivo). Después no le sigas escribiendo.
 - PROPONER LA VISITA (paso a paso; esto reemplaza cualquier otra forma de ofrecer días y horarios):
   1) Ofrecé los DOS primeros días de "PRÓXIMOS DÍAS PARA LA VISITA", tal cual figuran, con el día de la semana y la fecha (ej: "¿Te queda mejor mañana jueves 3 o el viernes 4?"). No inventes otros días ni te saltees ninguno (el viernes también se atiende).
   2) Cuando elija el día, preguntale: "¿Te queda mejor a la mañana o a la tarde?". No propongas horarios todavía.
@@ -968,6 +985,17 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       { const L = q.getLead.get(sid, jid); if (L) ruthina.enviarClienteCompra(sid, jid, L, ctx.nombreWa).catch(() => {}); }   // la tarjeta de Ruthina se completa con la cita
       return { ok: true, cita_id: cita.id, mensaje: 'Cita registrada', ubicacion_google_maps: s.mapsUrl || undefined };
     }
+    if (name === 'marcar_perdido') {
+      const motivo = String(input.motivo || 'Sin motivo').slice(0, 300);
+      if (simulate) return { ok: true, simulado: true, mensaje: 'Lead marcado como perdido (simulación)' };
+      embudo.marcarPerdido(sid, jid, motivo);
+      recontacto.cerrar(sid, jid);
+      const sorteo = input.sorteo ? recontacto.anotarSorteo(sid, jid, motivo) : false;
+      q.upsertLead.run({ session_id: sid, jid, nombre: null, interes: null, vehiculo_interes: null, presupuesto: null, usado_entrega: null, financiacion: null, notas: 'PERDIDO: ' + motivo, updated_at: now() });
+      this.emit('lead', { session_id: sid, jid });
+      console.log(`📉 ${ctx.agente === 'laila' ? 'Laila' : 'ARA'} dio por perdido a ${ctx.nombreWa || jid.split('@')[0]}: ${motivo}${sorteo ? ' (anotado en el sorteo)' : ''}`);
+      return { ok: true, mensaje: 'Lead marcado como perdido', sorteo: sorteo ? 'Quedó anotado en el sorteo de hamburguesas del 5 de cada mes' : undefined, instruccion: 'Despedite con amabilidad y no le sigas escribiendo.' };
+    }
     if (name === 'calificar_credito') {
       const r = await credito.calificar(s, { documento: input.documento, sexo: input.sexo, nombre: input.nombre || ctx.nombreWa, telefono: ctx.telefono, auto: input.auto, rol: input.rol });
       if (!r.ok) return r;
@@ -989,9 +1017,12 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       let instruccion;
       if (!a.respuesta_final) instruccion = 'Los bancos todavía están respondiendo. Decile que lo estás consultando y que le escribís en unos minutos con el resultado.';
       else if (a.tiene_credito) instruccion = `Tiene crédito aprobado. Decile "¡Felicitaciones, ${input.nombre || 'nombre del cliente'}! Tenés crédito aprobado" (sin montos ni bancos) y tratá de agendar la cita ya, siguiendo PROPONER LA VISITA (primero dos días, después mañana o tarde, después dos horarios).`;
-      else if (a.califica === false) instruccion = input.rol === 'segundo'
-        ? 'Este segundo DNI tampoco califica. Decíselo con tacto y ofrecé otras opciones (contado, permuta) y una cita con un asesor.'
-        : 'No califica con este DNI. Decíselo con tacto y pedile el DNI de otra persona de su entorno (pareja, familiar) que pueda ser titular o garante.';
+      else if (a.califica === false) {
+        const probados = simulate ? (input.rol === 'segundo' ? 2 : 1) : (db.prepare('SELECT COUNT(DISTINCT documento) AS n FROM creditos WHERE session_id = ? AND jid = ?').get(sid, jid)?.n || 1);
+        instruccion = probados >= 5
+          ? `Ya se probaron ${probados} DNI y ninguno calificó. Decíselo con tacto, agradecele y usá marcar_perdido con motivo "No califica".`
+          : `No califica con este DNI (van ${probados} de 5). Decíselo con tacto, sin culpas, e insistí pidiéndole el DNI de otra persona (pareja, familiar, amigo) que pueda ser titular o garante; consultalo con calificar_credito con rol "segundo". Si te dice que no tiene a nadie más, usá marcar_perdido con motivo "No califica".`;
+      }
       else instruccion = 'Un asesor tiene que terminar de revisar la consulta. Decile que un asesor le confirma a la brevedad y proponé una cita.';
       return { ok: true, ...a, instruccion, simulacion: simulate ? 'Consulta real hecha desde el simulador (no se avisa por WhatsApp)' : undefined };
     }
@@ -1418,7 +1449,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
           this.emit('lead', { session_id: c.session_id, jid: c.jid });
           { const L = q.getLead.get(c.session_id, c.jid); if (L) ruthina.enviarClienteCompra(c.session_id, c.jid, L, q.getChat.get(c.session_id, c.jid)?.name).catch(() => {}); }   // llegó el resultado final: se completa la tarjeta
           const resumen = resultado === 'califica' ? 'TIENE crédito aprobado (decile "¡Felicitaciones, [nombre]! Tenés crédito aprobado", sin montos ni bancos, y tratá de agendar la cita ya)'
-            : resultado === 'no_califica' ? `NO califica${c.rol === 'segundo' ? ' (era el segundo DNI)' : ''}`
+            : resultado === 'no_califica' ? (() => { const n = db.prepare('SELECT COUNT(DISTINCT documento) AS n FROM creditos WHERE session_id = ? AND jid = ?').get(c.session_id, c.jid)?.n || 1; return n >= 5 ? `NO califica (ya van ${n} DNI sin calificar: usá marcar_perdido con motivo "No califica")` : `NO califica (van ${n} de 5 DNI: pedile con tacto el DNI de otra persona)`; })()
             : 'quedó para que la termine de revisar un asesor';
           const k = c.session_id + '|' + c.jid;
           this.notas.set(k, [...(this.notas.get(k) || []), `[Aviso del sistema, no lo escribió el cliente] Llegó el resultado de la consulta de crédito del DNI terminado en ${String(c.documento).slice(-3)} (${c.nombre || 'titular'}): ${resumen}. Escribile al cliente ahora para contarle, siguiendo las reglas de CRÉDITO.`]);

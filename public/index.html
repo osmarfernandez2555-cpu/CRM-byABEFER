@@ -274,6 +274,15 @@ select.inp{padding:8px 10px}
 .coment-modo button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer;min-height:30px}
 .coment-modo button[aria-pressed="true"]{background:var(--green);border-color:var(--green);color:#fff}
 a.btn{text-decoration:none;display:inline-flex;align-items:center}
+.rc-paso{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.rc-paso .cab{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;font-weight:700}
+.rc-paso .cab input{width:70px;min-height:32px;padding:4px 8px}
+.rc-paso textarea{min-height:60px}
+.rc-gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.rc-gal figure{margin:0;position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f3f5f7;aspect-ratio:1}
+.rc-gal img{width:100%;height:100%;object-fit:contain;display:block}
+.rc-gal button{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer;display:grid;place-items:center}
+.rc-gal button svg{width:14px;height:14px;fill:currentColor}
 .redes{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;gap:8px;margin:12px 0}
 .redes code{background:#f1f4f6;border-radius:6px;padding:2px 6px;font-size:12px;word-break:break-all}
 .redes ol{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13px}
@@ -712,6 +721,27 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
       <div id="vigInfo" class="small"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="vigSave">Guardar</button><button class="btn ghost" id="vigTest">Mandar mensaje de prueba</button><button class="btn ghost" id="vigNow">Revisar y avisar ahora</button></div>
       <div><b style="font-size:13px">Esperando respuesta ahora</b><div id="vigList" style="margin-top:6px;display:grid;gap:6px"></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="rcModal">
+  <div class="box" style="width:min(780px,100%)">
+    <div class="box-head"><h3>Recontacto · cuando el cliente deja de contestar</h3><button type="button" class="c-btn" data-close aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="box-body" style="display:grid;gap:14px">
+      <p style="margin:0;color:var(--muted)">Si el cliente no le contesta a ARA o a Laila, se le mandan hasta 6 mensajes para retomar la charla. Se corta solo si contesta, si le escribe una persona, si está derivado a un asesor, si tiene visita agendada o si el lead está ganado, perdido o en visita. Usá <b>{nombre}</b> para poner el nombre del cliente.</p>
+      <div class="grid2">
+        <label class="checks" style="align-self:end"><input type="checkbox" id="rcOn"> <b>Recontacto prendido</b></label>
+        <label>Horario de envío<span style="display:flex;gap:6px"><input class="inp" id="rcH1" type="time" aria-label="Desde"><input class="inp" id="rcH2" type="time" aria-label="Hasta"></span></label>
+      </div>
+      <div id="rcPasos" style="display:grid;gap:8px"></div>
+      <div><b style="font-size:13px">Stickers</b> <span class="small">· sale uno al azar con el 1er mensaje. Subí PNG con fondo transparente (o JPG/WEBP/GIF): se convierten solos a sticker.</span>
+        <div style="margin:6px 0"><input type="file" id="rcStk" accept="image/*" multiple aria-label="Subir stickers"></div><div class="rc-gal" id="rcGalStk"></div></div>
+      <div><b style="font-size:13px">Imágenes y memes</b> <span class="small">· sale una al azar en los mensajes 2 a 5 (sin repetir con el mismo cliente)</span>
+        <div style="margin:6px 0"><input type="file" id="rcImg" accept="image/*" multiple aria-label="Subir imágenes"></div><div class="rc-gal" id="rcGalImg"></div></div>
+      <div id="rcInfo" class="small" aria-live="polite"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="rcSave">Guardar</button></div>
+      <div><b style="font-size:13px">🍔 Sorteo de hamburguesas (5 de cada mes)</b> <span class="small">· clientes que contaron por qué no les interesa (últimos 45 días)</span><div id="rcSorteo" style="margin-top:6px;display:grid;gap:4px"></div></div>
     </div>
   </div>
 </div>
@@ -1190,6 +1220,7 @@ function renderRail() {
     ${S.me.admin ? `<div class="rail-row" id="railAdd"><button class="rail-btn" title="Conectar celular">${icon('plus')}</button>Conectar celular</div>` : ''}
     <div class="rail-bottom">
       ${S.me.admin ? `<div class="rail-row" id="railAra"><button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>ARA y Laila ${S.ara.enabled ? '(prendidas)' : '(apagadas)'}</div>
+      <div class="rail-row" id="railRc"><button class="rail-btn" title="Recontacto automático" aria-label="Recontacto">${icon('refresh')}</button>Recontacto</div>
       <div class="rail-row" id="railDeriv"><button class="rail-btn" title="Derivación de consultas a vendedores" aria-label="Derivación">${icon('route')}</button>Derivación</div>
       <div class="rail-row" id="railVig"><button class="rail-btn" title="Vigilante: clientes sin respuesta" aria-label="Vigilante">${icon('eye')}</button>Vigilante</div>
       <div class="rail-row" id="railGear"><button class="rail-btn" title="Celulares">${icon('phone')}</button>Celulares</div>` : ''}
@@ -1212,6 +1243,7 @@ function renderRail() {
     $('#railAra').onclick = () => openAra();
     $('#railVig').onclick = openVig;
     $('#railDeriv').onclick = openDeriv;
+    $('#railRc').onclick = openRc;
   }
   const rd = $('#railDisp');
   if (rd) rd.onclick = rd.onkeydown = async (e) => {
@@ -1904,6 +1936,48 @@ $('#derivMenu').addEventListener('keydown', (e) => {
 });
 document.addEventListener('click', (e) => { if (!e.target.closest('#derivMenu') && !e.target.closest('#derivBtn')) cerrarDeriv(); });
 addEventListener('resize', cerrarDeriv);
+
+// ---- Recontacto (admin) ----
+const RC_TIT = ['1° mensaje + sticker', '2° mensaje + imagen', '3° mensaje + imagen', '4° mensaje + imagen', '5° mensaje + imagen', '6° y último mensaje'];
+async function openRc() {
+  $('#rcModal').classList.remove('hidden');
+  let d; try { d = await api('/api/recontacto'); } catch (e) { toast('✗ ' + e.message); return; }
+  $('#rcOn').checked = d.enabled; $('#rcH1').value = d.desde; $('#rcH2').value = d.hasta;
+  $('#rcPasos').innerHTML = d.textos.map((t, i) => {
+    const h = i === 0 ? `<span>a las</span><input class="inp" type="number" min="0.25" step="0.25" id="rcP1" value="${d.paso1Horas}" aria-label="Horas"><span>h sin respuesta</span>`
+      : i === 1 ? `<span>a las</span><input class="inp" type="number" min="0.5" step="0.5" id="rcP2" value="${d.paso2Horas}" aria-label="Horas"><span>h del anterior</span>`
+      : i === 2 ? `<span>cada</span><input class="inp" type="number" min="1" id="rcCada" value="${d.cadaHoras}" aria-label="Horas"><span>h (del 3° al 6°: cada cuántas horas sale la imagen)</span>`
+      : `<span class="small">${d.cadaHoras} h después del anterior</span>`;
+    return `<div class="rc-paso"><div class="cab">${RC_TIT[i]} · ${h}</div><textarea class="inp" data-rc="${i}" aria-label="${RC_TIT[i]}">${esc(t)}</textarea></div>`;
+  }).join('');
+  const gal = (tipo, box) => {
+    const l = d.media.filter(m => m.tipo === tipo);
+    box.innerHTML = l.length ? l.map(m => `<figure><img src="/api/recontacto/media/${m.id}" alt="${esc(m.nombre || tipo)}" loading="lazy" width="92" height="92"><button type="button" data-del="${m.id}" aria-label="Borrar">${icon('x')}</button></figure>`).join('') : `<span class="small">Todavía no hay ${tipo === 'sticker' ? 'stickers' : 'imágenes'}.</span>`;
+    box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { if (!confirm('¿Borrar esta imagen?')) return; await api('/api/recontacto/media/' + b.dataset.del, { method: 'DELETE' }); openRc(); });
+  };
+  gal('sticker', $('#rcGalStk')); gal('imagen', $('#rcGalImg'));
+  $('#rcInfo').textContent = `${d.activos} cliente(s) con recontacto en curso ahora.`;
+  $('#rcSorteo').innerHTML = d.sorteo.length ? d.sorteo.map(p => `<div class="small"><b>${esc(p.nombre || 'Sin nombre')}</b> ${esc(p.telefono || '')} · ${esc(p.session_name || '')} · ${new Date(p.created_at * 1000).toLocaleDateString('es-AR')} — ${esc(p.motivo || '')}</div>`).join('') : '<span class="small">Todavía no hay participantes.</span>';
+}
+async function rcSubir(input, tipo) {
+  const files = [...input.files]; if (!files.length) return;
+  for (const f of files) {
+    const fd = new FormData(); fd.append('file', f); fd.append('tipo', tipo);
+    try { const r = await fetch('/api/recontacto/media', { method: 'POST', body: fd, credentials: 'same-origin' }); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'No se pudo subir'); }
+    catch (e) { toast('✗ ' + f.name + ': ' + e.message); }
+  }
+  input.value = ''; toast('✓ Subido'); openRc();
+}
+$('#rcStk').onchange = (e) => rcSubir(e.target, 'sticker');
+$('#rcImg').onchange = (e) => rcSubir(e.target, 'imagen');
+$('#rcSave').onclick = async () => {
+  try {
+    await api('/api/recontacto', { method: 'PUT', body: { enabled: $('#rcOn').checked, desde: $('#rcH1').value || '09:00', hasta: $('#rcH2').value || '21:00',
+      paso1Horas: +$('#rcP1').value || 1, paso2Horas: +$('#rcP2').value || 2, cadaHoras: +$('#rcCada').value || 24,
+      textos: [...document.querySelectorAll('[data-rc]')].map(t => t.value) } });
+    toast('✓ Recontacto guardado'); openRc();
+  } catch (e) { toast('✗ ' + e.message); }
+};
 
 // ---- Configuración de la derivación (admin) ----
 const DIAS_DV = [[1, 'L'], [2, 'M'], [3, 'X'], [4, 'J'], [5, 'V'], [6, 'S'], [0, 'D']];

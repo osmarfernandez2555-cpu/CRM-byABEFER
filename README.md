@@ -71,6 +71,11 @@ Reglas automáticas:
 - Nunca responde en grupos.
 
 
+## 🔁 Recontacto y cierre de leads (ARA y Laila)
+
+- Antes de cerrar (visita o asesor) ARA y Laila juntan todo: compra o venta, qué auto, cómo paga (contado / financiado / permuta). Si financia, califican el DNI e insisten hasta 5 DNI; si ninguno califica, el lead pasa a **Perdido** ("No califica").
+- Si el cliente deja de contestar: 1° mensaje + sticker a la hora, 2° con imagen/meme a las 2 h, 3° a 5° con imagen cada X horas y el 6° de cierre (sorteo de hamburguesas el 5 de cada mes). Todo configurable en la barra → **Recontacto**, donde también se suben los stickers y memes y se ve la lista del sorteo.
+
 ## 📱 Redes sociales: Instagram y Facebook (API oficial de Meta)
 
 - Los mensajes privados y los comentarios de Instagram y de la página de Facebook entran al ARM como un "celular" más (Celulares → Redes sociales → **Conectar Instagram / Facebook**).

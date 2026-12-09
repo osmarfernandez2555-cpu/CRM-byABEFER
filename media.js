@@ -57,3 +57,10 @@ export function pcmToWav(pcm, rate = 24000, channels = 1) {
   h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
   return Buffer.concat([h, pcm]);
 }
+
+// Imagen cualquiera (png, jpg, webp, gif) -> sticker de WhatsApp (webp 512x512 con fondo transparente)
+export const toSticker = (buf) => run([
+  '-hide_banner', '-loglevel', 'error', '-i', 'pipe:0', '-frames:v', '1',
+  '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
+  '-c:v', 'libwebp', '-lossless', '0', '-q:v', '75', '-an', '-f', 'webp', 'pipe:1',
+], buf);

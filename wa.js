@@ -553,6 +553,16 @@ class WAManager extends EventEmitter {
     return q.getMsg.get(sid, sent.key.id);
   }
 
+  // Sticker (webp 512x512). En Instagram/Facebook no se mandan stickers.
+  async sendSticker(sid, jid, buf, { byBot } = {}) {
+    if (this.canal(sid)) return null;
+    const sock = this.sockOf(sid);
+    const messageId = generateMessageIDV2(sock.user?.id);
+    if (byBot) { this.botIds.add(messageId); setTimeout(() => this.botIds.delete(messageId), 10 * 60 * 1000); }
+    const sent = await sock.sendMessage(jid, { sticker: buf }, { messageId });
+    return this.afterSend(sid, sock, sent);
+  }
+
   // Pin de ubicación de WhatsApp (en Instagram/Facebook se manda como link)
   async sendLocation(sid, jid, { lat, lng, nombre, direccion }, { byBot } = {}) {
     const ch = this.canal(sid);

@@ -168,6 +168,28 @@ export function ponerTipo(sid, jid, tipo, motivo = '') {
   return destino.id;
 }
 
+// Tipo de columna en la que está un chat ('nuevo', 'contacto', 'visita', 'ganado', 'perdido'…) o null
+export function tipoDeChat(sid, jid) {
+  const fila = getEtapaChat.get(sid, jid);
+  if (!fila) return null;
+  const etapas = getEtapas();
+  const i = etapas.findIndex(e => e.id === fila.etapa);
+  return i >= 0 ? tipoDe(etapas[i], i) : null;
+}
+
+// Dar un lead por PERDIDO (lo usan ARA y Laila: no calificó con ningún DNI, o dijo que no le interesa). Fuerza la columna.
+export function marcarPerdido(sid, jid, motivo = '') {
+  const etapas = getEtapas();
+  const tipos = etapas.map((e, i) => ({ ...e, tipo: tipoDe(e, i) }));
+  const destino = tipos.find(e => e.tipo === 'perdido');
+  if (!destino) return null;
+  const t = now();
+  q.setEtapa.run(sid, jid, destino.id, t, QUIEN);
+  eventos.emit('etapa', { session_id: sid, jid, etapa: destino.id, etapa_at: t });
+  console.log(`📊 Embudo: ${q.getChat.get(sid, jid)?.name || jid.split('@')[0]} → ${destino.nombre}${motivo ? ' (' + motivo + ')' : ''}`);
+  return destino.id;
+}
+
 export function start(opts = {}) {
   if (opts.getEtapas) getEtapas = opts.getEtapas;
   wa.on('message', (d) => { try { onMessage(d); } catch (e) { console.error('📊 Embudo:', e.message); } });

@@ -16,6 +16,7 @@ import * as market from './market.js';
 import * as ruthinaSync from './ruthina-sync.js';
 import * as derivacion from './derivacion.js';
 import * as social from './social.js';
+import * as recontacto from './recontacto.js';
 import fs from 'fs';
 import * as vigilante from './vigilante.js';
 import * as tareas from './tareas.js';
@@ -490,6 +491,21 @@ app.post('/api/meta/privado', guard, wrap(async (req, res) => {
   res.json(await social.responderPrivado(session, jid, String(text).trim()));
 }));
 
+// ---------- Recontacto (cuando el cliente deja de contestarle a ARA/Laila) ----------
+app.get('/api/recontacto', soloAdmin, (req, res) => res.json(recontacto.estado()));
+app.put('/api/recontacto', soloAdmin, wrap(async (req, res) => { recontacto.saveConfig(req.body || {}); res.json(recontacto.estado()); }));
+app.post('/api/recontacto/media', soloAdmin, upload.single('file'), wrap(async (req, res) => {
+  if (!req.file) throw new Error('Elegí una imagen');
+  res.json(await recontacto.agregarMedia(String(req.body?.tipo || 'imagen'), req.file.buffer, req.file.mimetype, req.file.originalname));
+}));
+app.delete('/api/recontacto/media/:id', soloAdmin, (req, res) => res.json({ ok: recontacto.borrarMedia(+req.params.id) }));
+app.get('/api/recontacto/media/:id', soloAdmin, (req, res) => {
+  const m = recontacto.archivoMedia(+req.params.id);
+  if (!m) return res.sendStatus(404);
+  res.type(m.mime || 'image/jpeg').sendFile(m.path);
+});
+app.post('/api/recontacto/probar', soloAdmin, wrap(async (req, res) => { await recontacto.revisar(); res.json({ ok: true }); }));
+
 // ---------- Vigilante (avisa clientes sin respuesta) ----------
 app.get('/api/vigilante', soloAdmin, (req, res) => {
   const c = vigilante.getConfig(), em = vigilante.sesionEmisora(c);
@@ -566,6 +582,7 @@ server.listen(PORT, () => {
   vigilante.startVigilante();
   tareas.startTareas();
   derivacion.startDerivacion();
+  recontacto.startRecontacto(ara);
   embudo.start({ getEtapas });
   { const c = credito.ruthinaConfig(getSettings()); console.log(c.listo ? `💳 Crédito: ARA califica clientes con Ruthina (${c.url})` : `💳 Crédito: ${c.key ? 'apagado en el panel' : 'falta RUTHINA_BOT_KEY'} — ARA no califica`); }
 });
