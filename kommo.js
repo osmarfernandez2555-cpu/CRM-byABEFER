@@ -6,6 +6,8 @@
 import db, { q } from './db.js';
 import { agenteDe } from './agentes.js';
 import { datosCompletos } from './ruthina-sync.js';
+import { linkConversacion } from './conversacion.js';
+import { resumenConversacion } from './derivacion.js';
 
 const URL = () => process.env.KOMMO_WEBHOOK_URL || 'https://vps-5340095-x.dattaweb.com/webhook/wam-derivacion-bot';
 const EMPRESA = () => process.env.KOMMO_EMPRESA || 'admtutuautomotores';
@@ -33,10 +35,12 @@ function telefonoDe(sid, jid) {
 }
 
 // Nota para el comercial: lo que el bot le tomó al cliente (hasta 4000 caracteres)
-function armarNota(sid, jid, motivo) {
+async function armarNota(sid, jid, motivo) {
   const L = q.getLead.get(sid, jid) || {};
   let info = {}; try { info = JSON.parse(db.prepare('SELECT data FROM lead_info WHERE session_id = ? AND jid = ?').get(sid, jid)?.data || '{}'); } catch {}
   const { lineas } = datosCompletos(sid, jid);
+  // Resumen de la charla hecho por la IA (sin asteriscos de WhatsApp) y link para ver la conversación completa
+  const resumen = String(await resumenConversacion(sid, jid).catch(() => '') || '').replace(/\*/g, '');
   const p = [
     `🤖 Lead trabajado por ${agenteDe(sid) === 'laila' ? 'Laila' : 'ARA'} (WhatsApp ${q.getSession.get(sid)?.name || ''})`,
     motivo && `Motivo: ${limpio(motivo)}`,
@@ -47,10 +51,11 @@ function armarNota(sid, jid, motivo) {
     limpio(L.presupuesto) && `Presupuesto: ${limpio(L.presupuesto)}`,
     limpio(info.dni) && `DNI: ${limpio(info.dni)}`, limpio(info.dni_garante) && `DNI garante: ${limpio(info.dni_garante)}`,
     ...lineas,
-    limpio(info.observaciones) && `Resumen: ${limpio(info.observaciones)}`,
     limpio(L.notas) && `Notas: ${limpio(L.notas)}`,
   ].filter(Boolean);
-  return p.join('\n').slice(0, 4000);
+  const link = `Conversación completa: ${linkConversacion(sid, jid)}`;
+  const cuerpo = resumen ? [p[0], p[1], '', resumen, '', ...lineas].filter(x => x !== undefined && x !== false) : p;
+  return (cuerpo.join('\n').slice(0, 3800) + '\n\n' + link).slice(0, 4000);
 }
 
 async function llamar(linea, body) {
@@ -68,7 +73,7 @@ export async function avisarDerivacion(sid, jid, { motivo = '', nombre = '' } = 
   const telefono = telefonoDe(sid, jid);
   if (!telefono) { st.add.run(sid, jid, linea, '', motivo, 0, 'error', null, 'sin teléfono del cliente', Date.now()); console.warn('📨 Kommo: el cliente no tiene teléfono visible, no se pudo avisar'); return { ok: false, error: 'sin teléfono' }; }
   const L = q.getLead.get(sid, jid) || {};
-  const body = { empresa: EMPRESA(), linea, telefono, nombre: limpio(L.nombre) || limpio(nombre) || limpio(q.getChat.get(sid, jid)?.name) || undefined, nota: armarNota(sid, jid, motivo) };
+  const body = { empresa: EMPRESA(), linea, telefono, nombre: limpio(L.nombre) || limpio(nombre) || limpio(q.getChat.get(sid, jid)?.name) || undefined, nota: await armarNota(sid, jid, motivo) };
   let res = null, err = null;
   for (let intento = 1; intento <= 2; intento++) {
     try { res = await llamar(linea, body); err = null; break; }

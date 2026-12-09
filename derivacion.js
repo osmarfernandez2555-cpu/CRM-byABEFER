@@ -12,6 +12,7 @@
 import { EventEmitter } from 'events';
 import db, { q } from './db.js';
 import wa from './wa.js';
+import { linkConversacion } from './conversacion.js';
 import { enviarA, getConfig as vigConfig } from './vigilante.js';
 import { ponerTipo } from './embudo.js';
 import { nombreAgente } from './agentes.js';
@@ -177,6 +178,7 @@ export function textoAviso(a, f, c, extra = '', resumen = '') {
     SEP,
     redDeChat(a.jid) ? `📲 Escribió por *${redDeChat(a.jid)}*: no tenemos su WhatsApp. Pedile al administrador que le pida el número por ahí.`
       : f.tel ? `👉 *Escribile desde este celular:*\n${waLink(f.tel)}` : '👉 WhatsApp no pasó el número de este cliente: pedíselo al administrador.',
+    `🔗 *Si te queda una duda, mirá toda la conversación:*\n${linkConversacion(a.session_id, a.jid)}`,
     'Presentate como asesor de Tutu y retomá desde lo que ya habló, sin hacerle repetir nada.',
     f.tel ? '✅ Apenas le escribas, queda como *contactado* y la consulta es tuya.' : '',
     c.reasignar ? `⏱️ La consulta es tuya por ${c.retenerHoras} h. Si en ese tiempo no le escribís, pasa al siguiente vendedor.` : '',
@@ -272,8 +274,13 @@ export async function resumenConversacion(sid, jid, { forzar = false } = {}) {
   let r;
   try { r = await resumirConGemini(lineas, f); }
   catch (e) {
-    console.error('🔀 Derivación: no pude resumir con Gemini:', e.message);
-    r = seccionesDeFicha(f, lineas.slice(-8).map(x => '• ' + x.replace(/^(Cliente|Bot|Tutu):/, '*$1:*').slice(0, 220)));
+    console.error('🔀 Derivación: no pude resumir con Gemini, reintento:', e.message);
+    try { await new Promise(res => setTimeout(res, 4000)); r = await resumirConGemini(lineas, f); }
+    catch (e2) {
+      // Sin resumen de la IA: solo los datos cargados (nunca los últimos mensajes); la charla completa está en el link
+      console.error('🔀 Derivación: tampoco salió el resumen:', e2.message);
+      r = seccionesDeFicha(f) || '*💬 Sin resumen automático:* abrí el link de la conversación para ver todo.';
+    }
   }
   if (a) st.setResumen.run(r, sid, jid);
   return r;
@@ -306,10 +313,10 @@ export async function avisarConsultaAdmin(sid, jid, { motivo = '', agente = 'ara
     motivo ? `📝 ${String(motivo).slice(0, 400)}` : '',
     f.busca ? `🚗 Busca: ${f.busca.slice(0, 200)}` : '', f.permuta ? `🔁 Entrega: ${f.permuta.slice(0, 150)}` : '',
     f.pago ? `💵 Pago: ${f.pago}` : '', f.credito ? `💳 Crédito: ${String(f.credito).slice(0, 120)}` : '',
-    f.ultimo ? `💬 «${String(f.ultimo).replace(/\s+/g, ' ').slice(0, 160)}»` : '',
   ].filter(Boolean);
-  const pie = [f.tel ? `👉 Escribile: ${waLink(f.tel)}` : '', `🖥️ Ver el chat: ${URL_BASE()}/#chat=${encodeURIComponent(sid + '|' + jid)}`].filter(Boolean);
-  const ok = await avisar(c.avisarAdminTel || '3704415138', l.join('\n') + '\n\n' + pie.join('\n'));
+  const resumen = await resumenConversacion(sid, jid, { forzar: true }).catch(() => '');
+  const pie = [f.tel ? `👉 Escribile: ${waLink(f.tel)}` : '', `🔗 Toda la conversación: ${linkConversacion(sid, jid)}`, `🖥️ Abrir en el ARM: ${URL_BASE()}/#chat=${encodeURIComponent(sid + '|' + jid)}`].filter(Boolean);
+  const ok = await avisar(c.avisarAdminTel || '3704415138', l.slice(0, 4).join('\n') + '\n\n' + (resumen || l.slice(4).join('\n')) + '\n\n' + pie.join('\n'));
   if (ok) console.log(`🙋 Aviso al admin: ${f.nombre || jid.split('@')[0]} quiere un asesor (${nombreSesion(sid)})`);
   return ok;
 }

@@ -18,6 +18,7 @@ import * as derivacion from './derivacion.js';
 import * as social from './social.js';
 import * as recontacto from './recontacto.js';
 import * as kommo from './kommo.js';
+import * as conversacion from './conversacion.js';
 import fs from 'fs';
 import * as vigilante from './vigilante.js';
 import * as tareas from './tareas.js';
@@ -492,6 +493,10 @@ app.post('/api/meta/privado', guard, wrap(async (req, res) => {
   if (!String(text || '').trim()) throw new Error('Escribí el mensaje');
   res.json(await social.responderPrivado(session, jid, String(text).trim()));
 }));
+
+// ---------- Link de la conversación (solo lectura, para el vendedor / Kommo) ----------
+app.get('/c/:token', (req, res) => { const h = conversacion.pagina(req.params.token); if (!h) return res.status(404).send('Este link venció o no existe.'); res.set('X-Robots-Tag', 'noindex').type('html').send(h); });
+app.get('/c/:token/m/:id', (req, res) => { const m = conversacion.mediaDe(req.params.token, req.params.id); if (!m) return res.sendStatus(404); res.type(m.mime || 'image/jpeg').sendFile(m.path); });
 
 // ---------- Kommo: aviso de derivación (ClikData) ----------
 app.get('/api/kommo', soloAdmin, (req, res) => res.json(kommo.estado()));
