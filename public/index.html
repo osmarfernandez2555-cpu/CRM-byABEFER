@@ -734,6 +734,9 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
         <label class="checks" style="align-self:end"><input type="checkbox" id="rcOn"> <b>Recontacto prendido</b></label>
         <label>Horario de envío<span style="display:flex;gap:6px"><input class="inp" id="rcH1" type="time" aria-label="Desde"><input class="inp" id="rcH2" type="time" aria-label="Hasta"></span></label>
       </div>
+      <div class="redes" style="margin:0"><b>🧪 Modo prueba</b>
+        <span class="small">Con este número los tiempos van en <b>minutos</b> en vez de horas (1 min, 2 min, 24 min…), así ves el flujo completo rápido. Usá tu celular personal (no uno conectado al ARM). Dejalo vacío para apagar la prueba.</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="inp" id="rcPrueba" inputmode="tel" autocomplete="off" placeholder="3704415138" style="width:180px" aria-label="Número de prueba"><button class="btn sm ghost" id="rcPruebaReset" type="button">Reiniciar prueba</button></div></div>
       <div id="rcPasos" style="display:grid;gap:8px"></div>
       <div><b style="font-size:13px">Stickers</b> <span class="small">· sale uno al azar con el 1er mensaje. Subí PNG con fondo transparente (o JPG/WEBP/GIF): se convierten solos a sticker.</span>
         <div style="margin:6px 0"><input type="file" id="rcStk" accept="image/*" multiple aria-label="Subir stickers"></div><div class="rc-gal" id="rcGalStk"></div></div>
@@ -1942,7 +1945,7 @@ const RC_TIT = ['1° mensaje + sticker', '2° mensaje + imagen', '3° mensaje + 
 async function openRc() {
   $('#rcModal').classList.remove('hidden');
   let d; try { d = await api('/api/recontacto'); } catch (e) { toast('✗ ' + e.message); return; }
-  $('#rcOn').checked = d.enabled; $('#rcH1').value = d.desde; $('#rcH2').value = d.hasta;
+  $('#rcOn').checked = d.enabled; $('#rcH1').value = d.desde; $('#rcH2').value = d.hasta; $('#rcPrueba').value = d.pruebaTel || '';
   $('#rcPasos').innerHTML = d.textos.map((t, i) => {
     const h = i === 0 ? `<span>a las</span><input class="inp" type="number" min="0.25" step="0.25" id="rcP1" value="${d.paso1Horas}" aria-label="Horas"><span>h sin respuesta</span>`
       : i === 1 ? `<span>a las</span><input class="inp" type="number" min="0.5" step="0.5" id="rcP2" value="${d.paso2Horas}" aria-label="Horas"><span>h del anterior</span>`
@@ -1968,11 +1971,12 @@ async function rcSubir(input, tipo) {
   }
   input.value = ''; toast('✓ Subido'); openRc();
 }
+$('#rcPruebaReset').onclick = async () => { try { const r = await api('/api/recontacto/prueba/reiniciar', { method: 'POST' }); toast(`✓ Prueba reiniciada (${r.borrados} chat)`); openRc(); } catch (e) { toast('✗ ' + e.message); } };
 $('#rcStk').onchange = (e) => rcSubir(e.target, 'sticker');
 $('#rcImg').onchange = (e) => rcSubir(e.target, 'imagen');
 $('#rcSave').onclick = async () => {
   try {
-    await api('/api/recontacto', { method: 'PUT', body: { enabled: $('#rcOn').checked, desde: $('#rcH1').value || '09:00', hasta: $('#rcH2').value || '21:00',
+    await api('/api/recontacto', { method: 'PUT', body: { pruebaTel: $('#rcPrueba').value.trim(), enabled: $('#rcOn').checked, desde: $('#rcH1').value || '09:00', hasta: $('#rcH2').value || '21:00',
       paso1Horas: +$('#rcP1').value || 1, paso2Horas: +$('#rcP2').value || 2, cadaHoras: +$('#rcCada').value || 24,
       textos: [...document.querySelectorAll('[data-rc]')].map(t => t.value) } });
     toast('✓ Recontacto guardado'); openRc();

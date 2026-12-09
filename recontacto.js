@@ -55,6 +55,7 @@ export const DEFAULTS = {
   paso1Horas: 1,                    // primer recontacto (texto + sticker)
   paso2Horas: 2,                    // segundo (imagen) — horas después del primero
   cadaHoras: 24,                    // los siguientes (imágenes y el final) — cada cuántas horas
+  pruebaTel: '',                    // MODO PRUEBA: con este número las horas pasan a ser MINUTOS (para ver el flujo completo rápido)
   textos: [
     '¡Hola {nombre}! 👋 ¿Seguís por ahí? ¿Me podés pasar la info que te pedí así avanzamos? 😊',
     '¿Te quedó alguna duda? Acá estoy para ayudarte 🙌',
@@ -73,8 +74,9 @@ export function getConfig() {
 const hhmm = (t, d) => (/^\d{1,2}:\d{2}$/.test(String(t || '')) ? String(t).padStart(5, '0') : d);
 export function saveConfig(b = {}) {
   const c = getConfig();
-  for (const k of ['enabled', 'desde', 'hasta', 'paso1Horas', 'paso2Horas', 'cadaHoras', 'textos']) if (b[k] !== undefined) c[k] = b[k];
+  for (const k of ['enabled', 'desde', 'hasta', 'paso1Horas', 'paso2Horas', 'cadaHoras', 'textos', 'pruebaTel']) if (b[k] !== undefined) c[k] = b[k];
   c.enabled = !!c.enabled;
+  c.pruebaTel = String(c.pruebaTel || '').replace(/\D/g, '').slice(-13);
   c.desde = hhmm(c.desde, '09:00'); c.hasta = hhmm(c.hasta, '21:00');
   c.paso1Horas = Math.min(48, Math.max(0.25, +c.paso1Horas || 1));
   c.paso2Horas = Math.min(72, Math.max(0.5, +c.paso2Horas || 2));
@@ -148,16 +150,22 @@ function nombreCorto(sid, jid) {
 }
 const conNombre = (t, n) => String(t || '').replace(/\s?\{\s*nombre\s*\}/g, n ? ' ' + n : '').replace(/ {2,}/g, ' ').trim();
 
-export async function revisar() {
+let vueltaCompleta = true, ultimaCompleta = 0;
+export async function revisar({ forzar = false } = {}) {
   const c = getConfig();
+  // Cada minuto se mira el número de prueba; la vuelta completa (todos los clientes) va cada 5 minutos
+  vueltaCompleta = forzar || Date.now() - ultimaCompleta >= 5 * 60 * 1000 - 5000;
+  if (vueltaCompleta && !corriendo) ultimaCompleta = Date.now();
+  if (!vueltaCompleta && !c.pruebaTel) return;
   if (corriendo || !c.enabled || !ara || !enHorario(c)) return;
   corriendo = true;
   let enviados = 0;
   try {
     const tels = new Set(wa.list().map(s => String(s.phone || '').replace(/\D/g, '').slice(-10)).filter(Boolean));
     for (const ch of st.candidatos.all(now() - 8 * 86400)) {
-      if (enviados >= 8) break;                                            // de a poco: como mucho 8 por vuelta
       const { session_id: sid, jid } = ch;
+      const prueba = !!c.pruebaTel && jid.split('@')[0].slice(-10) === c.pruebaTel.slice(-10);
+      if (!prueba && (enviados >= 8 || !vueltaCompleta)) continue;         // de a poco: como mucho 8 por vuelta (cada 5 min)
       if (!/@(s\.whatsapp\.net|lid|ig|fb)$/.test(jid)) continue;
       if (tels.has(jid.split('@')[0].slice(-10))) continue;               // charla entre celulares de Tutu
       if (wa.state(sid)?.status !== 'open') continue;
@@ -175,7 +183,7 @@ export async function revisar() {
       const paso = (r?.paso || 0) + 1;
       if (paso > 6) continue;
       const base = r?.ultimo_at || ult.ts;
-      if (now() - base < horasDelPaso(c, paso) * 3600) continue;
+      if (now() - base < horasDelPaso(c, paso) * (prueba ? 60 : 3600)) continue;   // en modo prueba, horas = minutos
       const usados = (() => { try { return JSON.parse(r?.usados || '[]'); } catch { return []; } })();
       const n = nombreCorto(sid, jid), texto = conNombre(c.textos[paso - 1], n);
       try {
@@ -190,11 +198,18 @@ export async function revisar() {
         } else if (texto) await wa.sendText(sid, jid, texto, { byBot: true });
         st.set.run({ session_id: sid, jid, paso, ultimo_at: now(), cliente_ts: cli, estado: paso >= 6 ? 'fin' : 'activo', usados: JSON.stringify(usados.slice(-30)) });
         enviados++;
-        console.log(`🔁 Recontacto ${paso}/6 a ${ch.name || jid.split('@')[0]} (${q.getSession.get(sid)?.name || sid})`);
-        await sleep(15000 + Math.random() * 15000);                       // espaciado, para no parecer un robot
+        console.log(`🔁 Recontacto ${paso}/6 a ${ch.name || jid.split('@')[0]} (${q.getSession.get(sid)?.name || sid})${prueba ? ' [PRUEBA]' : ''}`);
+        await sleep(prueba ? 3000 : 15000 + Math.random() * 15000);      // espaciado, para no parecer un robot
       } catch (e) { console.warn(`🔁 Recontacto: no pude mandarle a ${jid.split('@')[0]}:`, e.message); }
     }
   } finally { corriendo = false; }
+}
+
+// Modo prueba: borra el recontacto de los chats del número de prueba para volver a probar desde el paso 1
+export function reiniciarPrueba() {
+  const t = getConfig().pruebaTel;
+  if (!t) throw new Error('Primero cargá el número de prueba y guardá');
+  return db.prepare("DELETE FROM recontacto WHERE substr(jid, 1, instr(jid, '@') - 1) LIKE ?").run('%' + t.slice(-10)).changes;
 }
 
 export function estado() { return { ...getConfig(), activos: st.activos.get().n, media: listaMedia(), sorteo: participantes() }; }
@@ -203,5 +218,5 @@ export function startRecontacto(araInstancia) {
   ara = araInstancia;
   const c = getConfig();
   console.log(c.enabled ? `🔁 Recontacto: prendido (1ro a las ${c.paso1Horas} h, 2do a las ${c.paso2Horas} h, después cada ${c.cadaHoras} h; ${st.media.all('sticker').length} sticker(s), ${st.media.all('imagen').length} imagen(es))` : '🔁 Recontacto: apagado');
-  setInterval(() => revisar().catch(e => console.error('🔁 Recontacto:', e.message)), 5 * 60 * 1000);
+  setInterval(() => revisar().catch(e => console.error('🔁 Recontacto:', e.message)), 60 * 1000);
 }

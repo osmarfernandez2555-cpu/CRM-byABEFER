@@ -504,6 +504,7 @@ app.get('/api/recontacto/media/:id', soloAdmin, (req, res) => {
   if (!m) return res.sendStatus(404);
   res.type(m.mime || 'image/jpeg').sendFile(m.path);
 });
+app.post('/api/recontacto/prueba/reiniciar', soloAdmin, wrap(async (req, res) => res.json({ ok: true, borrados: recontacto.reiniciarPrueba() })));
 app.post('/api/recontacto/probar', soloAdmin, wrap(async (req, res) => { await recontacto.revisar(); res.json({ ok: true }); }));
 
 // ---------- Vigilante (avisa clientes sin respuesta) ----------
