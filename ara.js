@@ -982,7 +982,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       q.upsertLead.run({ session_id: sid, jid, nombre: input.nombre || null, interes: null, vehiculo_interes: null, presupuesto: null, usado_entrega: null, financiacion: null, notas: null, updated_at: now() });
       const cita = q.getCita.get(r.lastInsertRowid);
       this.emit('cita', { ...cita, session_name: q.getSession.get(sid)?.name });
-      { const L = q.getLead.get(sid, jid); if (L) ruthina.enviarClienteCompra(sid, jid, L, ctx.nombreWa).catch(() => {}); }   // la tarjeta de Ruthina se completa con la cita
+      ruthina.marcarListo(sid, jid, 'Visita agendada', ctx.nombreWa).catch(() => {});   // lead cerrado: recién ahora pasa a Ruthina (con la cita)
       return { ok: true, cita_id: cita.id, mensaje: 'Cita registrada', ubicacion_google_maps: s.mapsUrl || undefined };
     }
     if (name === 'marcar_perdido') {
@@ -992,6 +992,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       recontacto.cerrar(sid, jid);
       const sorteo = input.sorteo ? recontacto.anotarSorteo(sid, jid, motivo) : false;
       q.upsertLead.run({ session_id: sid, jid, nombre: null, interes: null, vehiculo_interes: null, presupuesto: null, usado_entrega: null, financiacion: null, notas: 'PERDIDO: ' + motivo, updated_at: now() });
+      ruthina.marcarListo(sid, jid, 'Perdido: ' + motivo, ctx.nombreWa).catch(() => {});   // lead perdido: pasa a Ruthina con el motivo
       this.emit('lead', { session_id: sid, jid });
       console.log(`📉 ${ctx.agente === 'laila' ? 'Laila' : 'ARA'} dio por perdido a ${ctx.nombreWa || jid.split('@')[0]}: ${motivo}${sorteo ? ' (anotado en el sorteo)' : ''}`);
       return { ok: true, mensaje: 'Lead marcado como perdido', sorteo: sorteo ? 'Quedó anotado en el sorteo de hamburguesas del 5 de cada mes' : undefined, instruccion: 'Despedite con amabilidad y no le sigas escribiendo.' };
@@ -1107,7 +1108,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       q.upsertLead.run({ session_id: sid, jid, nombre: input.nombre || null, interes: null, vehiculo_interes: null, presupuesto: null, usado_entrega: null, financiacion: null, notas: input.notas ? String(input.notas).slice(0, 300) : null, updated_at: now() });
       db.prepare('UPDATE leads SET visita = ? WHERE session_id = ? AND jid = ?').run(`${dia}por la ${franja}`, sid, jid);
       this.emit('lead', { session_id: sid, jid });
-      { const L = q.getLead.get(sid, jid); if (L) ruthina.enviarClienteCompra(sid, jid, L, ctx.nombreWa).catch(() => {}); }   // la tarjeta pasa a Visita
+      ruthina.marcarListo(sid, jid, 'Visita anotada', ctx.nombreWa).catch(() => {});   // lead cerrado: pasa a Ruthina (tarjeta en Visita)
       return { ok: true, mensaje: 'Visita anotada', instruccion: 'Confirmale al cliente que lo esperás ' + (dia ? 'ese día ' : '') + 'por la ' + franja + ' en el Polo 52 y que un asesor lo recibe.' };
     }
     if (name === 'cancelar_cita') {
@@ -1165,6 +1166,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       this.emit('bot', { session_id: sid, jid, ...q.getBot.get(sid, jid), alerta: true, telefono: ctx.telefono, nombre: ctx.nombreWa });
       // Repartir la consulta a un vendedor (por turno entre los disponibles, o el mismo que ya lo atendía)
       derivacion.derivar(sid, jid, { motivo: input.motivo, por: ctx.agente || 'ara' }).catch(e => console.error('🔀 Derivación:', e.message));
+      ruthina.marcarListo(sid, jid, 'Derivado a un asesor', ctx.nombreWa).catch(() => {});   // lead cerrado: pasa a Ruthina
       // Y avisarle al administrador por WhatsApp (anda aunque la derivación esté en pausa)
       derivacion.avisarConsultaAdmin(sid, jid, { motivo: input.motivo, agente: ctx.agente || 'ara' }).catch(e => console.error('🙋 Aviso admin:', e.message));
       return { ok: true, instruccion: 'Avisale al cliente que un asesor de Tutu le va a escribir a la brevedad desde su WhatsApp (otro número), así lo agenda. Después de esto no sigas la conversación.' };

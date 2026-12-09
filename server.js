@@ -388,6 +388,7 @@ app.post('/api/chat-etapa', guard, wrap(async (req, res) => {
   const t = Math.floor(Date.now() / 1000);
   if (etapa) q.setEtapa.run(session, jid, etapa, t, quien); else q.delEtapa.run(session, jid);
   emitir('etapa', { session_id: session, jid, etapa: etapa || null, etapa_at: t });
+  if (etapa) { const tp = embudo.tipoDeChat(session, jid); if (tp === 'ganado' || tp === 'perdido') ruthinaSync.marcarListo(session, jid, tp === 'ganado' ? 'Ganado (a mano)' : 'Perdido (a mano)').catch(() => {}); }
   res.json({ ok: true, etapa: etapa || null });
 }));
 
@@ -550,6 +551,8 @@ for (const ev of ['bot', 'cita', 'citas', 'lead', 'actions', 'araerror', 'credit
 ruthinaSync.eventos.on('fotomarket', (d) => emitir('fotomarket', d));
 origenes.eventos.on('origen', (d) => emitir('origen', d));
 embudo.eventos.on('etapa', (d) => emitir('etapa', d));
+// Si el lead pasa a Ganado o Perdido en el embudo (a mano o por la IA), recién ahí va a Ruthina
+embudo.eventos.on('etapa', (d) => { try { const t = embudo.tipoDeChat(d.session_id, d.jid); if (t === 'ganado' || t === 'perdido') ruthinaSync.marcarListo(d.session_id, d.jid, t === 'ganado' ? 'Ganado' : 'Perdido').catch(() => {}); } catch {} });
 // Cambio de responsable: le llega al admin y al celular del chat (no a los vendedores: ellos solo reciben el resumen)
 derivacion.eventos.on('asignacion', (d) => {
   const r = io.to('admin').to('s:' + d.session_id);

@@ -162,8 +162,24 @@ async function ponerObservaciones(id, lineas, visita = '') {
 // 3) Solo la gente que quiere COMPRAR un auto (o financiar) -> tarjeta en el buscador de clientes de Ruthina, SIN asesor
 //    asignado, para que Abel la derive a un vendedor. Crea o actualiza siempre la misma tarjeta.
 //    Quien quiere vender/consignar NO entra acá (su auto va al stock y sus fotos al Market).
+// LEAD CERRADO: ARA y Laila no pasan el lead a Ruthina mientras lo están trabajando. Recién va cuando lo dan por
+// cerrado (visita agendada, derivado a un asesor, ganado) o por perdido. Las tarjetas que ya estaban en Ruthina se
+// siguen actualizando normalmente.
+db.exec(`CREATE TABLE IF NOT EXISTS ruthina_listos (session_id TEXT NOT NULL, jid TEXT NOT NULL, motivo TEXT, at INTEGER, PRIMARY KEY (session_id, jid))`);
+const stListo = db.prepare('SELECT 1 FROM ruthina_listos WHERE session_id = ? AND jid = ?');
+const stYaEnviado = db.prepare('SELECT 1 FROM ruthina_envios WHERE session_id = ? AND jid = ? AND tipo = ?');
+export function leadListo(sid, jid) { return !!(stListo.get(sid, jid) || stYaEnviado.get(sid, jid, 'compra')); }
+export async function marcarListo(sid, jid, motivo = '', nombreWa) {
+  db.prepare('INSERT INTO ruthina_listos (session_id, jid, motivo, at) VALUES (?,?,?,?) ON CONFLICT(session_id, jid) DO UPDATE SET motivo = excluded.motivo, at = excluded.at')
+    .run(sid, jid, String(motivo || '').slice(0, 200), Date.now());
+  const L = q.getLead.get(sid, jid);
+  if (L) return enviarClienteCompra(sid, jid, L, nombreWa || q.getChat.get(sid, jid)?.name).catch(() => false);
+  return false;
+}
+
 export async function enviarClienteCompra(sid, jid, d, nombreWa) {
   if (!activo()) return false;
+  if (!leadListo(sid, jid)) return false;   // todavía lo están trabajando ARA / Laila
   const tel = telDe(jid);
   if (!jid?.endsWith('@s.whatsapp.net') || !telValido(tel)) return false;
   d = d || {};
@@ -214,6 +230,7 @@ async function barridoLeads() {
     let n = 0;
     for (const { session_id: sid, jid } of atendidos) {
       if (!sesionConAgente(sid)) continue;
+      if (!leadListo(sid, jid)) continue;                              // ARA/Laila todavía no lo cerraron ni lo dieron por perdido
       const lead = q.getLead.get(sid, jid);
       if (!lead || !(/compra|financ/i.test(lead.interes || '') || String(lead.vehiculo_interes || '').trim())) continue;   // solo compradores
       const env = db.prepare('SELECT updated_at FROM ruthina_envios WHERE session_id=? AND jid=? AND tipo=?').get(sid, jid, 'compra');
