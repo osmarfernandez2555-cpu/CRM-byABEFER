@@ -151,6 +151,23 @@ function nombreCorto(sid, jid) {
 const conNombre = (t, n) => String(t || '').replace(/\s?\{\s*nombre\s*\}/g, n ? ' ' + n : '').replace(/ {2,}/g, ' ').trim();
 
 let vueltaCompleta = true, ultimaCompleta = 0;
+// ¿Lo último que dijo el bot (sin contar los mensajes de recontacto) deja esperando algo del cliente?
+// Solo se recontacta si el bot le preguntó o le pidió algo y no lo cerró ("te escriben", "no hace falta que mandes nada"…)
+const ultBot = db.prepare(`SELECT type, text FROM messages WHERE session_id = ? AND jid = ? AND from_me = 1 AND by_bot = 1 AND ts > ? ORDER BY ts DESC LIMIT 15`);
+const PIDE = /\?|\b(pas[aá]me|mand[aá]me|envi[aá]me|cont[aá]me|dec[ií]me|necesito|me (pas[aá]s|mand[aá]s|cont[aá]s|dec[ií]s)|quedo a la espera|aguardo)\b/i;
+const CIERRA = /(te (escriben|escribe|contactan|contacta|llaman|llama|avisamos|aviso)|un asesor te|el equipo|no hace falta que (vuelvas a )?mand|ya (lo |la )?(cargu[eé]|registr[eé]|anot[eé])|qued[oó] (cargad|agendad|anotad)|te esperamos|nos vemos|que tengas (un )?(buen|lindo)|gracias por (tu|la) (paciencia|info|consulta)|algo m[aá]s en (lo|que)|alguna otra (duda|consulta))/i;
+function esperaRespuesta(sid, jid, desde, c) {
+  const propios = c.textos.map(t => conNombre(t, '').replace(/^¡Hola!?\s*/i, '').slice(0, 25).toLowerCase()).filter(x => x.length > 8);
+  for (const m of ultBot.all(sid, jid, desde)) {
+    const t = String(m.text || '');
+    if (m.type !== 'text' || !t.trim()) continue;                                   // stickers, memes, fotos
+    const tl = t.toLowerCase();
+    if (propios.some(p => tl.includes(p))) continue;                                // es un mensaje del recontacto
+    return PIDE.test(t) && !CIERRA.test(t);
+  }
+  return false;
+}
+
 export async function revisar({ forzar = false } = {}) {
   const c = getConfig();
   // Cada minuto se mira el número de prueba; la vuelta completa (todos los clientes) va cada 5 minutos
@@ -180,6 +197,8 @@ export async function revisar({ forzar = false } = {}) {
       let r = st.get.get(sid, jid);
       if (r && cli > (r.cliente_ts || 0)) { st.del.run(sid, jid); r = null; }   // el cliente contestó: secuencia nueva
       if (r && r.estado !== 'activo') continue;
+      // Si el bot no quedó esperando nada del cliente (ya tiene la info, o le dijo que lo contactan), no se recontacta
+      if (!esperaRespuesta(sid, jid, cli, c)) { if (r) cerrar(sid, jid); continue; }
       const paso = (r?.paso || 0) + 1;
       if (paso > 6) continue;
       const base = r?.ultimo_at || ult.ts;
