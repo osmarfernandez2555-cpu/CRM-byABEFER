@@ -9,7 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import pino from 'pino';
 import QRCode from 'qrcode';
-import { q, DATA_DIR } from './db.js';
+import db, { q, DATA_DIR } from './db.js';
 import { toVoiceNote, toMp3, durationOf } from './media.js';
 import { agenteDe } from './agentes.js';
 import { subirFotoMarket } from './ruthina-sync.js';
@@ -97,6 +97,21 @@ async function versionWA(forzar = false) {
 }
 const CONECTANDO_MAX = 90 * 1000;   // si en 90 s no conecta ni muestra QR, se corta y se vuelve a intentar
 
+// Qué significa cada corte de WhatsApp (se muestra en Celulares para saber por qué se desconecta)
+export const MOTIVOS = {
+  401: 'WhatsApp desvinculó este dispositivo (lo sacaron desde el celular o pasó mucho tiempo sin abrir WhatsApp)',
+  403: 'WhatsApp bloqueó este número',
+  405: 'WhatsApp no aceptó la versión de la conexión (se corrige solo)',
+  408: 'Sin respuesta de WhatsApp (internet / servidor de WhatsApp)',
+  411: 'Problema de sincronización con el celular',
+  428: 'WhatsApp cerró la conexión (normal de vez en cuando)',
+  440: 'Este mismo WhatsApp se abrió en otro lado con la misma vinculación (otro servidor o copia del ARM)',
+  500: 'La vinculación quedó dañada: hay que volver a vincular',
+  503: 'WhatsApp no está disponible en este momento',
+  515: 'Reinicio pedido por WhatsApp (normal)',
+};
+const CORTES_NORMALES = new Set([428, 515, 408]);
+
 class WAManager extends EventEmitter {
   constructor() {
     super();
@@ -120,12 +135,50 @@ class WAManager extends EventEmitter {
       id, name: row?.name, phone: row?.phone,
       status: s?.status || 'idle', qr: s?.qr || null, pairingCode: s?.pairingCode || null,
       sordo: s?.status === 'open' && sordo ? sordo : null,   // conectado pero no le llegan los mensajes: hay que volver a vincularlo
+      ...this.diagnostico(id),
+    };
+  }
+
+  // Por qué se corta: últimos cortes, cuántos en la última hora y mensajes que llegaron pero no se pudieron leer
+  registrarCorte(id, code) {
+    (this.cortes ||= new Map());
+    const l = (this.cortes.get(id) || []).filter(c => Date.now() - c.at < 24 * 3600 * 1000);
+    l.push({ code: code ?? null, at: Date.now() }); this.cortes.set(id, l.slice(-50));
+  }
+  diagnostico(id) {
+    const l = this.cortes?.get(id) || [], hora = Date.now() - 3600 * 1000;
+    const u = l[l.length - 1] || null;
+    const nd = (this.noDescifrados?.get(id) || []).filter(t => t > hora);
+    const raros = l.filter(c => c.at > hora && !CORTES_NORMALES.has(c.code));
+    let aviso = null;
+    if (nd.length >= 3) aviso = `Llegaron ${nd.length} mensajes en la última hora que no se pudieron leer: la vinculación está dañada, hay que volver a vincular.`;
+    else if (u && u.code === 440 && l.filter(c => c.code === 440 && c.at > hora).length >= 2) aviso = MOTIVOS[440] + '. Si este número está vinculado en otro servidor o app con la misma sesión, cerralo ahí.';
+    else if (raros.length >= 3) aviso = `Se cortó ${raros.length} veces en la última hora. Último motivo: ${MOTIVOS[u?.code] || 'código ' + (u?.code ?? 'desconocido')}.`;
+    return {
+      ultimoCorte: u ? { code: u.code, at: u.at, motivo: MOTIVOS[u.code] || (u.code ? 'Código ' + u.code : 'Se cortó la conexión') } : null,
+      cortesHora: l.filter(c => c.at > hora).length, noDescifrados: nd.length, aviso,
     };
   }
   list() { return q.listSessions.all().map(r => this.state(r.id)); }
   emitState(id) { this.emit('session', this.state(id)); }
 
+  // Saca de la bandeja los chats que solo tienen mensajes de control del Vigilante (y arregla la vista previa de los demás)
+  limpiarControles() {
+    const ctl = "text LIKE '👁️ Control automático del ARM%'";
+    const chats = db.prepare(`SELECT session_id, jid FROM chats WHERE last_preview LIKE '👁️ Control automático del ARM%'`).all();
+    let borrados = 0, arreglados = 0;
+    for (const c of chats) {
+      const ult = db.prepare(`SELECT ts, type, text, from_me FROM messages WHERE session_id = ? AND jid = ? AND NOT (${ctl}) ORDER BY ts DESC LIMIT 1`).get(c.session_id, c.jid);
+      if (!ult) { db.prepare('DELETE FROM chats WHERE session_id = ? AND jid = ?').run(c.session_id, c.jid); borrados++; continue; }
+      db.prepare('UPDATE chats SET last_ts = ?, last_preview = ?, last_from_me = ?, unread = 0 WHERE session_id = ? AND jid = ?')
+        .run(ult.ts, String(ult.type === 'text' ? ult.text || '' : PREVIEW[ult.type] || '').slice(0, 120), ult.from_me, c.session_id, c.jid);
+      arreglados++;
+    }
+    if (borrados || arreglados) console.log(`👁️ Bandeja: saqué ${borrados} chat(s) de control y arreglé ${arreglados}`);
+  }
+
   async startAll() {
+    try { this.limpiarControles(); } catch (e) { console.error('limpiarControles', e.message); }
     try { const n = q.limpiarLeidos.run().changes; if (n) console.log(`👁️ ${n} chat(s) marcados como leídos (ya estaban leídos en el celular)`); } catch (e) { console.error('limpiarLeidos', e.message); }
     for (const r of q.listSessions.all()) {
       // Solo reconecta automáticamente los que ya estaban vinculados
@@ -217,6 +270,22 @@ class WAManager extends EventEmitter {
         const code = u.lastDisconnect?.error?.output?.statusCode;
         s.qr = null; s.pairingCode = null;
         clearTimeout(s.vigia);
+        this.registrarCorte(id, code);
+        if (code === 403) {
+          s.status = 'logged_out';
+          console.error(`⛔ ${q.getSession.get(id)?.name || id}: WhatsApp bloqueó este número (403)`);
+          return this.emitState(id);
+        }
+        // 440: la misma vinculación está abierta en otro lado. Si se reconecta enseguida, los dos se patean entre sí
+        // sin parar (eso se ve como "se desconecta solo"). Se espera más y, si sigue, se frena.
+        if (code === 440) {
+          const n440 = (this.cortes.get(id) || []).filter(c => c.code === 440 && Date.now() - c.at < 15 * 60 * 1000).length;
+          if (n440 >= 4) {
+            s.status = 'idle'; s.stopping = true;
+            console.error(`⚠️ ${q.getSession.get(id)?.name || id}: ${MOTIVOS[440]}. Lo frené para que no se peleen; reconectalo desde Celulares cuando cierres la otra.`);
+            return this.emitState(id);
+          }
+        }
         if (code === DisconnectReason.loggedOut) {
           s.status = 'logged_out';
           fs.rmSync(authDir, { recursive: true, force: true });
@@ -229,7 +298,7 @@ class WAManager extends EventEmitter {
           s.fallos = (s.fallos || 0) + 1;
           console.warn(`📶 ${q.getSession.get(id)?.name || id}: se cortó (código ${code ?? '—'}), reintento ${s.fallos}`);
           // Reintentos cada vez más espaciados (3 s, 6 s, 12 s… hasta 2 min) para no parecer un robot desesperado
-          const delay = code === DisconnectReason.restartRequired ? 500 : Math.min(120000, 3000 * 2 ** Math.min(s.fallos - 1, 6));
+          const delay = code === DisconnectReason.restartRequired ? 500 : code === 440 ? 60000 : Math.min(120000, 3000 * 2 ** Math.min(s.fallos - 1, 6));
           setTimeout(() => { if (this.sessions.get(id) === s && !s.stopping) { s.status = 'reconnecting'; this.start(id).catch(e => logger.error(e)); } }, delay);
         }
       }
@@ -337,6 +406,13 @@ class WAManager extends EventEmitter {
   async saveMessage(sid, sock, m, { live, notify }) {
     const key = m.key || {};
     const rawJid = key.remoteJid;
+    // Mensaje que llegó cifrado y no se pudo leer (stub CIPHERTEXT): señal de vinculación dañada
+    if (!m.message && m.messageStubType === 2 && !key.fromMe && live) {
+      (this.noDescifrados ||= new Map());
+      const l = (this.noDescifrados.get(sid) || []).filter(t => Date.now() - t < 3600 * 1000);
+      l.push(Date.now()); this.noDescifrados.set(sid, l);
+      if (l.length === 3) { console.error(`🔐 ${q.getSession.get(sid)?.name || sid}: llegan mensajes que no se pueden leer (vinculación dañada): hay que volver a vincular`); this.emitState(sid); }
+    }
     if (!rawJid || !m.message) return;
     if (rawJid === 'status@broadcast' || rawJid.endsWith('@newsletter') || rawJid.endsWith('@broadcast')) return;
     const c = parseContent(m.message);
@@ -373,6 +449,9 @@ class WAManager extends EventEmitter {
     const chatName = isGroup ? this.groupNames.get(`${sid}|${jid}`) || null
       : q.getContact.get(sid, jid)?.name || null;
     const preview = (c.type === 'text' || c.type === 'location' ? '' : PREVIEW[c.type] + (c.text ? ' ' : '')) + (c.text && c.type !== 'location' ? c.text : '');
+    // Mensajes de control del Vigilante entre celulares del ARM: se guardan (para el control) pero no ensucian la bandeja
+    const control = c.type === 'text' && /^👁️ Control automático del ARM/.test(c.text || '');
+    if (control) return;
     if (inserted) {
       q.upsertChat.run({
         session_id: sid, jid, name: chatName, is_group: isGroup ? 1 : 0, last_ts: ts,
@@ -587,6 +666,14 @@ class WAManager extends EventEmitter {
     const [r] = await sock.onWhatsApp(phone.replace(/\D/g, ''));
     if (!r?.exists) throw new Error('Ese número no tiene WhatsApp');
     return jidNormalizedUser(r.jid);
+  }
+
+  // Volver a vincular: borra la vinculación vieja (dañada) y muestra un QR nuevo para escanear
+  async revincular(id, { pairPhone } = {}) {
+    if (this.canal(id)) throw new Error('Las cuentas de redes se reconectan desde Redes sociales');
+    await this.logout(id);
+    this.cortes?.delete(id); this.noDescifrados?.delete(id);
+    await this.start(id, { pairPhone });
   }
 
   async logout(id) {

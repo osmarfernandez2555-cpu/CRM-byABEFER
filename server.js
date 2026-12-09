@@ -105,6 +105,7 @@ app.patch('/api/sessions/:id', soloAdmin, wrap(async (req, res) => {
   wa.emitState(req.params.id);
   res.json(wa.state(req.params.id));
 }));
+app.post('/api/sessions/:id/relink', soloAdmin, wrap(async (req, res) => { await wa.revincular(req.params.id, { pairPhone: req.body?.pairPhone || undefined }); res.json(wa.state(req.params.id)); }));
 app.post('/api/sessions/:id/restart', soloAdmin, wrap(async (req, res) => { await wa.reiniciar(req.params.id); res.json({ ok: true }); }));
 app.post('/api/sessions/:id/logout', soloAdmin, wrap(async (req, res) => { await wa.logout(req.params.id); res.json({ ok: true }); }));
 app.delete('/api/sessions/:id', soloAdmin, wrap(async (req, res) => { await wa.remove(req.params.id); res.json({ ok: true }); }));

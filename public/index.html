@@ -1603,6 +1603,15 @@ bindComposer();
 
 // ================== Modal celulares ==================
 const STATUS_TXT = { error: 'Hay que reconectar', open: 'Conectado', qr: 'Esperando escaneo', connecting: 'Conectando…', reconnecting: 'Reconectando…', idle: 'Desconectado', logged_out: 'Sesión cerrada' };
+// Por qué se corta un celular (últimos cortes de WhatsApp y mensajes que no se pudieron leer)
+function diagHtml(s) {
+  if (s.red) return '';
+  const p = [];
+  if (s.aviso) p.push(`<span class="bad" style="font-weight:700">${esc(s.aviso)}</span>`);
+  if (s.ultimoCorte) p.push(`Último corte: ${esc(hace(s.ultimoCorte.at))} — ${esc(s.ultimoCorte.motivo)}${s.cortesHora > 1 ? ` · ${s.cortesHora} cortes en la última hora` : ''}`);
+  return p.length ? `<span class="small" style="display:block;margin-top:4px;line-height:1.4">${p.join('<br>')}</span>` : '';
+}
+function hace(ms) { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? 'recién' : m < 60 ? `hace ${m} min` : `hace ${Math.floor(m / 60)} h ${m % 60} min`; }
 function openSessModal() { $('#sessModal').classList.remove('hidden'); renderSessModal(); renderRedes(); }
 // Bloque "Redes sociales": conectar Instagram y Facebook con el login oficial de Meta
 async function renderRedes() {
@@ -1627,7 +1636,7 @@ function renderSessModal() {
     <div class="sess" data-id="${s.id}">
       <div class="sess-top">
         <div class="av" style="background:${colorOf(s.id)}">${esc(initials(s.name))}${s.red ? `<span class="red ${s.red}" aria-hidden="true">${icon(s.red)}</span>` : ''}</div>
-        <div class="t"><b>${esc(s.name)}</b><span class="small">${sessSub(s) || 'Sin vincular'}</span><br><span class="st ${s.status}">${s.red && s.status === 'open' ? 'Conectada' : STATUS_TXT[s.status] || s.status}</span>${s.sordo ? `<br><span class="small bad">⚠️ No le llegan los mensajes al CRM. Tocá <b>Desconectar</b> y volvé a escanear el QR desde ese celular.</span>` : ''}${s.error ? `<br><span class="small bad">${esc(s.error)}</span>` : ''}</div>
+        <div class="t"><b>${esc(s.name)}</b><span class="small">${sessSub(s) || 'Sin vincular'}</span><br><span class="st ${s.status}">${s.red && s.status === 'open' ? 'Conectada' : STATUS_TXT[s.status] || s.status}</span>${s.sordo ? `<br><span class="small bad">⚠️ No le llegan los mensajes al CRM. Tocá <b>Desconectar</b> y volvé a escanear el QR desde ese celular.</span>` : ''}${s.error ? `<br><span class="small bad">${esc(s.error)}</span>` : ''}${diagHtml(s)}</div>
       </div>
       ${s.status === 'qr' ? `<div class="qrwrap">
         ${s.pairingCode ? `<div class="small">En el celular: WhatsApp → Dispositivos vinculados → Vincular → <b>Vincular con número de teléfono</b> y escribí:</div><div class="code">${esc(s.pairingCode.replace(/(.{4})(?=.)/, '$1-'))}</div>`
@@ -1636,6 +1645,7 @@ function renderSessModal() {
       <div class="sess-actions">
         ${s.red ? (s.status !== 'open' ? `<a class="btn sm" href="/api/meta/conectar">Reconectar</a>` : '') : ['idle', 'logged_out'].includes(s.status) ? `<button class="btn sm" data-a="connect">Conectar (QR)</button><button class="btn sm ghost" data-a="pair">Conectar con código</button>` : ''}
         ${!s.red && s.status === 'open' ? `<button class="btn sm ghost" data-a="restart">Reiniciar</button>` : ''}
+        ${!s.red && !['idle', 'logged_out', 'qr'].includes(s.status) && (s.sordo || s.aviso || s.cortesHora >= 3) ? `<button class="btn sm" data-a="relink">Volver a vincular</button>` : ''}
         ${!s.red && ['open', 'qr', 'connecting', 'reconnecting'].includes(s.status) ? `<button class="btn sm ghost" data-a="logout">Desconectar</button>` : ''}
         <button class="btn sm ghost" data-a="rename">Renombrar</button>
         <button class="btn sm danger" data-a="delete">Eliminar</button>
@@ -1652,6 +1662,7 @@ async function sessAction(id, a) {
       if (!n) return;
       S.showQrFor = id; await api(`/api/sessions/${id}/connect`, { method: 'POST', body: { pairPhone: n } });
     }
+    if (a === 'relink' && confirm(`¿Volver a vincular "${s.name}"? Se borra la vinculación vieja y aparece un QR nuevo: escanealo desde ese celular (WhatsApp → Dispositivos vinculados). Los chats guardados en el ARM no se borran.`)) { await api(`/api/sessions/${id}/relink`, { method: 'POST' }); toast('Escaneá el QR nuevo desde ' + s.name); }
     if (a === 'restart') { await api(`/api/sessions/${id}/restart`, { method: 'POST' }); toast('🔄 Reiniciando ' + s.name); }
     if (a === 'logout' && confirm(`¿Desconectar "${s.name}"? Vas a tener que escanear el QR de nuevo.`)) await api(`/api/sessions/${id}/logout`, { method: 'POST' });
     if (a === 'rename') { const n = prompt('Nuevo nombre:', s.name); if (n) await api(`/api/sessions/${id}`, { method: 'PATCH', body: { name: n } }); }
