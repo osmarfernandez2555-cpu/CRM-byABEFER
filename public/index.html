@@ -728,7 +728,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
         <label>No sacarle la consulta al vendedor durante (horas)<input class="inp" id="dvRet" type="number" min="1" max="168" inputmode="numeric"></label>
         <label>Horario de la ronda (si el vendedor no tiene uno propio)<div style="display:flex;gap:6px"><input class="inp" id="dvH1" type="time" aria-label="Desde"><input class="inp" id="dvH2" type="time" aria-label="Hasta"></div></label>
       </div>
-      <div class="checks"><label class="checks"><input type="checkbox" id="dvReasig"> Pasar al siguiente si no contesta en ese plazo</label><label class="checks"><input type="checkbox" id="dvWa"> Avisar al vendedor por WhatsApp (desde el celular del Vigilante)</label></div>
+      <div class="checks"><label class="checks"><input type="checkbox" id="dvReasig"> Pasar al siguiente si no contesta en ese plazo</label><label class="checks"><input type="checkbox" id="dvWa"> Avisar al vendedor por WhatsApp (desde el celular del Vigilante)</label><label class="checks"><input type="checkbox" id="dvAdm"> Avisarme cuando ARA o Laila dejan un cliente para un asesor (anda aunque esté en pausa) al <input class="inp" id="dvAdmTel" inputmode="tel" autocomplete="off" style="width:150px;display:inline-block;min-height:32px;padding:4px 8px" aria-label="Número para el aviso"></label></div>
       <div><b style="font-size:13px">Vendedores en la ronda</b> <span class="small">· el orden de la lista es el orden del turno</span><div class="dv-tabla" id="dvVend" style="margin-top:8px"></div></div>
       <div id="dvInfo" class="small" aria-live="polite"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="dvSave">Guardar</button></div>
@@ -1907,7 +1907,7 @@ async function openDeriv() {
   $('#derivModal').classList.remove('hidden');
   let d; try { d = await api('/api/derivacion'); } catch (e) { toast('✗ ' + e.message); return; }
   $('#dvOn').checked = d.enabled; $('#dvSla').value = d.slaMin; $('#dvRet').value = d.retenerHoras ?? 24; $('#dvH1').value = d.horaDesde; $('#dvH2').value = d.horaHasta;
-  $('#dvReasig').checked = d.reasignar; $('#dvWa').checked = d.avisarWa;
+  $('#dvReasig').checked = d.reasignar; $('#dvWa').checked = d.avisarWa; $('#dvAdm').checked = d.avisarAdmin !== false; $('#dvAdmTel').value = d.avisarAdminTel || '3704415138';
   const porSid = Object.fromEntries(d.vendedores.map(v => [v.sid, v]));
   // Primero los de la ronda (en su orden), después el resto de los celulares
   const orden = [...d.vendedores.map(v => d.sesiones.find(s => s.id === v.sid)).filter(Boolean), ...d.sesiones.filter(s => !porSid[s.id])];
@@ -1955,7 +1955,7 @@ $('#dvSave').onclick = async () => {
     dias: [...el.querySelectorAll('[data-dia]')].filter(x => x.checked).map(x => +x.dataset.dia),
   }));
   try {
-    await api('/api/derivacion', { method: 'PUT', body: { enabled: $('#dvOn').checked, slaMin: Number($('#dvSla').value) || 15, retenerHoras: Number($('#dvRet').value) || 24, reasignar: $('#dvReasig').checked, avisarWa: $('#dvWa').checked, horaDesde: $('#dvH1').value || '09:00', horaHasta: $('#dvH2').value || '19:00', vendedores } });
+    await api('/api/derivacion', { method: 'PUT', body: { enabled: $('#dvOn').checked, slaMin: Number($('#dvSla').value) || 15, retenerHoras: Number($('#dvRet').value) || 24, reasignar: $('#dvReasig').checked, avisarWa: $('#dvWa').checked, avisarAdmin: $('#dvAdm').checked, avisarAdminTel: $('#dvAdmTel').value.trim(), horaDesde: $('#dvH1').value || '09:00', horaHasta: $('#dvH2').value || '19:00', vendedores } });
     toast('✓ Derivación guardada'); openDeriv();
   } catch (e) { toast('✗ ' + e.message); }
 };

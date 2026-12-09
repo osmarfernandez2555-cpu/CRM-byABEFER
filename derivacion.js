@@ -68,6 +68,8 @@ export const DEFAULTS = {
   retenerHoras: 24,        // la consulta no se le saca al vendedor hasta que pasen estas horas desde que se le derivó
   reasignar: true,
   avisarWa: true,          // además de mostrarla en el CRM, avisarle al vendedor por WhatsApp con la ficha
+  avisarAdmin: true,       // cuando ARA o Laila derivan, avisarle al administrador con la ficha del cliente
+  avisarAdminTel: '3704415138',   // a quién (Abel)
   horaDesde: '09:00', horaHasta: '19:00',
   vendedores: [],          // [{ sid, disponible, telefono, dias: [1..6] }] — en orden de la ronda
   puntero: '',             // a quién le tocó la última (para que la ronda siga aunque se reinicie el servidor)
@@ -79,9 +81,9 @@ export function getConfig() {
 const hhmm = (t, def) => (/^\d{1,2}:\d{2}$/.test(String(t || '')) ? String(t).padStart(5, '0') : def);
 export function saveConfig(body = {}) {
   const c = getConfig();
-  for (const k of ['enabled', 'pausadoHasta', 'slaMin', 'retenerHoras', 'reasignar', 'avisarWa', 'horaDesde', 'horaHasta', 'vendedores']) if (body[k] !== undefined) c[k] = body[k];
+  for (const k of ['enabled', 'pausadoHasta', 'slaMin', 'retenerHoras', 'reasignar', 'avisarWa', 'avisarAdmin', 'avisarAdminTel', 'horaDesde', 'horaHasta', 'vendedores']) if (body[k] !== undefined) c[k] = body[k];
   c.pausadoHasta = Number(c.pausadoHasta) > Date.now() ? Number(c.pausadoHasta) : null;
-  c.enabled = !!c.enabled; c.reasignar = !!c.reasignar; c.avisarWa = !!c.avisarWa;
+  c.enabled = !!c.enabled; c.reasignar = !!c.reasignar; c.avisarWa = !!c.avisarWa; c.avisarAdmin = c.avisarAdmin !== false; c.avisarAdminTel = String(c.avisarAdminTel || '3704415138').replace(/[^\d,]/g, '') || '3704415138';
   c.slaMin = Math.max(3, Math.min(240, parseInt(c.slaMin) || 15));
   c.retenerHoras = Math.max(1, Math.min(168, parseInt(c.retenerHoras) || 24));
   c.horaDesde = hhmm(c.horaDesde, '09:00'); c.horaHasta = hhmm(c.horaHasta, '19:00');
@@ -286,6 +288,31 @@ async function avisar(numero, texto) {
   try { await enviarA(numero, texto); return true; } catch (e) { console.error('🔀 Derivación: no pude avisar por WhatsApp:', e.message); return false; }
 }
 const avisarAdmin = (texto) => avisar(vigConfig().destino, texto);
+
+// ARA o Laila dejaron un cliente listo para un asesor (o el cliente lo pidió): aviso al administrador con la ficha.
+// Anda aunque la derivación esté en pausa. Un aviso por chat cada 2 horas como mucho.
+const yaAvisadoAdmin = new Map();
+export async function avisarConsultaAdmin(sid, jid, { motivo = '', agente = 'ara' } = {}) {
+  const c = getConfig();
+  if (!c.avisarAdmin) return false;
+  const k = sid + '|' + jid;
+  if (Date.now() - (yaAvisadoAdmin.get(k) || 0) < 2 * 3600 * 1000) return false;
+  yaAvisadoAdmin.set(k, Date.now());
+  const f = ficha(sid, jid), red = redDeChat(jid);
+  const l = [
+    `🙋 *CLIENTE PARA UN ASESOR* — ${agente === 'laila' ? 'Laila' : 'ARA'}`,
+    `👤 *${f.nombre || 'Cliente sin nombre'}*${f.tel ? ' (' + f.tel + ')' : red ? ' (' + red + ')' : ''}`,
+    `📱 Escribió a: ${nombreSesion(sid)}`,
+    motivo ? `📝 ${String(motivo).slice(0, 400)}` : '',
+    f.busca ? `🚗 Busca: ${f.busca.slice(0, 200)}` : '', f.permuta ? `🔁 Entrega: ${f.permuta.slice(0, 150)}` : '',
+    f.pago ? `💵 Pago: ${f.pago}` : '', f.credito ? `💳 Crédito: ${String(f.credito).slice(0, 120)}` : '',
+    f.ultimo ? `💬 «${String(f.ultimo).replace(/\s+/g, ' ').slice(0, 160)}»` : '',
+  ].filter(Boolean);
+  const pie = [f.tel ? `👉 Escribile: ${waLink(f.tel)}` : '', `🖥️ Ver el chat: ${URL_BASE()}/#chat=${encodeURIComponent(sid + '|' + jid)}`].filter(Boolean);
+  const ok = await avisar(c.avisarAdminTel || '3704415138', l.join('\n') + '\n\n' + pie.join('\n'));
+  if (ok) console.log(`🙋 Aviso al admin: ${f.nombre || jid.split('@')[0]} quiere un asesor (${nombreSesion(sid)})`);
+  return ok;
+}
 
 // ---------------- El repartidor ----------------
 // Por turno entre los disponibles ahora, salteando a los que ya la tuvieron y al propio celular del chat
