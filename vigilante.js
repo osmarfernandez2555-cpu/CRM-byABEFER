@@ -181,6 +181,9 @@ export async function revisarCelulares({ forzar = false } = {}) {
     const aControlar = [];
     for (const s of lista) {
       if (s.status !== 'open') { res.push({ id: s.id, name: s.name, estado: s.status === 'logged_out' ? 'desvinculado' : 'desconectado' }); continue; }
+      // Si en la última hora le entraron mensajes de clientes, está recibiendo: no hace falta ninguna prueba
+      const entrantes = db.prepare('SELECT COUNT(*) AS n FROM messages WHERE session_id = ? AND from_me = 0 AND ts > ?').get(s.id, t - 3600).n;
+      if (entrantes) { res.push({ id: s.id, name: s.name, estado: 'ok', entrantes }); continue; }
       const r = llegadas(s, t - 3600, t - 180);
       if (r.enviados) { res.push({ id: s.id, name: s.name, estado: r.recibidos ? 'ok' : 'sordo', ...r }); continue; }
       const ultimo = db.prepare('SELECT MAX(ts) AS ts FROM messages WHERE session_id = ?').get(s.id)?.ts || 0;

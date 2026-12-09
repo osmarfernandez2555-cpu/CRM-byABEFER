@@ -451,7 +451,10 @@ class WAManager extends EventEmitter {
     const preview = (c.type === 'text' || c.type === 'location' ? '' : PREVIEW[c.type] + (c.text ? ' ' : '')) + (c.text && c.type !== 'location' ? c.text : '');
     // Mensajes de control del Vigilante entre celulares del ARM: se guardan (para el control) pero no ensucian la bandeja
     const control = c.type === 'text' && /^👁️ Control automático del ARM/.test(c.text || '');
-    if (control) return;
+    if (control) {
+      if (inserted && !fromMe && this.sordos?.delete(sid)) { this.fallas?.delete(sid); console.log(`👂 ${q.getSession.get(sid)?.name || sid} vuelve a recibir mensajes`); this.emitState(sid); }
+      return;
+    }
     if (inserted) {
       q.upsertChat.run({
         session_id: sid, jid, name: chatName, is_group: isGroup ? 1 : 0, last_ts: ts,
@@ -460,6 +463,11 @@ class WAManager extends EventEmitter {
       });
     }
     if (!inserted || !live) return;
+    // Le entró un mensaje en vivo: recibe bien, deja de estar marcado como sordo
+    if (!fromMe && (this.sordos?.has(sid) || this.fallas?.has(sid))) {
+      this.fallas?.delete(sid);
+      if (this.sordos?.delete(sid)) { console.log(`👂 ${q.getSession.get(sid)?.name || sid} vuelve a recibir mensajes`); this.emitState(sid); }
+    }
     // Una persona respondió (desde el celular o el panel, no ARA): ese chat ya está leído
     if (fromMe && !row.by_bot) q.resetUnread.run(sid, jid);
 
@@ -562,7 +570,9 @@ class WAManager extends EventEmitter {
     setTimeout(() => {
       const s = this.sessions.get(destino.id);
       if (s?.status !== 'open') return;
-      if (q.getMsg.get(destino.id, msgId)) {                       // llegó: está bien
+      // Llegó, o le están entrando otros mensajes (entonces recibe bien y este se demoró): está bien
+      const recibe = db.prepare('SELECT 1 FROM messages WHERE session_id = ? AND from_me = 0 AND ts > ? LIMIT 1').get(destino.id, Math.floor(Date.now() / 1000) - 15 * 60);
+      if (q.getMsg.get(destino.id, msgId) || recibe) {
         if (this.sordos?.delete(destino.id)) { console.log(`👂 ${destino.name} vuelve a recibir mensajes`); this.emitState(destino.id); }
         this.fallas?.delete(destino.id);
         return;
@@ -579,7 +589,7 @@ class WAManager extends EventEmitter {
         this.emitState(destino.id);
         this.emit('sordo', { sessionId: destino.id, name: destino.name });
       } else this.sordos.get(destino.id).perdidos = n;
-    }, 3 * 60 * 1000);
+    }, 5 * 60 * 1000);
   }
 
   // Marcar / desmarcar un celular como "sordo" (lo usa también el Vigilante en su revisión de cada hora)
