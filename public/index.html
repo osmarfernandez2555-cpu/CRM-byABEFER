@@ -805,8 +805,12 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
         </div>
         <div class="small">Usa la voz de Gemini (GEMINI_API_KEY). Los links se mandan escritos después del audio. Probala en "Probar a ARA" marcando "El cliente manda audios".</div>
       </div>
-      <label class="field"><span>Ubicación en Google Maps (ARA la manda al confirmar la cita o si preguntan cómo llegar)</span>
+      <label class="field"><span>Ubicación en Google Maps</span>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="inp" id="mapsUrl" placeholder="https://maps.app.goo.gl/…" style="flex:1;min-width:260px"><a class="btn ghost" id="mapsOpen" target="_blank" rel="noopener">Ver en el mapa</a></div></label>
+      <label class="checks"><input type="checkbox" id="ubicAuto"> Mandar la ubicación sola cuando ARA propone o confirma la visita, o el cliente pregunta dónde queda (una vez cada 3 días por cliente, o cuando la pide)</label>
+      <label class="field"><span>Referencia que dice ARA</span><input class="inp" id="ubicRef" placeholder="Polo 52, sobre la Autopista Córdoba–Rosario, a 500 m de la Av. Circunvalación"></label>
+      <div class="grid2"><label class="field"><span>Latitud (para mandar el pin de WhatsApp)</span><input class="inp" id="ubicLat" inputmode="decimal" autocomplete="off" placeholder="-31.4…"></label><label class="field"><span>Longitud</span><input class="inp" id="ubicLng" inputmode="decimal" autocomplete="off" placeholder="-64.1…"></label></div>
+      <div class="small">Para sacar las coordenadas: en Google Maps mantené apretado el punto exacto de Tutu; arriba aparecen los dos números (ej. -31.43, -64.12). Pegá el primero en Latitud y el segundo en Longitud. Sin coordenadas, ARA manda solo el link.</div>
       <div class="field"><span>Cierre si no responde la oferta de consignación</span>
         <div class="grid2"><label class="field"><span>Mandarlo a los (minutos)</span><input class="inp" type="number" min="10" id="cfMin"></label></div>
         <label class="field"><span>Mensaje (podés usar {nombre})</span><textarea class="inp" id="cfText" rows="2"></textarea></label>
@@ -2438,6 +2442,7 @@ async function openAra(tab = 'general') {
   $('#cfMin').value = a.consignFollowMinutes; $('#cfText').value = a.consignFollowText || '';
   $('#remOn').checked = !!a.reminderEnabled; $('#remHours').value = a.reminderHours; $('#remText').value = a.reminderText || '';
   $('#mapsUrl').value = a.mapsUrl || ''; $('#mapsOpen').href = a.mapsUrl || '#';
+  $('#ubicAuto').checked = a.ubicacionAuto !== false; $('#ubicRef').value = a.ubicReferencia || ''; $('#ubicLat').value = a.ubicLat || ''; $('#ubicLng').value = a.ubicLng || '';
   $('#credOn').checked = !!a.creditEnabled; $('#ruthinaUrl').value = a.ruthinaUrl || '';
   $('#credStatus').innerHTML = a.status.ruthinaKey ? '<span class="ok">Clave RUTHINA_BOT_KEY cargada</span> · ARA nunca le dice montos ni bancos: solo \"¡Felicitaciones! Tenés crédito aprobado\" y agenda la cita; si no califica, le pide otro DNI.' : '<span class="bad">Falta la variable RUTHINA_BOT_KEY en Railway (copiá la misma que tiene Ruthina)</span>';
   $('#voiceName').value = a.voiceName; $('#voiceOn').checked = !!a.voiceReplies; $('#voiceStyle').value = a.voiceStyle || '';
@@ -2516,7 +2521,7 @@ function araForm() {
     pauseHours: +$('#araPause').value, handoffHours: +$('#araHandoff').value || 4, delaySec: +$('#araDelay').value, model: $('#araModel').value, maxPerSlot: +$('#araSlot').value,
     horarios, instructions: $('#araInstr').value, knowledge: $('#araKnow').value, contract: $('#ctText').value.trim(),
     skills: S.ara.skills,
-    mapsUrl: $('#mapsUrl').value.trim(),
+    mapsUrl: $('#mapsUrl').value.trim(), ubicacionAuto: $('#ubicAuto').checked, ubicReferencia: $('#ubicRef').value.trim(), ubicLat: $('#ubicLat').value.trim(), ubicLng: $('#ubicLng').value.trim(),
     resetNumbers: $('#rsNums').value.trim(), resetMinutes: +$('#rsMin').value || 30,
     consignFollowMinutes: +$('#cfMin').value || 60, consignFollowText: $('#cfText').value,
     reminderEnabled: $('#remOn').checked, reminderHours: +$('#remHours').value || 2, reminderText: $('#remText').value,

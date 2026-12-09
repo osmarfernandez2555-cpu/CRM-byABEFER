@@ -548,6 +548,17 @@ class WAManager extends EventEmitter {
     return q.getMsg.get(sid, sent.key.id);
   }
 
+  // Pin de ubicación de WhatsApp (en Instagram/Facebook se manda como link)
+  async sendLocation(sid, jid, { lat, lng, nombre, direccion }, { byBot } = {}) {
+    const ch = this.canal(sid);
+    if (ch) return ch.sendText(sid, jid, `📍 ${nombre || ''} ${direccion || ''}\nhttps://maps.google.com/?q=${lat},${lng}`.trim(), { byBot });
+    const sock = this.sockOf(sid);
+    const messageId = generateMessageIDV2(sock.user?.id);
+    if (byBot) { this.botIds.add(messageId); setTimeout(() => this.botIds.delete(messageId), 10 * 60 * 1000); }
+    const sent = await sock.sendMessage(jid, { location: { degreesLatitude: lat, degreesLongitude: lng, name: nombre, address: direccion } }, { messageId });
+    return this.afterSend(sid, sock, sent);
+  }
+
   async sendText(sid, jid, text, { byBot } = {}) {
     const ch = this.canal(sid); if (ch) return ch.sendText(sid, jid, text, { byBot });
     const sock = this.sockOf(sid);
