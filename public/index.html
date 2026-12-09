@@ -2390,7 +2390,7 @@ async function vigGuardar() {
 }
 function vigCelPintar(r) {
   if (!r?.at) { $('#vigCelRes').textContent = 'Todavía no hizo ninguna revisión.'; return; }
-  const txt = { ok: '✅ recibe bien', sordo: '⚠️ no recibe mensajes: volvé a vincularlo', desconectado: '🔴 desconectado', desvinculado: '🔴 desvinculado', 'sin control': '— no se pudo probar' };
+  const txt = { ok: '✅ recibe bien', sordo: '⚠️ no recibe mensajes: volvé a vincularlo', desconectado: '🔴 desconectado', desvinculado: '🔴 desvinculado', 'sin control': '— sin movimiento (no se le mandan pruebas)' };
   $('#vigCelRes').innerHTML = `Última revisión: ${new Date(r.at * 1000).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}<br>` +
     r.resultado.map(x => `<b>${esc(x.name)}</b>: ${txt[x.estado] || x.estado}${x.enviados ? ` (${x.recibidos}/${x.enviados})` : ''}`).join('<br>');
 }

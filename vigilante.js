@@ -190,9 +190,12 @@ export async function revisarCelulares({ forzar = false } = {}) {
       if (ultimo > t - 2 * 3600) { res.push({ id: s.id, name: s.name, estado: 'ok', actividad: true }); continue; }
       aControlar.push(s);
     }
-    // Mensaje de control a los celulares sin movimiento (desde el Vigilante; al propio Vigilante, desde otro celular)
+    // Ya NO se mandan mensajes de prueba a los celulares (pedido: a los vendedores no les tiene que llegar nada de prueba).
+    // Un celular sin movimiento queda como "sin movimiento" y se controla solo con los mensajes reales que le entran.
     const enviados = [];
-    for (const s of aControlar) {
+    const pruebas = process.env.VIGILANTE_PRUEBAS === '1';
+    if (!pruebas) for (const s of aControlar) res.push({ id: s.id, name: s.name, estado: 'sin control', detalle: 'sin movimiento en las últimas 2 horas' });
+    for (const s of (pruebas ? aControlar : [])) {
       const desde = emisora && emisora.id !== s.id && emisora.status === 'open' ? emisora : lista.find(x => x.id !== s.id && x.status === 'open' && !wa.esSordo(x.id));
       if (!desde || !s.phone) { res.push({ id: s.id, name: s.name, estado: 'sin control', detalle: 'no hay otro celular para probarlo' }); continue; }
       try {
