@@ -99,7 +99,7 @@ const CONECTANDO_MAX = 90 * 1000;   // si en 90 s no conecta ni muestra QR, se c
 
 // Qué significa cada corte de WhatsApp (se muestra en Celulares para saber por qué se desconecta)
 export const MOTIVOS = {
-  401: 'WhatsApp desvinculó este dispositivo (lo sacaron desde el celular o pasó mucho tiempo sin abrir WhatsApp)',
+  401: 'WhatsApp desvinculó este dispositivo: lo sacaron desde el celular, se pasó el límite de 4 dispositivos vinculados (ojo con Kommo, WhatsApp Web, etc.), se reconectó Kommo por API (eso desvincula todo) o pasó mucho tiempo sin abrir WhatsApp en el celular',
   403: 'WhatsApp bloqueó este número',
   405: 'WhatsApp no aceptó la versión de la conexión (se corrige solo)',
   408: 'Sin respuesta de WhatsApp (internet / servidor de WhatsApp)',
