@@ -576,6 +576,38 @@ derivacion.eventos.on('asignacion', (d) => {
   r.emit('asignacion', d);
 });
 derivacion.eventos.on('config', () => io.emit('derivacion', {}));
+
+// ---------- Alerta si se cae un celular donde viven los agentes (ARA / Laila) ----------
+// Si el celular queda desvinculado, con la vinculación dañada, "sordo" o más de 3 min sin conectar,
+// le llega un WhatsApp al admin (desde otro celular que esté conectado). Una alerta cada 30 min por celular.
+const caidas = new Map();     // sid -> { desde, avisado }
+function esCelularDeAgente(sid) {
+  try { const st = getSettings(); if (!st.enabled) return false; if (agenteDe(sid) === 'laila') return true; return !st.sessions?.length || st.sessions.includes(sid); } catch { return false; }
+}
+async function alertarCaida(s, motivo) {
+  const reg = caidas.get(s.id) || {};
+  if (reg.avisado && Date.now() - reg.avisado < 30 * 60 * 1000) return;
+  caidas.set(s.id, { ...reg, avisado: Date.now() });
+  const destino = derivacion.getConfig().avisarAdminTel || '3704415138';
+  const emisora = wa.list().find(x => x.status === 'open' && x.id !== s.id && !x.red);
+  if (!emisora) return console.error(`🚨 ${s.name} se cayó y no hay otro celular conectado para avisar`);
+  const texto = `🚨 *SE CAYÓ ${String(s.name || '').toUpperCase()}* (${agenteDe(s.id) === 'laila' ? 'Laila' : 'ARA'} no puede contestar)\n${motivo}\n\n👉 Entrá a Celulares en el ARM y tocá *Volver a vincular*:\n${(process.env.PUBLIC_URL || 'https://arm-byabefer-production.up.railway.app').replace(/\/$/, '')}`;
+  try { let jid = destino + '@s.whatsapp.net'; try { jid = await wa.checkNumber(emisora.id, destino); } catch {} await wa.sendText(emisora.id, jid, texto, { byBot: true }); console.log(`🚨 Alerta enviada: se cayó ${s.name}`); }
+  catch (e) { console.error('🚨 No pude mandar la alerta:', e.message); }
+}
+setInterval(() => {
+  for (const s of wa.list()) {
+    if (s.red || !esCelularDeAgente(s.id)) continue;
+    const reg = caidas.get(s.id) || {};
+    const mal = s.status === 'logged_out' ? 'WhatsApp desvinculó el celular: hay que escanear el QR de nuevo.'
+      : s.status !== 'open' ? (Date.now() - (reg.desde || Date.now()) > 3 * 60 * 1000 ? `Hace más de 3 minutos que no conecta (${s.ultimoCorte?.motivo || s.status}).` : null)
+      : s.sordo ? 'Figura conectado pero no le llegan los mensajes.'
+      : s.noDescifrados >= 3 ? 'Le llegan mensajes que no puede leer: la vinculación se dañó.' : null;
+    if (s.status !== 'open' && !reg.desde) caidas.set(s.id, { ...reg, desde: Date.now() });
+    if (s.status === 'open' && !s.sordo && !(s.noDescifrados >= 3)) { if (reg.desde || reg.avisado) caidas.delete(s.id); continue; }
+    if (mal) alertarCaida(s, mal);
+  }
+}, 60 * 1000);
 // Una persona le contestó a un cliente derivado: la consulta quedó atendida (frena la reasignación)
 wa.on('message', ({ message }) => { if (message?.from_me && !message.by_bot) derivacion.marcarRespuesta(message.session_id, message.jid); });
 // Origen automático: anuncio de Facebook/Instagram o palabras clave en los primeros mensajes del cliente
