@@ -18,6 +18,7 @@ import * as derivacion from './derivacion.js';
 import * as social from './social.js';
 import * as recontacto from './recontacto.js';
 import * as kommo from './kommo.js';
+import * as kommoBot from './kommo-bot.js';
 import * as conversacion from './conversacion.js';
 import fs from 'fs';
 import * as vigilante from './vigilante.js';
@@ -498,6 +499,17 @@ app.post('/api/meta/privado', guard, wrap(async (req, res) => {
 app.get('/c/:token', (req, res) => { const h = conversacion.pagina(req.params.token); if (!h) return res.status(404).send('Este link venció o no existe.'); res.set('X-Robots-Tag', 'noindex').type('html').send(h); });
 app.get('/c/:token/m/:id', (req, res) => { const m = conversacion.mediaDe(req.params.token, req.params.id); if (!m) return res.sendStatus(404); res.type(m.mime || 'image/jpeg').sendFile(m.path); });
 
+// ---------- Kommo: ARA y Laila como bot externo (Salesbot de ClikData) ----------
+// El Salesbot manda form-urlencoded; contestamos 200 al toque y la respuesta va después por return_url
+app.post('/kommo/bot/:linea/:secreto', express.urlencoded({ extended: true, limit: '1mb' }), (req, res) => {
+  const linea = String(req.params.linea || '').toLowerCase();
+  if (!['ara', 'laila'].includes(linea) || !kommoBot.secretoOk(req.params.secreto)) return res.sendStatus(404);
+  res.sendStatus(200);
+  kommoBot.recibir(linea, req.body || {}).catch(e => console.error('🤝 Kommo bot:', e.message));
+});
+app.get('/api/kommo/bot', soloAdmin, (req, res) => res.json(kommoBot.estado()));
+app.put('/api/kommo/bot', soloAdmin, wrap(async (req, res) => { kommoBot.saveConfig(req.body || {}); res.json(kommoBot.estado()); }));
+
 // ---------- Kommo: aviso de derivación (ClikData) ----------
 app.get('/api/kommo', soloAdmin, (req, res) => res.json(kommo.estado()));
 // Mandar el aviso a mano desde un chat (por si el bot no lo mandó)
@@ -582,6 +594,7 @@ derivacion.eventos.on('config', () => io.emit('derivacion', {}));
 // le llega un WhatsApp al admin (desde otro celular que esté conectado). Una alerta cada 30 min por celular.
 const caidas = new Map();     // sid -> { desde, avisado }
 function esCelularDeAgente(sid) {
+  if (kommoBot.activo(sid)) return false;   // atiende por Kommo: que se caiga el WhatsApp Web no frena a los agentes
   try { const st = getSettings(); if (!st.enabled) return false; if (agenteDe(sid) === 'laila') return true; return !st.sessions?.length || st.sessions.includes(sid); } catch { return false; }
 }
 async function alertarCaida(s, motivo) {
@@ -634,6 +647,7 @@ server.listen(PORT, () => {
   tareas.startTareas();
   derivacion.startDerivacion();
   recontacto.startRecontacto(ara);
+  kommoBot.startKommoBot();
   embudo.start({ getEtapas });
   { const c = credito.ruthinaConfig(getSettings()); console.log(c.listo ? `💳 Crédito: ARA califica clientes con Ruthina (${c.url})` : `💳 Crédito: ${c.key ? 'apagado en el panel' : 'falta RUTHINA_BOT_KEY'} — ARA no califica`); }
 });

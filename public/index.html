@@ -2027,6 +2027,28 @@ async function dvKommo() {
     box.innerHTML = `<b>📨 Aviso a Kommo</b><span class="small">Cuando ARA o Laila terminan de trabajar un lead (lo derivan a un asesor o dejan la visita agendada) se avisa a Kommo, que mueve el lead a la columna de la línea y le asigna el comercial. Línea ARA: ${est('ara')} · Línea Laila: ${est('laila')}</span>
       ${k.avisos.length ? `<div style="display:grid;gap:3px">${k.avisos.slice(0, 12).map(a => `<span class="small">${new Date(a.at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${esc(a.name || a.telefono || '')} · ${esc(a.linea)} · ${a.ok ? `<span class="ok">${esc(a.accion)}${a.lead_id ? ' (lead ' + esc(a.lead_id) + ')' : ''}</span>` : `<span class="bad">${esc(a.error || 'error')}</span>`}</span>`).join('')}</div>` : '<span class="small">Todavía no se mandó ningún aviso.</span>'}`;
   } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+  dvKommoBot();
+}
+// ARA y Laila como bot externo de Kommo (Salesbot de ClikData)
+async function dvKommoBot() {
+  let box = $('#dvKommoBot');
+  if (!box) { box = document.createElement('div'); box.id = 'dvKommoBot'; box.className = 'redes'; box.style.margin = '0'; $('#dvKommo').after(box); }
+  let k; try { k = await api('/api/kommo/bot'); } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
+  const sel = (l) => `<select class="inp" data-kb="${l}" style="max-width:260px"><option value="">— ninguno —</option>${k.sesiones.map(s => `<option value="${esc(s.id)}" ${k.lineas[l] === s.id ? 'selected' : ''}>${esc(s.name)}${s.phone ? ' · +' + esc(s.phone) : ''}</option>`).join('')}</select>`;
+  const url = (l) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><code style="flex:1;min-width:220px">${esc(k.urls[l])}</code><button type="button" class="btn sm ghost" data-copy="${esc(k.urls[l])}">Copiar</button></div>`;
+  box.innerHTML = `<b>🤝 ARA y Laila dentro de Kommo</b>
+    <span class="small">Con las líneas en Kommo por la API oficial, el Salesbot de ClikData le pasa cada mensaje al ARM; ARA o Laila lo trabajan y la respuesta vuelve por Kommo. Esos celulares dejan de contestar por WhatsApp Web (así no se pelean). ${k.token ? '<span class="ok">Token de Kommo cargado.</span>' : '<span class="bad">Falta la variable KOMMO_TOKEN en Railway.</span>'}</span>
+    <label class="checks"><input type="checkbox" id="kbOn" ${k.enabled ? 'checked' : ''}> Atender por Kommo</label>
+    <div class="grid2"><label class="small">Celular de la línea ARA ${sel('ara')}</label><label class="small">Celular de la línea Laila (Tutu Match) ${sel('laila')}</label></div>
+    <div class="small"><b>URLs para pasarle a ClikData</b> (una por línea; no las publiques):</div>
+    <div class="small">ARA:</div>${url('ara')}<div class="small">Tutu Match (Laila):</div>${url('laila')}
+    <div><button type="button" class="btn sm" id="kbSave">Guardar</button></div>
+    ${k.log.length ? `<div style="display:grid;gap:3px">${k.log.slice(0, 10).map(r => `<span class="small">${new Date(r.at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${esc(r.linea)} · lead ${esc(r.lead_id || '—')} · ${r.ok ? (r.salida ? '<span class="ok">respondió</span>' : 'llegó mensaje') : `<span class="bad">${esc(r.error || 'error')}</span>`}</span>`).join('')}</div>` : '<span class="small">Todavía no llegó ningún mensaje desde Kommo.</span>'}`;
+  box.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('✓ Copiada'); } catch { toast('Copiala a mano'); } });
+  $('#kbSave').onclick = async () => {
+    try { await api('/api/kommo/bot', { method: 'PUT', body: { enabled: $('#kbOn').checked, lineas: { ara: box.querySelector('[data-kb="ara"]').value, laila: box.querySelector('[data-kb="laila"]').value } } }); toast('✓ Guardado'); dvKommoBot(); }
+    catch (e) { toast('✗ ' + e.message); }
+  };
 }
 async function dvLista() {
   const box = $('#dvList'); box.innerHTML = '<span class="small">Cargando…</span>';

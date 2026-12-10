@@ -15,6 +15,7 @@ import * as derivacion from './derivacion.js';
 import * as embudo from './embudo.js';
 import * as recontacto from './recontacto.js';
 import * as kommo from './kommo.js';
+import * as kommoBot from './kommo-bot.js';
 export { DEFAULT_SKILLS };
 
 const TZ = 'America/Argentina/Cordoba';
@@ -511,7 +512,11 @@ ${horariosTexto(s.horarios)}`;
 El cliente te está hablando por audio, así que tu respuesta se va a convertir en una nota de voz con tu voz. Escribí como se habla: natural, cálido, frases cortas, sin emojis, sin listas, sin markdown ni símbolos. Los precios y números escribilos como se dicen ("veinte mil doscientos dólares", "ochenta y tres mil kilómetros"). Un solo mensaje, de 15 a 40 segundos hablado como máximo. No leas links en voz alta: si hace falta mandar un link, ponelo al final en una línea aparte que empiece con LINK: y se manda escrito.
 
 ` : '';
-    const dinamico = voz + `=== AHORA ===
+    const porKommo = ctx.sid && kommoBot.activo(ctx.sid) ? `=== CANAL ===
+Esta charla te llega por Kommo: lo que escribís le llega al cliente como texto. No podés mandar fotos, audios ni stickers (si pide fotos, describí el auto y ofrecé verlo en la agencia o en la web). Mandá todo en un solo mensaje bien armado.
+
+` : '';
+    const dinamico = voz + porKommo + `=== AHORA ===
 Hoy es ${largo} (fecha ${iso}). Zona horaria de Córdoba.
 
 ${agendaTexto(s)}
@@ -1208,6 +1213,8 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     if (m && !m.from_me && m.jid?.endsWith('@s.whatsapp.net') && (m.text || m.type === 'audio')) this.programarSyncDatos(m.session_id, m.jid);
     const { session_id: sid, jid } = m;
     if (m.from_me) {
+      // Lo que el bot mandó por Kommo vuelve como mensaje "propio" al celular: no es una persona
+      if (!m.by_bot && kommoBot.esEco(sid, jid, m.text)) { try { db.prepare('UPDATE messages SET by_bot = 1 WHERE session_id = ? AND id = ?').run(sid, m.id); } catch {} return; }
       // Un humano escribió (desde el panel o desde el celular): ARA se corre
       if (!m.by_bot && m.ts > now() - 120) {
         const s = getSettings();
@@ -1240,6 +1247,8 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     // Audios: transcribir para el panel aunque ARA esté apagada (si hay clave de OpenAI)
     if (m.type === 'audio' && !m.text && this.openaiKey()) this.transcribe(sid, m);
     if (m.ts < now() - 600) return;          // mensajes viejos que llegan al reconectar
+    // Línea atendida por Kommo: el bot contesta solo cuando el mensaje viene del Salesbot (no por WhatsApp Web)
+    if (kommoBot.activo(sid) && !m.viaKommo) return;
     if (!this.canReply(sid, jid)) return;
     const bh = q.getBot.get(sid, jid);
     if (bh?.needs_human && bh.paused_until <= now() && !derivacion.esExterno(sid, jid)) {

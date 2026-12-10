@@ -71,6 +71,13 @@ Reglas automáticas:
 - Nunca responde en grupos.
 
 
+## 🤝 ARA y Laila dentro de Kommo (bot externo, ClikData)
+
+- Con las líneas de ARA y Tutu Match en Kommo por la API oficial, el Salesbot de ClikData hace POST (form-urlencoded) a `/kommo/bot/ara/<secreto>` o `/kommo/bot/laila/<secreto>`. El ARM contesta 200, busca el teléfono del cliente en Kommo con el ID del lead, guarda el mensaje en el chat del celular de esa línea y ARA / Laila lo trabajan como siempre. Todo lo que el bot responde en esa tanda se manda una vez a la `return_url` (Bearer token de Kommo).
+- En esas líneas el bot ya no contesta por WhatsApp Web (no se pelean las conexiones). Por Kommo solo va texto: nada de fotos, audios ni stickers.
+- Variable en Railway: `KOMMO_TOKEN` (la pasa ClikData por privado). Opcional: `KOMMO_SUBDOMINIO` (por defecto admtutuautomotores).
+- Las URLs para ClikData, el celular de cada línea y el registro están en Derivación → 🤝 ARA y Laila dentro de Kommo.
+
 ## 📨 Aviso de derivación a Kommo (ClikData)
 
 - Cuando ARA o Laila terminan de trabajar un lead (lo derivan a un asesor o dejan la visita agendada/anotada), el ARM hace un POST al webhook de ClikData y Kommo mueve el lead a la columna de la línea (`ara` o `laila`) y le asigna el comercial. La nota lleva todo lo que el bot le tomó al cliente.

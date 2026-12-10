@@ -555,6 +555,7 @@ class WAManager extends EventEmitter {
 
   // Sticker (webp 512x512). En Instagram/Facebook no se mandan stickers.
   async sendSticker(sid, jid, buf, { byBot } = {}) {
+    { const kb = this.salidaKommo?.(sid, jid, byBot); if (kb) return kb.sendSticker(sid, jid, buf); }
     if (this.canal(sid)) return null;
     const sock = this.sockOf(sid);
     const messageId = generateMessageIDV2(sock.user?.id);
@@ -565,6 +566,7 @@ class WAManager extends EventEmitter {
 
   // Pin de ubicación de WhatsApp (en Instagram/Facebook se manda como link)
   async sendLocation(sid, jid, { lat, lng, nombre, direccion }, { byBot } = {}) {
+    { const kb = this.salidaKommo?.(sid, jid, byBot); if (kb) return kb.sendLocation(sid, jid, { lat, lng, nombre, direccion }); }
     const ch = this.canal(sid);
     if (ch) return ch.sendText(sid, jid, `📍 ${nombre || ''} ${direccion || ''}\nhttps://maps.google.com/?q=${lat},${lng}`.trim(), { byBot });
     const sock = this.sockOf(sid);
@@ -575,6 +577,8 @@ class WAManager extends EventEmitter {
   }
 
   async sendText(sid, jid, text, { byBot } = {}) {
+    // Línea atendida por Kommo (bot externo): lo que manda el bot va por la return_url del Salesbot
+    { const kb = this.salidaKommo?.(sid, jid, byBot); if (kb) return kb.sendText(sid, jid, text); }
     const ch = this.canal(sid); if (ch) return ch.sendText(sid, jid, text, { byBot });
     const sock = this.sockOf(sid);
     const messageId = generateMessageIDV2(sock.user?.id);
@@ -644,6 +648,7 @@ class WAManager extends EventEmitter {
 
   // "Escribiendo..." en el celular del cliente
   async typing(sid, jid, on, mode = 'composing') {
+    if (this.salidaKommo?.(sid, jid, true)) return;
     const ch = this.canal(sid); if (ch) return ch.typing(sid, jid, on);
     const s = this.sessions.get(sid);
     if (s?.status !== 'open') return;
@@ -656,6 +661,7 @@ class WAManager extends EventEmitter {
   }
 
   async sendVoice(sid, jid, recorded, { byBot } = {}) {
+    { const kb = this.salidaKommo?.(sid, jid, byBot); if (kb) return kb.sendVoice(); }
     const ch = this.canal(sid); if (ch) return ch.sendVoice(sid, jid, recorded, { byBot });
     const sock = this.sockOf(sid);
     const ogg = await toVoiceNote(recorded);
@@ -668,6 +674,7 @@ class WAManager extends EventEmitter {
   }
 
   async sendFile(sid, jid, buf, mimetype, fileName, caption, { byBot } = {}) {
+    { const kb = this.salidaKommo?.(sid, jid, byBot); if (kb) return kb.sendFile(sid, jid, buf, mimetype, fileName, caption); }
     const ch = this.canal(sid); if (ch) return ch.sendFile(sid, jid, buf, mimetype, fileName, caption, { byBot });
     const sock = this.sockOf(sid);
     let content;
