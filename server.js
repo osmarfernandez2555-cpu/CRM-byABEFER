@@ -594,7 +594,7 @@ derivacion.eventos.on('config', () => io.emit('derivacion', {}));
 // le llega un WhatsApp al admin (desde otro celular que esté conectado). Una alerta cada 30 min por celular.
 const caidas = new Map();     // sid -> { desde, avisado }
 function esCelularDeAgente(sid) {
-  if (kommoBot.activo(sid)) return false;   // atiende por Kommo: que se caiga el WhatsApp Web no frena a los agentes
+  if (kommoBot.activo(sid) && kommoBot.getConfig().modo === 'kommo') return false;   // solo Kommo: que se caiga el WhatsApp Web no frena a los agentes
   try { const st = getSettings(); if (!st.enabled) return false; if (agenteDe(sid) === 'laila') return true; return !st.sessions?.length || st.sessions.includes(sid); } catch { return false; }
 }
 async function alertarCaida(s, motivo) {
@@ -604,7 +604,7 @@ async function alertarCaida(s, motivo) {
   const destino = derivacion.getConfig().avisarAdminTel || '3704415138';
   const emisora = wa.list().find(x => x.status === 'open' && x.id !== s.id && !x.red);
   if (!emisora) return console.error(`🚨 ${s.name} se cayó y no hay otro celular conectado para avisar`);
-  const texto = `🚨 *SE CAYÓ ${String(s.name || '').toUpperCase()}* (${agenteDe(s.id) === 'laila' ? 'Laila' : 'ARA'} no puede contestar)\n${motivo}\n\n👉 Entrá a Celulares en el ARM y tocá *Volver a vincular*:\n${(process.env.PUBLIC_URL || 'https://arm-byabefer-production.up.railway.app').replace(/\/$/, '')}`;
+  const texto = `🚨 *SE CAYÓ ${String(s.name || '').toUpperCase()}* (${kommoBot.activo(s.id) ? `${agenteDe(s.id) === 'laila' ? 'Laila' : 'ARA'} sigue por Kommo, solo texto` : `${agenteDe(s.id) === 'laila' ? 'Laila' : 'ARA'} no puede contestar`})\n${motivo}\n\n👉 Entrá a Celulares en el ARM y tocá *Volver a vincular*:\n${(process.env.PUBLIC_URL || 'https://arm-byabefer-production.up.railway.app').replace(/\/$/, '')}`;
   try { let jid = destino + '@s.whatsapp.net'; try { jid = await wa.checkNumber(emisora.id, destino); } catch {} await wa.sendText(emisora.id, jid, texto, { byBot: true }); console.log(`🚨 Alerta enviada: se cayó ${s.name}`); }
   catch (e) { console.error('🚨 No pude mandar la alerta:', e.message); }
 }

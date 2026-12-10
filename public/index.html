@@ -2037,16 +2037,20 @@ async function dvKommoBot() {
   const sel = (l) => `<select class="inp" data-kb="${l}" style="max-width:260px"><option value="">— ninguno —</option>${k.sesiones.map(s => `<option value="${esc(s.id)}" ${k.lineas[l] === s.id ? 'selected' : ''}>${esc(s.name)}${s.phone ? ' · +' + esc(s.phone) : ''}</option>`).join('')}</select>`;
   const url = (l) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><code style="flex:1;min-width:220px">${esc(k.urls[l])}</code><button type="button" class="btn sm ghost" data-copy="${esc(k.urls[l])}">Copiar</button></div>`;
   box.innerHTML = `<b>🤝 ARA y Laila dentro de Kommo</b>
-    <span class="small">Con las líneas en Kommo por la API oficial, el Salesbot de ClikData le pasa cada mensaje al ARM; ARA o Laila lo trabajan y la respuesta vuelve por Kommo. Esos celulares dejan de contestar por WhatsApp Web (así no se pelean). ${k.token ? '<span class="ok">Token de Kommo cargado.</span>' : '<span class="bad">Falta la variable KOMMO_TOKEN en Railway.</span>'}</span>
-    <label class="checks"><input type="checkbox" id="kbOn" ${k.enabled ? 'checked' : ''}> Atender por Kommo</label>
+    <span class="small">Con las líneas en Kommo por la API oficial, el Salesbot de ClikData le pasa cada mensaje al ARM; ARA o Laila lo trabajan y la respuesta vuelve por Kommo. ${k.token ? '<span class="ok">Token de Kommo cargado.</span>' : '<span class="bad">Falta la variable KOMMO_TOKEN en Railway.</span>'}</span>
+    <label class="checks"><input type="checkbox" id="kbOn" ${k.enabled ? 'checked' : ''}> Usar Kommo</label>
+    <label class="small">Cómo contestan ARA y Laila <select class="inp" id="kbModo" style="max-width:420px">
+      <option value="arm" ${k.modo !== 'kommo' ? 'selected' : ''}>Por el ARM (audios y fotos); si el celular se cae, por Kommo</option>
+      <option value="kommo" ${k.modo === 'kommo' ? 'selected' : ''}>Siempre por Kommo (solo texto)</option></select></label>
+    ${k.modo !== 'kommo' ? `<span class="small">Ahora: ARA ${k.arm.ara === null ? '—' : k.arm.ara ? '<span class="ok">por el ARM</span>' : '<span class="bad">por Kommo (celular caído)</span>'} · Laila ${k.arm.laila === null ? '—' : k.arm.laila ? '<span class="ok">por el ARM</span>' : '<span class="bad">por Kommo (celular caído)</span>'}</span>` : ''}
     <div class="grid2"><label class="small">Celular de la línea ARA ${sel('ara')}</label><label class="small">Celular de la línea Laila (Tutu Match) ${sel('laila')}</label></div>
     <div class="small"><b>URLs para pasarle a ClikData</b> (una por línea; no las publiques):</div>
     <div class="small">ARA:</div>${url('ara')}<div class="small">Tutu Match (Laila):</div>${url('laila')}
     <div><button type="button" class="btn sm" id="kbSave">Guardar</button></div>
-    ${k.log.length ? `<div style="display:grid;gap:3px">${k.log.slice(0, 10).map(r => `<span class="small">${new Date(r.at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${esc(r.linea)} · lead ${esc(r.lead_id || '—')} · ${r.ok ? (r.salida ? '<span class="ok">respondió</span>' : 'llegó mensaje') : `<span class="bad">${esc(r.error || 'error')}</span>`}</span>`).join('')}</div>` : '<span class="small">Todavía no llegó ningún mensaje desde Kommo.</span>'}`;
+    ${k.log.length ? `<div style="display:grid;gap:3px">${k.log.slice(0, 10).map(r => `<span class="small">${new Date(r.at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${esc(r.linea)} · lead ${esc(r.lead_id || '—')} · ${r.ok ? (r.salida === 'atendido por el ARM' ? 'lo atendió el ARM' : r.salida ? '<span class="ok">respondió por Kommo</span>' : 'llegó mensaje') : `<span class="bad">${esc(r.error || 'error')}</span>`}</span>`).join('')}</div>` : '<span class="small">Todavía no llegó ningún mensaje desde Kommo.</span>'}`;
   box.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('✓ Copiada'); } catch { toast('Copiala a mano'); } });
   $('#kbSave').onclick = async () => {
-    try { await api('/api/kommo/bot', { method: 'PUT', body: { enabled: $('#kbOn').checked, lineas: { ara: box.querySelector('[data-kb="ara"]').value, laila: box.querySelector('[data-kb="laila"]').value } } }); toast('✓ Guardado'); dvKommoBot(); }
+    try { await api('/api/kommo/bot', { method: 'PUT', body: { enabled: $('#kbOn').checked, modo: $('#kbModo').value, lineas: { ara: box.querySelector('[data-kb="ara"]').value, laila: box.querySelector('[data-kb="laila"]').value } } }); toast('✓ Guardado'); dvKommoBot(); }
     catch (e) { toast('✗ ' + e.message); }
   };
 }

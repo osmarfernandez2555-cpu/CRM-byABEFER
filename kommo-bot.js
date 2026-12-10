@@ -6,8 +6,9 @@
 //      guardamos el mensaje en el chat del celular de esa línea y ARA / Laila lo trabajan como siempre.
 //   3. Todo lo que el bot "manda" mientras atiende ese mensaje se junta y se manda UNA vez a la return_url
 //      (Authorization: Bearer <token de Kommo>, cuerpo { data: { message } }). El Salesbot se lo envía al cliente.
-// Así no hay dos conexiones peleándose en el mismo número: el ARM no le contesta a esa línea por WhatsApp Web,
-// solo por Kommo. El token va SOLO en la variable de Railway KOMMO_TOKEN.
+// Modo "ARM primero" (por defecto): si el celular está vinculado y andando en el ARM, ARA/Laila contestan por el ARM
+// (audios, fotos, stickers, ubicación) y el llamado de Kommo se deja pasar. Si el celular se cae o queda sordo,
+// contestan por Kommo (solo texto) hasta que se vuelva a vincular. Modo "solo Kommo": siempre por Kommo. El token va SOLO en la variable de Railway KOMMO_TOKEN.
 import crypto from 'crypto';
 import db, { q } from './db.js';
 import wa from './wa.js';
@@ -33,7 +34,8 @@ const st = {
 // lineas: qué celular del ARM es cada línea de Kommo (ahí se guarda la charla y viven ARA / Laila)
 export function getConfig() {
   let v = {}; try { v = JSON.parse(q.getSetting.get('kommo_bot')?.value || '{}'); } catch {}
-  const c = { enabled: true, lineas: { ara: '', laila: '' }, secreto: '', ...v };
+  const c = { enabled: true, modo: 'arm', lineas: { ara: '', laila: '' }, secreto: '', ...v };
+  if (!['arm', 'kommo'].includes(c.modo)) c.modo = 'arm';
   c.lineas = { ara: '', laila: '', ...(v.lineas || {}) };
   // Por defecto: VENTAS ARA (…6185772) para ARA y TUTU MATCH (…2485401) para Laila
   const ses = wa.list().filter(s => !s.red);
@@ -46,6 +48,7 @@ export function getConfig() {
 export function saveConfig(b = {}) {
   const c = getConfig();
   if (b.enabled !== undefined) c.enabled = !!b.enabled;
+  if (['arm', 'kommo'].includes(b.modo)) c.modo = b.modo;
   if (b.lineas) for (const l of ['ara', 'laila']) if (b.lineas[l] !== undefined) c.lineas[l] = String(b.lineas[l] || '');
   q.setSetting.run('kommo_bot', JSON.stringify(c));
   return c;
@@ -56,6 +59,28 @@ export function activo(sid) {
   if (!TOKEN() || !sid) return false;
   const c = getConfig();
   return c.enabled && !!lineaDe(sid, c);
+}
+// ¿El celular está vinculado y recibiendo en el ARM?
+export function armAndando(sid) {
+  const s = wa.list().find(x => x.id === sid);
+  return !!s && s.status === 'open' && !s.sordo;
+}
+// ¿Ahora mismo este celular contesta por Kommo? (modo solo Kommo, o ARM primero con el celular caído)
+export function porKommo(sid) {
+  if (!activo(sid)) return false;
+  return getConfig().modo === 'kommo' || !armAndando(sid);
+}
+// ¿Hay una respuesta por Kommo en curso para este chat? (entonces lo que mande el bot va como texto por Kommo)
+export function enCurso(sid, jid) {
+  const p = pend.get(k(sid, jid));
+  return !!p && Date.now() - p.at < VENCE_MS;
+}
+// Mensajes ya atendidos por Kommo mientras el ARM estaba caído: cuando el celular se reconecta,
+// WhatsApp Web los vuelve a entregar y no hay que contestarlos dos veces.
+const atendidos = new Map();   // sid|jid -> ms del último mensaje atendido por Kommo
+export function yaAtendido(sid, jid, ts) {
+  const t = atendidos.get(k(sid, jid));
+  return !!t && ts * 1000 <= t + 5000;
 }
 export const urls = () => { const c = getConfig(); return { ara: `${URL_BASE()}/kommo/bot/ara/${c.secreto}`, laila: `${URL_BASE()}/kommo/bot/laila/${c.secreto}` }; };
 export const secretoOk = (s) => { const c = getConfig(); return !!s && s.length === c.secreto.length && crypto.timingSafeEqual(Buffer.from(s), Buffer.from(c.secreto)); };
@@ -217,6 +242,20 @@ export async function recibir(linea, body = {}) {
   let cont = {};
   try { cont = await contactoDeLead(leadId); } catch (e) { console.error('🤝 Kommo: no pude leer el contacto del lead', leadId, e.message); }
   const jid = cont.telefono ? cont.telefono + '@s.whatsapp.net' : `kommo${leadId}@lid`;
+  // ARM primero: si el celular está andando, el mismo mensaje entra por WhatsApp Web y ARA/Laila contestan por ahí
+  // (con audio, fotos, etc.). Se espera a verlo llegar; si no llega (celular sordo), se atiende por Kommo.
+  if (c.modo === 'arm' && cont.telefono && armAndando(sid)) {
+    const desde = now() - 90;
+    for (let i = 0; i < 10; i++) {
+      if (st.recientes.all(sid, jid, desde).length) {
+        st.log.run(Date.now(), linea, leadId, jid, (texto || '[audio/foto]').slice(0, 500), 'atendido por el ARM', 1, null);
+        return console.log(`🤝 Kommo (${linea}): lead ${leadId} — lo atiende el ARM (celular conectado)`);
+      }
+      await sleep(3000);
+    }
+    console.warn(`🤝 Kommo (${linea}): el mensaje del lead ${leadId} no llegó por WhatsApp Web — se atiende por Kommo`);
+  }
+  atendidos.set(k(sid, jid), Date.now());
   // Si había una respuesta sin mandar de antes, se manda junto con esta
   const viejo = pend.get(k(sid, jid));
   if (viejo) clearTimeout(viejo.timer);
@@ -248,7 +287,8 @@ export async function recibir(linea, body = {}) {
 export function estado() {
   const c = getConfig();
   return {
-    token: !!TOKEN(), subdominio: SUB(), enabled: c.enabled, lineas: c.lineas, urls: urls(),
+    token: !!TOKEN(), subdominio: SUB(), enabled: c.enabled, modo: c.modo, lineas: c.lineas, urls: urls(),
+    arm: { ara: c.lineas.ara ? armAndando(c.lineas.ara) : null, laila: c.lineas.laila ? armAndando(c.lineas.laila) : null },
     sesiones: wa.list().filter(s => !s.red).map(s => ({ id: s.id, name: s.name, phone: s.phone })),
     log: st.logUlt.all(c.lineas.ara || '', 30),
   };

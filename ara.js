@@ -512,7 +512,7 @@ ${horariosTexto(s.horarios)}`;
 El cliente te está hablando por audio, así que tu respuesta se va a convertir en una nota de voz con tu voz. Escribí como se habla: natural, cálido, frases cortas, sin emojis, sin listas, sin markdown ni símbolos. Los precios y números escribilos como se dicen ("veinte mil doscientos dólares", "ochenta y tres mil kilómetros"). Un solo mensaje, de 15 a 40 segundos hablado como máximo. No leas links en voz alta: si hace falta mandar un link, ponelo al final en una línea aparte que empiece con LINK: y se manda escrito.
 
 ` : '';
-    const porKommo = ctx.sid && kommoBot.activo(ctx.sid) ? `=== CANAL ===
+    const porKommo = ctx.sid && ctx.jid && kommoBot.enCurso(ctx.sid, ctx.jid) ? `=== CANAL ===
 Esta charla te llega por Kommo: lo que escribís le llega al cliente como texto. No podés mandar fotos, audios ni stickers (si pide fotos, describí el auto y ofrecé verlo en la agencia o en la web). Mandá todo en un solo mensaje bien armado.
 
 ` : '';
@@ -1248,7 +1248,8 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     if (m.type === 'audio' && !m.text && this.openaiKey()) this.transcribe(sid, m);
     if (m.ts < now() - 600) return;          // mensajes viejos que llegan al reconectar
     // Línea atendida por Kommo: el bot contesta solo cuando el mensaje viene del Salesbot (no por WhatsApp Web)
-    if (kommoBot.activo(sid) && !m.viaKommo) return;
+    // Línea de Kommo: con el celular andando en el ARM contesta por acá; si está caído, solo lo que viene del Salesbot
+    if (!m.viaKommo && (kommoBot.porKommo(sid) || kommoBot.yaAtendido(sid, jid, m.ts))) return;
     if (!this.canReply(sid, jid)) return;
     const bh = q.getBot.get(sid, jid);
     if (bh?.needs_human && bh.paused_until <= now() && !derivacion.esExterno(sid, jid)) {
@@ -1284,7 +1285,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       const chat = q.getChat.get(sid, jid);
       const s0 = getSettings();
       const ultimo = q.listMsgs.all(sid, jid, Number.MAX_SAFE_INTEGER, 30).find(r => !r.from_me);
-      const voz = !!(s0.voiceReplies && ultimo?.type === 'audio' && this.geminiKey() && !kommoBot.activo(sid));   // por Kommo solo va texto
+      const voz = !!(s0.voiceReplies && ultimo?.type === 'audio' && this.geminiKey() && !kommoBot.enCurso(sid, jid));   // por Kommo solo va texto
       const deriv = this.enDerivacion(sid, jid);
       const ctx = { sid, jid, voz, agente: agenteDe(sid), telefono: '+' + jid.split('@')[0], nombreWa: chat?.name || q.getContact.get(sid, jid)?.name,
         derivado: deriv ? { motivo: deriv.reason || 'sin detalle', recordado: !!deriv.recordado } : null };
