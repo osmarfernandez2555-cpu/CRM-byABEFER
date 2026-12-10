@@ -160,6 +160,49 @@ const handler = {
   async typing() {},
 };
 
+// ---------------- Audios y fotos ----------------
+// Por Kommo el audio llega con data[message] vacío. Se recupera de dos formas:
+//  a) si ClikData manda el link del archivo en el llamado (cualquier campo con una URL), se baja y se transcribe;
+//  b) si el celular sigue vinculado al ARM, el mismo audio entra por WhatsApp Web: se toma ese y se transcribe.
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+function urlsDe(o, out = []) {
+  for (const [kk, v] of Object.entries(o || {})) {
+    if (kk === 'return_url' || kk === 'token') continue;
+    if (typeof v === 'string' && /^https?:\/\//.test(v)) out.push(v);
+    else if (v && typeof v === 'object') urlsDe(v, out);
+  }
+  return out;
+}
+const TIPO = (mime) => (/^audio\//.test(mime) ? 'audio' : /^image\//.test(mime) ? 'image' : /^video\//.test(mime) ? 'video' : 'document');
+async function transcribir(sid, row) {
+  if (row?.type !== 'audio' || row.text) return row;
+  try { const ara = (await import('./ara.js')).default; await ara.transcribe(sid, row); } catch (e) { console.warn('🤝 Kommo: no pude transcribir el audio:', e.message); }
+  return q.getMsg.get(sid, row.id) || row;
+}
+async function mediaDelMensaje(sid, jid, body, leadId) {
+  // a) Link del archivo en el llamado de Kommo
+  for (const url of urlsDe(body)) {
+    try {
+      const r = await fetch(url, { headers: url.includes('kommo.com') ? { Authorization: 'Bearer ' + TOKEN() } : {}, signal: AbortSignal.timeout(30000) });
+      if (!r.ok) continue;
+      const mime = (r.headers.get('content-type') || '').split(';')[0] || 'application/octet-stream';
+      if (/json|html/.test(mime)) continue;
+      const buf = Buffer.from(await r.arrayBuffer());
+      const row = { session_id: sid, jid, id: `kin_${leadId}_${Date.now()}`, from_me: 0, ts: now(), type: TIPO(mime), text: null, sender_name: null, media_file: null, media_mime: mime, file_name: null, seconds: null, ptt: 0, status: 0, by_bot: 0, raw: JSON.stringify({ kommo: { lead: leadId, url } }) };
+      q.insertMsg.run(row);
+      await wa.storeMedia(sid, row, buf);
+      return transcribir(sid, q.getMsg.get(sid, row.id));
+    } catch (e) { console.warn('🤝 Kommo: no pude bajar el archivo del mensaje:', e.message); }
+  }
+  // b) El mismo mensaje entró por WhatsApp Web (puede tardar unos segundos)
+  for (let i = 0; i < 6; i++) {
+    const row = db.prepare(`SELECT * FROM messages WHERE session_id = ? AND jid = ? AND from_me = 0 AND type IN ('audio','image','video','document') AND ts > ? ORDER BY ts DESC LIMIT 1`).get(sid, jid, now() - 240);
+    if (row) return transcribir(sid, row);
+    await sleep(3000);
+  }
+  return null;
+}
+
 // ---------------- Entrada: el Salesbot nos manda el mensaje del cliente ----------------
 export async function recibir(linea, body = {}) {
   const c = getConfig();
@@ -183,7 +226,15 @@ export async function recibir(linea, body = {}) {
   const tx = texto || '[El cliente mandó un audio, una foto o algo sin texto que no llega por Kommo. Pedile con amabilidad que te lo escriba.]';
   let row = st.recientes.all(sid, jid, now() - 300).find(m => texto && String(m.text || '').trim() === texto);
   if (row) row = q.getMsg.get(sid, row.id);
-  else {
+  // Sin texto: audio o foto. Se busca el archivo (link de Kommo o el mismo mensaje por WhatsApp Web) y el audio se transcribe
+  if (!row && !texto) {
+    row = await mediaDelMensaje(sid, jid, body, leadId);
+    if (row) {
+      q.upsertChat.run({ session_id: sid, jid, name: cont.nombre || null, is_group: 0, last_ts: row.ts, last_preview: (row.type === 'audio' ? '🎤 ' : '📷 ') + String(row.text || '').slice(0, 100), last_from_me: 0, unread: 1 });
+      console.log(`🤝 Kommo (${linea}): ${row.type === 'audio' ? 'audio' : 'archivo'} del lead ${leadId}${row.text ? ' transcripto' : ''}`);
+    }
+  }
+  if (!row) {
     row = { session_id: sid, jid, id: `kin_${leadId}_${Date.now()}`, from_me: 0, ts: now(), type: 'text', text: tx, sender_name: null, media_file: null, media_mime: null, file_name: null, seconds: null, ptt: 0, status: 0, by_bot: 0, raw: JSON.stringify({ kommo: { lead: leadId } }) };
     q.insertMsg.run(row);
     q.upsertChat.run({ session_id: sid, jid, name: cont.nombre || null, is_group: 0, last_ts: row.ts, last_preview: tx.slice(0, 120), last_from_me: 0, unread: 1 });

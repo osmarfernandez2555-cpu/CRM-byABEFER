@@ -1284,7 +1284,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       const chat = q.getChat.get(sid, jid);
       const s0 = getSettings();
       const ultimo = q.listMsgs.all(sid, jid, Number.MAX_SAFE_INTEGER, 30).find(r => !r.from_me);
-      const voz = !!(s0.voiceReplies && ultimo?.type === 'audio' && this.geminiKey());
+      const voz = !!(s0.voiceReplies && ultimo?.type === 'audio' && this.geminiKey() && !kommoBot.activo(sid));   // por Kommo solo va texto
       const deriv = this.enDerivacion(sid, jid);
       const ctx = { sid, jid, voz, agente: agenteDe(sid), telefono: '+' + jid.split('@')[0], nombreWa: chat?.name || q.getContact.get(sid, jid)?.name,
         derivado: deriv ? { motivo: deriv.reason || 'sin detalle', recordado: !!deriv.recordado } : null };
