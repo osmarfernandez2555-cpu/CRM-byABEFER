@@ -161,7 +161,7 @@ export function ficha(sid, jid) {
 const waLink = (tel) => (tel ? 'https://wa.me/' + tel.replace(/\D/g, '') : '');
 const SEP = '━━━━━━━━━━━━━━';
 const fmtTel = (t) => { const d = String(t || '').replace(/\D/g, ''); const m = d.match(/^549(\d{3})(\d{3})(\d{4})$/); return m ? `+54 9 ${m[1]} ${m[2]}-${m[3]}` : (t || ''); };
-const vieneDe = (sid) => (nombreAgente(sid) === 'Laila' ? 'Tutu Match' : 'ARA');
+const vieneDe = (sid) => ({ Laila: 'Tutu Match', Lolo: 'Lolo (consignas)' })[nombreAgente(sid)] || 'ARA';
 
 // El aviso que le llega al vendedor: siempre con el mismo orden, para leerlo de un vistazo
 export function textoAviso(a, f, c, extra = '', resumen = '') {
@@ -307,7 +307,7 @@ export async function avisarConsultaAdmin(sid, jid, { motivo = '', agente = 'ara
   yaAvisadoAdmin.set(k, Date.now());
   const f = ficha(sid, jid), red = redDeChat(jid);
   const l = [
-    `🙋 *CLIENTE PARA UN ASESOR* — ${agente === 'laila' ? 'Laila' : 'ARA'}`,
+    `🙋 *CLIENTE PARA UN ASESOR* — ${({ laila: 'Laila', lolo: 'Lolo' })[agente] || 'ARA'}`,
     `👤 *${f.nombre || 'Cliente sin nombre'}*${f.tel ? ' (' + f.tel + ')' : red ? ' (' + red + ')' : ''}`,
     `📱 Escribió a: ${nombreSesion(sid)}`,
     motivo ? `📝 ${String(motivo).slice(0, 400)}` : '',

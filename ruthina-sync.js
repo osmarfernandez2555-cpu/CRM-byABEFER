@@ -31,19 +31,19 @@ const soloNum = (v) => {
   return String(/mill|palo/.test(t) && n > 0 && n < 10000 ? n * 1000000 : n || '');   // "5 millones" -> 5000000
 };
 
-// Las fotos de los autos las sube LAILA (Tutu Match), no ARA: solo se suben las de los celulares de Laila
-function sesionDeAra(sid) { return agenteDe(sid) === 'laila'; }
+// Las fotos de los autos las sube LOLO (consignas): solo se suben las de los celulares de Lolo
+function sesionDeAra(sid) { return agenteDe(sid) === 'lolo'; }
 // Para cargar compradores en Ruthina: cualquier celular donde trabaje ARA o Laila (como antes)
 function sesionConAgente(sid) {
   let s = {}; try { s = JSON.parse(q.getSetting.get('ara')?.value || '{}'); } catch {}
-  return !s.sessions?.length || s.sessions.includes(sid) || agenteDe(sid) === 'laila';
+  return !s.sessions?.length || s.sessions.includes(sid) || agenteDe(sid) !== 'ara';
 }
 
 // Qué significa cada resultado (se muestra debajo de la foto en el panel)
 const DETALLE = {
   ok: 'Publicada en Tutu Market', revisar: 'En revisión manual en Tutu Market', pendiente: 'Subida, la está revisando la IA de Tutu Market',
   repetida: 'Ya estaba subida', movida: 'Pasada al auto que corresponde', tope: 'Ese cliente ya tiene 15 fotos (tope)', filtrada: 'Tutu Market la descartó: no es un vehículo',
-  apagado: 'No se sube: Laila no trabaja en este celular (o RUTHINA_SYNC=0)', sin_telefono: 'No se sube: chat sin número de teléfono',
+  apagado: 'No se sube: Lolo no trabaja en este celular (o RUTHINA_SYNC=0)', sin_telefono: 'No se sube: chat sin número de teléfono',
   falta_clave: 'No se sube: falta la variable MARKET_KEY en Railway', formato: 'No se sube: formato de imagen no admitido',
 };
 function registrar(sid, jid, msgId, res) {

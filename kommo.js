@@ -10,7 +10,7 @@ import { datosCompletos } from './ruthina-sync.js';
 const URL = () => process.env.KOMMO_WEBHOOK_URL || 'https://vps-5340095-x.dattaweb.com/webhook/wam-derivacion-bot';
 const EMPRESA = () => process.env.KOMMO_EMPRESA || 'admtutuautomotores';
 const clave = (linea) => process.env['KOMMO_CLAVE_' + linea.toUpperCase()] || '';
-export const configurado = () => ({ ara: !!clave('ara'), laila: !!clave('laila') });
+export const configurado = () => ({ ara: !!clave('ara'), laila: !!clave('laila'), lolo: !!clave('lolo') });
 
 db.exec(`CREATE TABLE IF NOT EXISTS kommo_avisos (
   id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, jid TEXT, linea TEXT, telefono TEXT, motivo TEXT,
@@ -38,7 +38,7 @@ function armarNota(sid, jid, motivo) {
   let info = {}; try { info = JSON.parse(db.prepare('SELECT data FROM lead_info WHERE session_id = ? AND jid = ?').get(sid, jid)?.data || '{}'); } catch {}
   const { lineas } = datosCompletos(sid, jid);
   const p = [
-    `🤖 Lead trabajado por ${agenteDe(sid) === 'laila' ? 'Laila' : 'ARA'} (WhatsApp ${q.getSession.get(sid)?.name || ''})`,
+    `🤖 Lead trabajado por ${({ laila: 'Laila', lolo: 'Lolo' })[agenteDe(sid)] || 'ARA'} (WhatsApp ${q.getSession.get(sid)?.name || ''})`,
     motivo && `Motivo: ${limpio(motivo)}`,
     limpio(L.interes) && `Interés: ${limpio(L.interes)}`,
     (limpio(info.auto_busca) || limpio(L.vehiculo_interes)) && `Busca: ${limpio(info.auto_busca) || limpio(L.vehiculo_interes)}`,
@@ -62,7 +62,7 @@ async function llamar(linea, body) {
 
 // Avisar a Kommo que el lead ya está trabajado. Un aviso por derivación (si se repite en 15 min, no se manda de nuevo).
 export async function avisarDerivacion(sid, jid, { motivo = '', nombre = '' } = {}) {
-  const linea = agenteDe(sid) === 'laila' ? 'laila' : 'ara';
+  const linea = ['laila', 'lolo'].includes(agenteDe(sid)) ? agenteDe(sid) : 'ara';
   if (!clave(linea)) { console.warn(`📨 Kommo: falta la variable KOMMO_CLAVE_${linea.toUpperCase()} (no se avisó la derivación)`); return { ok: false, error: 'sin clave' }; }
   if (st.reciente.get(sid, jid, Date.now() - 15 * 60 * 1000)) return { ok: true, accion: 'ya_avisado' };
   const telefono = telefonoDe(sid, jid);

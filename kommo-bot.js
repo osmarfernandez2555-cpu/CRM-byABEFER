@@ -35,14 +35,15 @@ const st = {
 // lineas: qué celular del ARM es cada línea de Kommo (ahí se guarda la charla y viven ARA / Laila)
 export function getConfig() {
   let v = {}; try { v = JSON.parse(q.getSetting.get('kommo_bot')?.value || '{}'); } catch {}
-  const c = { enabled: true, modo: 'arm', lineas: { ara: '', laila: '' }, secreto: '', ...v };
+  const c = { enabled: true, modo: 'arm', lineas: { ara: '', laila: '', lolo: '' }, secreto: '', ...v };
   if (!['arm', 'kommo'].includes(c.modo)) c.modo = 'arm';
-  c.lineas = { ara: '', laila: '', ...(v.lineas || {}) };
+  c.lineas = { ara: '', laila: '', lolo: '', ...(v.lineas || {}) };
   // Por defecto: VENTAS ARA (…6185772) para ARA y TUTU MATCH (…2485401) para Laila
   const ses = wa.list().filter(s => !s.red);
   const por = (fin) => ses.find(s => String(s.phone || '').endsWith(fin))?.id || '';
   if (!c.lineas.ara) c.lineas.ara = por('3516185772');
   if (!c.lineas.laila) c.lineas.laila = por('3512485401');
+  if (!c.lineas.lolo) c.lineas.lolo = por('3517673090');   // LOLO CONSIGNA
   if (!c.secreto) { c.secreto = crypto.randomBytes(12).toString('hex'); q.setSetting.run('kommo_bot', JSON.stringify({ ...v, secreto: c.secreto })); }
   return c;
 }
@@ -50,11 +51,11 @@ export function saveConfig(b = {}) {
   const c = getConfig();
   if (b.enabled !== undefined) c.enabled = !!b.enabled;
   if (['arm', 'kommo'].includes(b.modo)) c.modo = b.modo;
-  if (b.lineas) for (const l of ['ara', 'laila']) if (b.lineas[l] !== undefined) c.lineas[l] = String(b.lineas[l] || '');
+  if (b.lineas) for (const l of ['ara', 'laila', 'lolo']) if (b.lineas[l] !== undefined) c.lineas[l] = String(b.lineas[l] || '');
   q.setSetting.run('kommo_bot', JSON.stringify(c));
   return c;
 }
-const lineaDe = (sid, c = getConfig()) => (c.lineas.ara === sid ? 'ara' : c.lineas.laila === sid ? 'laila' : null);
+const lineaDe = (sid, c = getConfig()) => (c.lineas.ara === sid ? 'ara' : c.lineas.laila === sid ? 'laila' : c.lineas.lolo === sid ? 'lolo' : null);
 // ¿Este celular atiende por Kommo? (entonces ARA/Laila no le contestan por WhatsApp Web, solo por Kommo)
 export function activo(sid) {
   if (!TOKEN() || !sid) return false;
@@ -83,7 +84,7 @@ export function yaAtendido(sid, jid, ts) {
   const t = atendidos.get(k(sid, jid));
   return !!t && ts * 1000 <= t + 5000;
 }
-export const urls = () => { const c = getConfig(); return { ara: `${URL_BASE()}/kommo/bot/ara/${c.secreto}`, laila: `${URL_BASE()}/kommo/bot/laila/${c.secreto}` }; };
+export const urls = () => { const c = getConfig(); return Object.fromEntries(['ara', 'laila', 'lolo'].map(l => [l, `${URL_BASE()}/kommo/bot/${l}/${c.secreto}`])); };
 export const secretoOk = (s) => { const c = getConfig(); return !!s && s.length === c.secreto.length && crypto.timingSafeEqual(Buffer.from(s), Buffer.from(c.secreto)); };
 
 // ---------------- Kommo API: teléfono y nombre del cliente a partir del lead ----------------
@@ -328,7 +329,7 @@ export function estado() {
   const c = getConfig();
   return {
     token: !!TOKEN(), subdominio: SUB(), enabled: c.enabled, modo: c.modo, lineas: c.lineas, urls: urls(),
-    arm: { ara: c.lineas.ara ? armAndando(c.lineas.ara) : null, laila: c.lineas.laila ? armAndando(c.lineas.laila) : null },
+    arm: Object.fromEntries(['ara', 'laila', 'lolo'].map(l => [l, c.lineas[l] ? armAndando(c.lineas[l]) : null])),
     sesiones: wa.list().filter(s => !s.red).map(s => ({ id: s.id, name: s.name, phone: s.phone })),
     log: st.logUlt.all(c.lineas.ara || '', 30),
   };
@@ -337,5 +338,5 @@ export function estado() {
 export function startKommoBot() {
   wa.salidaKommo = desvio;
   const c = getConfig();
-  console.log(TOKEN() ? `🤝 Kommo bot: ${c.enabled ? 'prendido' : 'apagado'} · ARA → ${q.getSession.get(c.lineas.ara)?.name || 'sin celular'} · Laila → ${q.getSession.get(c.lineas.laila)?.name || 'sin celular'}` : '🤝 Kommo bot: falta la variable KOMMO_TOKEN');
+  console.log(TOKEN() ? `🤝 Kommo bot: ${c.enabled ? 'prendido' : 'apagado'} · ARA → ${q.getSession.get(c.lineas.ara)?.name || 'sin celular'} · Laila → ${q.getSession.get(c.lineas.laila)?.name || 'sin celular'} · Lolo → ${q.getSession.get(c.lineas.lolo)?.name || 'sin celular'}` : '🤝 Kommo bot: falta la variable KOMMO_TOKEN');
 }

@@ -9,7 +9,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import db, { q, DATA_DIR } from './db.js';
 import wa from './wa.js';
-import ara, { getSettings, saveSettings, DEFAULT_INSTRUCTIONS, DEFAULT_LAILA, DEFAULT_KNOWLEDGE, DEFAULT_SKILLS, startStockSync } from './ara.js';
+import ara, { getSettings, saveSettings, DEFAULT_INSTRUCTIONS, DEFAULT_LAILA, DEFAULT_LOLO, DEFAULT_KNOWLEDGE, DEFAULT_SKILLS, startStockSync } from './ara.js';
 import * as stock from './stock.js';
 import * as credito from './credito.js';
 import * as market from './market.js';
@@ -25,7 +25,7 @@ import * as vigilante from './vigilante.js';
 import * as tareas from './tareas.js';
 import * as origenes from './origenes.js';
 import * as embudo from './embudo.js';
-import { agenteDe } from './agentes.js';
+import { agenteDe, nombreAgente } from './agentes.js';
 // Qué agente atiende cada celular (para mostrar "ARA" o "Laila" en el panel)
 const agentesPorCelular = () => Object.fromEntries(wa.list().map(x => [x.id, agenteDe(x.id)]));
 
@@ -167,7 +167,7 @@ app.get('/api/ara/settings', guard, (req, res) => {
   res.json({
   ...getSettings(),
   status: { marketKey: !!String(process.env.MARKET_KEY || '').trim(), ruthinaKey: !!credito.ruthinaConfig(getSettings()).key, anthropic: !!process.env.ANTHROPIC_API_KEY, gemini: !!ara.geminiKey(), audio: ara.audioProvider()?.name || null, openai: !!ara.audioProvider(), audioError: ara.lastAudioError || null },
-  defaults: { instructions: DEFAULT_INSTRUCTIONS, knowledge: DEFAULT_KNOWLEDGE, skills: DEFAULT_SKILLS, lailaInstructions: DEFAULT_LAILA },
+  defaults: { instructions: DEFAULT_INSTRUCTIONS, knowledge: DEFAULT_KNOWLEDGE, skills: DEFAULT_SKILLS, lailaInstructions: DEFAULT_LAILA, loloInstructions: DEFAULT_LOLO },
   agentes: agentesPorCelular(),
 });
 });
@@ -503,7 +503,7 @@ app.get('/c/:token/m/:id', (req, res) => { const m = conversacion.mediaDe(req.pa
 // El Salesbot manda form-urlencoded; contestamos 200 al toque y la respuesta va después por return_url
 app.post('/kommo/bot/:linea/:secreto', express.urlencoded({ extended: true, limit: '1mb' }), (req, res) => {
   const linea = String(req.params.linea || '').toLowerCase();
-  if (!['ara', 'laila'].includes(linea) || !kommoBot.secretoOk(req.params.secreto)) return res.sendStatus(404);
+  if (!['ara', 'laila', 'lolo'].includes(linea) || !kommoBot.secretoOk(req.params.secreto)) return res.sendStatus(404);
   res.sendStatus(200);
   kommoBot.recibir(linea, req.body || {}).catch(e => console.error('🤝 Kommo bot:', e.message));
 });
@@ -595,7 +595,7 @@ derivacion.eventos.on('config', () => io.emit('derivacion', {}));
 const caidas = new Map();     // sid -> { desde, avisado }
 function esCelularDeAgente(sid) {
   if (kommoBot.activo(sid) && kommoBot.getConfig().modo === 'kommo') return false;   // solo Kommo: que se caiga el WhatsApp Web no frena a los agentes
-  try { const st = getSettings(); if (!st.enabled) return false; if (agenteDe(sid) === 'laila') return true; return !st.sessions?.length || st.sessions.includes(sid); } catch { return false; }
+  try { const st = getSettings(); if (!st.enabled) return false; if (agenteDe(sid) !== 'ara') return true; return !st.sessions?.length || st.sessions.includes(sid); } catch { return false; }
 }
 async function alertarCaida(s, motivo) {
   const reg = caidas.get(s.id) || {};
@@ -604,7 +604,7 @@ async function alertarCaida(s, motivo) {
   const destino = derivacion.getConfig().avisarAdminTel || '3704415138';
   const emisora = wa.list().find(x => x.status === 'open' && x.id !== s.id && !x.red);
   if (!emisora) return console.error(`🚨 ${s.name} se cayó y no hay otro celular conectado para avisar`);
-  const texto = `🚨 *SE CAYÓ ${String(s.name || '').toUpperCase()}* (${kommoBot.activo(s.id) ? `${agenteDe(s.id) === 'laila' ? 'Laila' : 'ARA'} sigue por Kommo, solo texto` : `${agenteDe(s.id) === 'laila' ? 'Laila' : 'ARA'} no puede contestar`})\n${motivo}\n\n👉 Entrá a Celulares en el ARM y tocá *Volver a vincular*:\n${(process.env.PUBLIC_URL || 'https://arm-byabefer-production.up.railway.app').replace(/\/$/, '')}`;
+  const texto = `🚨 *SE CAYÓ ${String(s.name || '').toUpperCase()}* (${kommoBot.activo(s.id) ? `${nombreAgente(s.id)} sigue por Kommo, solo texto` : `${nombreAgente(s.id)} no puede contestar`})\n${motivo}\n\n👉 Entrá a Celulares en el ARM y tocá *Volver a vincular*:\n${(process.env.PUBLIC_URL || 'https://arm-byabefer-production.up.railway.app').replace(/\/$/, '')}`;
   try { let jid = destino + '@s.whatsapp.net'; try { jid = await wa.checkNumber(emisora.id, destino); } catch {} await wa.sendText(emisora.id, jid, texto, { byBot: true }); console.log(`🚨 Alerta enviada: se cayó ${s.name}`); }
   catch (e) { console.error('🚨 No pude mandar la alerta:', e.message); }
 }
