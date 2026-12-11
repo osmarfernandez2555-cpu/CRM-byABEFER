@@ -1792,7 +1792,7 @@ function renderPillBase() {
   $('#resetBtn').classList.toggle('hidden', c.jid.endsWith('@g.us'));
   if (c.jid.endsWith('@g.us')) { pill.className = 'pill off'; pill.innerHTML = ic('bot', 'ARA no actúa en grupos'); pill.dataset.a = ''; return; }
   if (!S.ara.enabled) { pill.className = 'pill off'; pill.innerHTML = ic('bot', 'ARA apagada'); pill.dataset.a = 'open'; pill.title = 'Abrir configuración de ARA'; return; }
-  if (S.ara.sessions?.length && !S.ara.sessions.includes(c.session_id)) { pill.className = 'pill off'; pill.innerHTML = ic('bot', 'ARA no trabaja en este celular'); pill.dataset.a = 'open'; return; }
+  if (agenteNombre(c.session_id) === 'ARA' && S.ara.sessions?.length && !S.ara.sessions.includes(c.session_id)) { pill.className = 'pill off'; pill.innerHTML = ic('bot', 'ARA no trabaja en este celular'); pill.dataset.a = 'open'; return; }
   const tests = String(S.ara.testNumbers || '').split(/[\s,;]+/).map(x => x.replace(/\D/g, '')).filter(x => x.length >= 6);
   if (tests.length && !tests.some(n => numOf(c.jid).endsWith(n.slice(-8)))) { pill.className = 'pill off'; pill.innerHTML = ic('flask', 'Modo prueba: ARA no responde acá'); pill.dataset.a = 'open'; return; }
   if (c.needs_human) {
