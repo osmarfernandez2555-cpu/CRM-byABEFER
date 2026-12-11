@@ -138,7 +138,7 @@ Cada usuario (admin o vendedor) tiene su agenda: barra de celulares → **Tareas
 
 ## Lolo — asesor de consignas (11/12/2026)
 - Tercer agente de IA. Atiende el celular **LOLO CONSIGNA** (+54 9 351 767-3090) o los que se marquen en *ARA, Laila y Lolo → Lolo*.
-- 100% consignas: saca los datos del auto, lo carga con fotos en Tutu Market (las fotos se suben desde su celular), convence con beneficios y manejo de objeciones y agenda la peritación. Usa el contrato (confidencial, nunca se muestra).
-- Laila ya no toma consignas: cuenta los beneficios y pasa el número de Lolo. ARA también le pasa a Lolo a quien quiere vender o consignar.
+- 100% consignas: saca los datos del auto, convence con beneficios y manejo de objeciones y agenda la visita de peritaje para que quede en consignación. Usa el contrato (confidencial, nunca se muestra). No carga autos en Tutu Market.
+- Laila sigue atendiendo a quien quiere vender y lo carga en Tutu Market (base de Tutu Match); además le cuenta que puede dejarlo en consignación con Tutu y le pasa el número de Lolo.
 - Voz de los audios: masculina (Puck por defecto).
 - Kommo: línea `lolo` (URL en Derivación → 🤝; aviso de derivación con la variable `KOMMO_CLAVE_LOLO`).
