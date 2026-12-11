@@ -385,6 +385,11 @@ class WAManager extends EventEmitter {
     this.emit('refresh', { sessionId: id });
   }
 
+  // El @lid de un número (si WhatsApp ya lo conoce en esta sesión)
+  async lidDe(sid, pnJid) {
+    try { const l = await this.sessions.get(sid)?.sock?.signalRepository?.lidMapping?.getLIDForPN(pnJid); return l ? jidNormalizedUser(l) : null; } catch { return null; }
+  }
+
   saveContact(sid, c) {
     let jid = c.id;
     if (jid?.endsWith('@lid') && c.phoneNumber) jid = c.phoneNumber;
@@ -400,6 +405,8 @@ class WAManager extends EventEmitter {
   async resolveJid(sock, jid, alt) {
     if (jid?.endsWith('@lid')) {
       if (alt?.endsWith('@s.whatsapp.net')) return jidNormalizedUser(alt);
+      // Traducciones aprendidas (por ejemplo cuando Kommo nos dice el teléfono de ese cliente)
+      try { const r = db.prepare('SELECT pn FROM lid_map WHERE lid = ?').get(jidNormalizedUser(jid)); if (r?.pn) return r.pn; } catch {}
       try {
         const pn = await sock.signalRepository?.lidMapping?.getPNForLID(jid);
         if (pn) return jidNormalizedUser(pn);

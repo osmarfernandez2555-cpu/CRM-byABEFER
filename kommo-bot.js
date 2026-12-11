@@ -21,6 +21,7 @@ const VENCE_MS = 10 * 60 * 1000;          // una return_url se usa hasta 10 min 
 const ESPERA_ENVIO = 4000;                // se junta todo lo que el bot manda en una tanda y se envía 4 s después del último
 
 db.exec(`CREATE TABLE IF NOT EXISTS kommo_leads (lead_id INTEGER PRIMARY KEY, telefono TEXT, nombre TEXT, contacto_id INTEGER, at INTEGER)`);
+db.exec(`CREATE TABLE IF NOT EXISTS lid_map (lid TEXT PRIMARY KEY, pn TEXT, at INTEGER)`);
 db.exec(`CREATE TABLE IF NOT EXISTS kommo_bot_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, linea TEXT, lead_id INTEGER, jid TEXT, entrada TEXT, salida TEXT, ok INTEGER, error TEXT)`);
 const st = {
   lead: db.prepare('SELECT * FROM kommo_leads WHERE lead_id = ?'),
@@ -134,7 +135,16 @@ export function esEco(sid, jid, texto) {
   const l = (ecos.get(k(sid, jid)) || []).filter(e => Date.now() - e.at < 15 * 60 * 1000);
   ecos.set(k(sid, jid), l);
   const t = limpioEco(texto);
-  return !!t && l.some(e => e.t === t || e.t.includes(t) || t.includes(e.t));
+  const es = !!t && l.some(e => e.t === t || e.t.includes(t) || t.includes(e.t));
+  // El mensaje real ya está en el chat: se borra la copia que guardamos al mandarlo por Kommo (si no, se ve dos veces)
+  if (es) try {
+    const copias = db.prepare(`SELECT id, text FROM messages WHERE session_id = ? AND jid = ? AND id LIKE 'kb_%' AND ts > ?`).all(sid, jid, now() - 900);
+    for (const c of copias) if (limpioEco(c.text) === t || limpioEco(c.text).includes(t) || t.includes(limpioEco(c.text))) {
+      db.prepare('DELETE FROM messages WHERE session_id = ? AND id = ?').run(sid, c.id);
+      wa.emit('refresh', { sessionId: sid });
+    }
+  } catch {}
+  return es;
 }
 
 function guardarSalida(sid, jid, texto) {
@@ -190,6 +200,36 @@ const handler = {
 //  a) si ClikData manda el link del archivo en el llamado (cualquier campo con una URL), se baja y se transcribe;
 //  b) si el celular sigue vinculado al ARM, el mismo audio entra por WhatsApp Web: se toma ese y se transcribe.
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+// Mensajes del cliente que entraron por WhatsApp Web. A veces WhatsApp los manda con un @lid que el ARM
+// no sabe traducir al número y quedan en otro chat: se buscan también ahí y se unen al chat del número.
+async function entrantes(sid, jid, desde, soloMedia = false) {
+  const tipo = soloMedia ? ` AND type IN ('audio','image','video','document','sticker')` : '';
+  const sel = (j) => db.prepare(`SELECT * FROM messages WHERE session_id = ? AND jid = ? AND from_me = 0 AND ts > ?${tipo} ORDER BY ts DESC`).all(sid, j, desde);
+  let rs = sel(jid);
+  if (rs.length || !jid.endsWith('@s.whatsapp.net')) return rs;
+  let lid = await wa.lidDe(sid, jid);
+  if (!lid) {
+    // Sin traducción: si en ese momento escribió un único chat @lid sin número, es este cliente
+    const l = db.prepare(`SELECT DISTINCT jid FROM messages WHERE session_id = ? AND from_me = 0 AND ts > ? AND jid LIKE '%@lid' AND jid NOT LIKE 'kommo%'`).all(sid, desde);
+    if (l.length === 1) lid = l[0].jid;
+  }
+  if (!lid || !sel(lid).length) return rs;
+  unirLid(sid, lid, jid);
+  return sel(jid);
+}
+function unirLid(sid, lid, pn) {
+  try {
+    db.prepare('INSERT INTO lid_map (lid, pn, at) VALUES (?,?,?) ON CONFLICT(lid) DO UPDATE SET pn = excluded.pn, at = excluded.at').run(lid, pn, Date.now());
+    db.prepare('UPDATE messages SET jid = ? WHERE session_id = ? AND jid = ?').run(pn, sid, lid);
+    const ch = q.getChat.get(sid, lid);
+    if (ch) {
+      q.upsertChat.run({ session_id: sid, jid: pn, name: ch.name || null, is_group: 0, last_ts: ch.last_ts, last_preview: ch.last_preview, last_from_me: ch.last_from_me, unread: ch.unread || 0 });
+      db.prepare('DELETE FROM chats WHERE session_id = ? AND jid = ?').run(sid, lid);
+    }
+    console.log(`🤝 Kommo: el chat ${lid} es ${pn} — unidos`);
+    wa.emit('refresh', { sessionId: sid });
+  } catch (e) { console.warn('🤝 Kommo: no pude unir el chat @lid:', e.message); }
+}
 function urlsDe(o, out = []) {
   for (const [kk, v] of Object.entries(o || {})) {
     if (kk === 'return_url' || kk === 'token') continue;
@@ -221,7 +261,7 @@ async function mediaDelMensaje(sid, jid, body, leadId) {
   }
   // b) El mismo mensaje entró por WhatsApp Web (puede tardar unos segundos)
   for (let i = 0; i < 6; i++) {
-    const row = db.prepare(`SELECT * FROM messages WHERE session_id = ? AND jid = ? AND from_me = 0 AND type IN ('audio','image','video','document') AND ts > ? ORDER BY ts DESC LIMIT 1`).get(sid, jid, now() - 240);
+    const row = (await entrantes(sid, jid, now() - 240, true))[0];
     if (row) return transcribir(sid, row);
     await sleep(3000);
   }
@@ -245,9 +285,9 @@ export async function recibir(linea, body = {}) {
   // ARM primero: si el celular está andando, el mismo mensaje entra por WhatsApp Web y ARA/Laila contestan por ahí
   // (con audio, fotos, etc.). Se espera a verlo llegar; si no llega (celular sordo), se atiende por Kommo.
   if (c.modo === 'arm' && cont.telefono && armAndando(sid)) {
-    const desde = now() - 90;
-    for (let i = 0; i < 10; i++) {
-      if (st.recientes.all(sid, jid, desde).length) {
+    const desde = now() - 180;
+    for (let i = 0; i < 12; i++) {
+      if ((await entrantes(sid, jid, desde)).length) {
         st.log.run(Date.now(), linea, leadId, jid, (texto || '[audio/foto]').slice(0, 500), 'atendido por el ARM', 1, null);
         return console.log(`🤝 Kommo (${linea}): lead ${leadId} — lo atiende el ARM (celular conectado)`);
       }
