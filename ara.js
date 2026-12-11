@@ -562,6 +562,7 @@ ${s.mapsUrl ? `- UBICACIÓN: ${s.ubicReferencia || 'Polo 52, Autopista Córdoba�
 - Si te preguntan si sos un bot, una IA o una persona, respondé con la verdad: sos ${lolo ? 'Lolo, el asesor virtual de consignas de Tutu Automotores' : laila ? 'Laila, la asesora virtual de Tutu Match' : 'ARA, la asesora virtual de Tutu Automotores'}, y podés pasarlo con un asesor cuando quiera.
 - Formato WhatsApp: texto plano, sin markdown (nada de **, #, ni tablas). Máximo 3 mensajes cortos, separados por una línea en blanco. Emojis con moderación.
 - Si el último mensaje del cliente no necesita respuesta (por ejemplo un "ok" o un "gracias" después de despedirse), respondé exactamente: [SILENCIO]
+- FOTOS: si el cliente te manda fotos (aunque vengan sin texto), SIEMPRE respondé: confirmá que las recibiste, comentá algo breve de lo que se ve si suma y seguí con el próximo paso que corresponda. Nunca respondas [SILENCIO] a fotos.
 - Los mensajes que dicen [Audio sin transcribir] son audios que no pudiste escuchar: pedí con amabilidad que lo escriba.
 
 HORARIO DE ATENCIÓN (para citas)
@@ -1350,6 +1351,20 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
         derivado: deriv ? { motivo: deriv.reason || 'sin detalle', recordado: !!deriv.recordado } : null };
       await wa.typing(sid, jid, true, voz ? 'recording' : 'composing');
       let { text, actions } = await this.runAgent(ctx, history, false);
+      // Mandó fotos y el modelo no contestó (o eligió silencio): se reintenta avisándole, y si sigue mudo, sin las imágenes
+      if ((!text || text.includes('[SILENCIO]')) && !deriv && ultimo?.type === 'image' && ultimo.ts > now() - 1800) {
+        const nota = { type: 'text', text: '[Nota del sistema: el cliente te acaba de mandar fotos. Respondele: confirmá que las recibiste y seguí con el próximo paso. No respondas [SILENCIO].]' };
+        const conNota = history.map(h => ({ ...h, content: [...h.content] }));
+        const last = conNota[conNota.length - 1];
+        if (last.role === 'user') last.content.push(nota); else conNota.push({ role: 'user', content: [nota] });
+        let r2 = await this.runAgent(ctx, conNota, false).catch(e => { console.warn('📷 Reintento tras fotos:', e.message); return { text: '', actions: [] }; });
+        if (!r2.text || r2.text.includes('[SILENCIO]')) {
+          const sinImg = conNota.map(h => ({ ...h, content: h.content.map(b => b.type === 'image' ? { type: 'text', text: '[foto del cliente]' } : b) }));
+          r2 = await this.runAgent(ctx, sinImg, false).catch(e => { console.warn('📷 Reintento sin imágenes:', e.message); return { text: '', actions: [] }; });
+        }
+        console.log(`📷 ${ctx.nombreWa || jid.split('@')[0]} mandó fotos y no hubo respuesta: reintento ${r2.text && !r2.text.includes('[SILENCIO]') ? 'OK' : 'sin éxito'}`);
+        text = r2.text; actions = [...actions, ...(r2.actions || [])];
+      }
       text = completarLinks(text);
       // Derivado: si le recordó que ya lo pasó con un asesor, no se lo vuelve a decir (una sola vez por derivación)
       if (deriv && /\[RECORDATORIO\]/i.test(text || '')) {
