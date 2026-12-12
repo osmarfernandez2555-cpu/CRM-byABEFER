@@ -708,6 +708,77 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
   }
 
   // ------------------------- IA -------------------------
+  // Llama a la IA elegida y, si se quedó sin cupo, está saturada o devuelve vacío, prueba con los respaldos:
+  // otros modelos Flash de Gemini (cada uno tiene su propio cupo), Claude (si hay ANTHROPIC_API_KEY) y Groq (si hay GROQ_API_KEY).
+  async llamarIA(s, system, messages, tools, ultima) {
+    const intentos = [/^gemini/.test(s.model) ? { tipo: 'gemini', model: s.model } : { tipo: 'claude', model: s.model }];
+    if (this.geminiKey()) {
+      try {
+        const actual = /^gemini/.test(s.model) ? await this.resolveGemini(s.model) : '';
+        const ver = (id) => { const m = id.match(/^gemini-(\d+(?:\.\d+)?)/); return m ? +m[1] : 0; };
+        const flash = (await this.geminiModels()).map(m => m.id).filter(id => /^gemini-[\d.]+-flash(-lite)?(-latest)?$/.test(id) && id !== actual)
+          .sort((a, b) => (/lite/.test(a) - /lite/.test(b)) || ver(b) - ver(a)).slice(0, 3);
+        for (const m of flash) intentos.push({ tipo: 'gemini', model: m });
+      } catch {}
+    }
+    if (process.env.ANTHROPIC_API_KEY && !/^claude/.test(s.model)) intentos.push({ tipo: 'claude', model: process.env.CLAUDE_RESPALDO_MODEL || 'claude-sonnet-5-5' });
+    if (String(process.env.GROQ_API_KEY || '').trim()) intentos.push({ tipo: 'groq', model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b' });
+    this._agotado = this._agotado || new Map();
+    let ultimoError = null;
+    for (const [n, it] of intentos.entries()) {
+      const clave = it.tipo + ':' + it.model;
+      if ((this._agotado.get(clave) || 0) > Date.now() && n < intentos.length - 1) continue;
+      try {
+        let res;
+        if (it.tipo === 'gemini') res = await this.callGemini(it.model, system, messages, tools, { sinLlamar: ultima });
+        else if (it.tipo === 'claude') res = await this.callClaude({ model: it.model, max_tokens: 1024, system, messages: messages.map(({ _raw, ...m }) => m), tools, ...(ultima ? { tool_choice: { type: 'none' } } : {}) });
+        else res = await this.callGroq(it.model, system, messages, tools, ultima);
+        const util = (res.content || []).some(b => b.type === 'tool_use' || (b.type === 'text' && b.text.trim()));
+        if (!util && n < intentos.length - 1) { console.warn(`🤖 ${it.model} devolvió una respuesta vacía: pruebo con el respaldo`); continue; }
+        if (n > 0) console.log(`🤖 Respondió el respaldo ${it.model} (la IA principal no pudo)`);
+        return it.tipo === 'gemini' ? res : { ...res, raw: undefined };
+      } catch (e) {
+        ultimoError = e;
+        const cupo = /\b(429|503|500|529)\b|quota|exhausted|overloaded|unavailable|rate/i.test(e.message);
+        if (cupo) {
+          const seg = +(e.message.match(/retry in ([\d.]+)s/i) || [])[1] || (/\b429\b|quota/i.test(e.message) ? 3600 : 60);
+          this._agotado.set(clave, Date.now() + Math.min(seg, 86400) * 1000);
+        }
+        console.warn(`🤖 ${it.model} no pudo responder${n < intentos.length - 1 ? ', pruebo con el respaldo' : ''}: ${e.message.split('\n')[0].slice(0, 200)}`);
+      }
+    }
+    throw ultimoError || new Error('Ninguna IA pudo responder');
+  }
+
+  // Groq (formato OpenAI). Las fotos van como "[foto del cliente]" porque el modelo de respaldo es solo texto.
+  async callGroq(model, system, messages, tools, ultima) {
+    const key = String(process.env.GROQ_API_KEY || '').trim();
+    const out = [{ role: 'system', content: system.map(b => b.text).join('\n\n') }];
+    for (const m of messages) {
+      const c = m.content || [];
+      if (m.role === 'assistant') {
+        const calls = c.filter(b => b.type === 'tool_use').map(b => ({ id: b.id, type: 'function', function: { name: b.name, arguments: JSON.stringify(b.input || {}) } }));
+        out.push({ role: 'assistant', content: c.filter(b => b.type === 'text').map(b => b.text).join('\n') || null, ...(calls.length ? { tool_calls: calls } : {}) });
+      } else {
+        for (const b of c) if (b.type === 'tool_result') out.push({ role: 'tool', tool_call_id: b.tool_use_id, content: typeof b.content === 'string' ? b.content : JSON.stringify(b.content) });
+        const txt = c.map(b => b.type === 'text' ? b.text : b.type === 'image' ? '[foto del cliente]' : '').filter(Boolean).join('\n');
+        if (txt) out.push({ role: 'user', content: txt });
+      }
+    }
+    const body = { model, messages: out, max_tokens: 2048, temperature: 0.7,
+      ...(tools.length ? { tools: tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })), tool_choice: ultima ? 'none' : 'auto' } : {}) };
+    const res = await fetch((process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1') + '/chat/completions', {
+      method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(90000),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`Groq ${model} (${res.status}): ${d?.error?.message || 'error'}`);
+    const msg = d.choices?.[0]?.message || {};
+    const content = [];
+    if (msg.content) content.push({ type: 'text', text: String(msg.content).replace(/<think>[\s\S]*?<\/think>/g, '').trim() });
+    for (const tc of msg.tool_calls || []) { let a = {}; try { a = JSON.parse(tc.function.arguments || '{}'); } catch {} content.push({ type: 'tool_use', id: tc.id, name: tc.function.name, input: a }); }
+    return { content, stop_reason: content.some(b => b.type === 'tool_use') ? 'tool_use' : 'end_turn', model };
+  }
+
   async callClaude(body) {
     const key = process.env.ANTHROPIC_API_KEY;
     if (!key) throw new Error('Falta la variable ANTHROPIC_API_KEY en Railway');
@@ -1012,10 +1083,8 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
         const aviso = { type: 'text', text: '[SISTEMA] Ya no podés usar más herramientas. Escribile ahora al cliente la respuesta con lo que encontraste hasta acá.' };
         if (last?.role === 'user' && Array.isArray(last.content)) last.content = [...last.content, aviso]; else messages.push({ role: 'user', content: [aviso] });
       }
-      const res = gemini
-        ? await this.callGemini(s.model, system, messages, tools, { sinLlamar: ultima })
-        : await this.callClaude({ model: s.model, max_tokens: 1024, system, messages, tools, ...(ultima ? { tool_choice: { type: 'none' } } : {}) });
-      messages.push(gemini ? { role: 'assistant', content: res.content, _raw: res.raw } : { role: 'assistant', content: res.content });
+      const res = await this.llamarIA(s, system, messages, tools, ultima);
+      messages.push(res.raw ? { role: 'assistant', content: res.content, _raw: res.raw } : { role: 'assistant', content: res.content });
       const uses = (res.content || []).filter(b => b.type === 'tool_use');
       if (res.stop_reason !== 'tool_use' || !uses.length) {
         const text = (res.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n\n').trim();
