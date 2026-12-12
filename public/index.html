@@ -586,6 +586,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
           <button class="pill off" id="taskBtn" title="Agendar una tarea con este cliente (te avisa el Vigilante)"><span class="ic"><svg class="icon"><use href="#i-cal"/></svg><span class="lbl">Tarea</span></span></button>
           <button class="pill off" id="leadBtn" title="Ficha del cliente: DNI, auto que busca, permuta, crédito, tipo de operación y resumen"><span class="ic"><svg class="icon"><use href="#i-clipboard"/></svg><span class="lbl">Info lead</span></span></button>
           <button class="pill off" id="derivBtn" aria-haspopup="menu" aria-expanded="false" title="Derivar esta consulta a un vendedor"><span class="ic"><svg class="icon" aria-hidden="true"><use href="#i-route"/></svg><span class="lbl" id="derivLbl">Derivar</span></span></button>
+            <button class="pill off" id="retomarBtn" title="El bot dejó de contestar: tocá acá y sigue la charla donde quedó"><span class="ic"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">Retomar</span></span></button>
             <button class="ara-ico" id="araIco" aria-label="ARA" title="ARA"><svg class="icon"><use href="#i-bot"/></svg></button>
             <div class="more">
               <button class="pill off" id="moreBtn" aria-haspopup="menu" aria-expanded="false" title="Más acciones"><span class="ic"><svg class="icon"><use href="#i-dots"/></svg><span class="lbl">Más</span></span></button>
@@ -1790,6 +1791,7 @@ function renderPillBase() {
   const now = Date.now() / 1000;
   $('#mkFotosBtn').classList.toggle('hidden', c.jid.endsWith('@g.us'));
   $('#resetBtn').classList.toggle('hidden', c.jid.endsWith('@g.us'));
+  $('#retomarBtn').classList.toggle('hidden', c.jid.endsWith('@g.us') || /@(c\.us|broadcast|newsletter)$/.test(c.jid));
   if (c.jid.endsWith('@g.us')) { pill.className = 'pill off'; pill.innerHTML = ic('bot', 'ARA no actúa en grupos'); pill.dataset.a = ''; return; }
   if (!S.ara.enabled) { pill.className = 'pill off'; pill.innerHTML = ic('bot', 'ARA apagada'); pill.dataset.a = 'open'; pill.title = 'Abrir configuración de ARA'; return; }
   if (agenteNombre(c.session_id) === 'ARA' && S.ara.sessions?.length && !S.ara.sessions.includes(c.session_id)) { pill.className = 'pill off'; pill.innerHTML = ic('bot', 'ARA no trabaja en este celular'); pill.dataset.a = 'open'; return; }
@@ -1807,6 +1809,14 @@ function renderPillBase() {
   }
   pill.className = 'pill active'; pill.innerHTML = ic('bot', 'ARA responde · Pausar'); pill.dataset.a = 'pause'; pill.title = 'Pausar a ARA en este chat';
 }
+$('#retomarBtn').onclick = async () => {
+  const c = S.active; if (!c) return;
+  const b = $('#retomarBtn'), quien = agenteNombre(c.session_id);
+  b.disabled = true; b.querySelector('.lbl').textContent = 'Retomando…';
+  try { await api('/api/ara/retomar', { method: 'POST', body: { session: c.session_id, jid: c.jid } }); toast(`▶️ ${quien} retomó la charla donde quedó`); }
+  catch (e) { toast('✗ ' + e.message); }
+  finally { b.disabled = false; b.querySelector('.lbl').textContent = 'Retomar'; }
+};
 $('#resetBtn').onclick = async () => {
   const c = S.active; if (!c) return;
   if (!confirm('¿Reiniciar la conversación con ARA? Va a olvidar todo lo anterior de este chat (datos del cliente, citas pendientes y pausas) y arranca de cero con el próximo mensaje. Los mensajes no se borran.')) return;

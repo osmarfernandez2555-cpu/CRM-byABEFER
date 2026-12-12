@@ -10,7 +10,7 @@ import { pcmToWav, toMp3 } from './media.js';
 import * as credito from './credito.js';
 import * as market from './market.js';
 import * as ruthina from './ruthina-sync.js';
-import { agenteDe, TUTU_MATCH_NUMERO, LOLO_NUMERO, NOMBRES } from './agentes.js';
+import { agenteDe, TUTU_MATCH_NUMERO, LOLO_NUMERO, NOMBRES, nombreAgente as nombreAg } from './agentes.js';
 import * as derivacion from './derivacion.js';
 import * as embudo from './embudo.js';
 import * as recontacto from './recontacto.js';
@@ -1443,6 +1443,29 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
   }
 
   // Borra todo lo que ARA sabe de este chat y la hace arrancar de cero desde el mensaje "desde"
+  // Botón "Retomar": el bot quedó sin contestar (por lo que sea) y se le pide que siga la charla donde quedó
+  async retomar(sid, jid) {
+    const s = getSettings();
+    const quien = nombreAg(sid);
+    if (!s.enabled) throw new Error(`${quien} está apagado/a (interruptor general en la configuración)`);
+    if (!/@(s\.whatsapp\.net|lid|ig|fb)$/.test(jid)) throw new Error('Solo se puede retomar en chats individuales');
+    if (agenteDe(sid) === 'ara' && s.sessions?.length && !s.sessions.includes(sid)) throw new Error('ARA no trabaja en este celular');
+    if (!this.matchesTest(s, jid)) throw new Error('Está en modo prueba y este número no está en la lista de prueba');
+    if (!/@(ig|fb)$/.test(jid) && !kommoBot.enCurso(sid, jid)) {
+      const ses = wa.list().find(x => x.id === sid);
+      if (ses && ses.status !== 'open') throw new Error('El celular está desconectado del ARM: volvé a vincularlo y probá de nuevo');
+    }
+    q.setBot.run({ session_id: sid, jid, paused_until: 0, needs_human: 0, reason: 'Retomado desde el panel' });
+    this.emit('bot', { session_id: sid, jid, ...q.getBot.get(sid, jid) });
+    const k = sid + '|' + jid;
+    this.notas = this.notas || new Map();
+    this.notas.set(k, [...(this.notas.get(k) || []), '[Nota del sistema: un asesor tocó "Retomar" porque la conversación quedó sin respuesta. Leé toda la charla y seguí exactamente donde quedó: si el cliente preguntó, pidió o mandó algo (texto, audio o fotos) que no contestaste, respondelo ahora; si vos estabas esperando un dato, pedíselo de nuevo con naturalidad y seguí con el próximo paso. No te vuelvas a presentar, no repitas lo que ya dijiste y no menciones esta nota.]']);
+    clearTimeout(this.timers.get(k)); this.timers.delete(k);
+    console.log(`▶️ ${quien} retoma la charla con ${jid.split('@')[0]} (botón Retomar)`);
+    await this.respond(sid, jid);
+    return { ok: true, agente: quien };
+  }
+
   reiniciar(sid, jid, desde, motivo) {
     q.setReinicio.run(sid, jid, desde || now());
     q.delLead.run(sid, jid);

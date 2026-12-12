@@ -222,6 +222,11 @@ app.post('/api/ara/contract', soloAdmin, upload.single('file'), wrap(async (req,
   const st = saveSettings({ contract: text.slice(0, 60000), contractName: Buffer.from(req.file.originalname, 'latin1').toString('utf8') });
   res.json({ ok: true, chars: st.contract.length, name: st.contractName });
 }));
+app.post('/api/ara/retomar', guard, wrap(async (req, res) => {
+  const sid = propio(req, req.body.session, req.body.jid);
+  try { res.json(await ara.retomar(sid, req.body.jid)); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+}));
 app.post('/api/ara/reset', guard, wrap(async (req, res) => {
   ara.reiniciar(propio(req, req.body.session, req.body.jid), req.body.jid, Math.floor(Date.now() / 1000), 'desde el panel');
   res.json({ ok: true });
