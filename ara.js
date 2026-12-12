@@ -733,9 +733,12 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       try {
         let res;
         if (it.tipo === 'gemini') res = await this.callGemini(it.model, system, messages, tools, { sinLlamar: ultima });
-        else if (it.tipo === 'claude') res = await this.callClaude({ model: it.model, max_tokens: 1024, system, messages: messages.map(({ _raw, ...m }) => m), tools, ...(ultima ? { tool_choice: { type: 'none' } } : {}) });
+        else if (it.tipo === 'claude') res = await this.callClaude({ model: it.model, max_tokens: 8192, system, messages: messages.map(({ _raw, ...m }) => m), tools, ...(ultima ? { tool_choice: { type: 'none' } } : {}) });
         else res = await this.callGroq(it.model, system, messages, tools, ultima);
-        const util = (res.content || []).some(b => b.type === 'tool_use' || (b.type === 'text' && b.text.trim()));
+        if (it.tipo === 'claude') res = { ...res, motivo: res.stop_reason };
+        // Cortada por largo (se le fue en "pensar"): no sirve aunque traiga media herramienta
+        const cortada = /max_tokens|MAX_TOKENS|length/.test(res.motivo || '') && !(res.content || []).some(b => b.type === 'text' && b.text.trim());
+        const util = !cortada && (res.content || []).some(b => b.type === 'tool_use' || (b.type === 'text' && b.text.trim()));
         if (!util) { console.warn(`🤖 ${it.model} devolvió una respuesta vacía${res.motivo ? ' (' + res.motivo + ')' : ''}${n < orden.length - 1 ? ': pruebo con el respaldo' : ''}`); if (n < orden.length - 1) continue; }
         else if (it !== intentos[0]) console.log(`🤖 Respondió el respaldo ${it.model} (la IA principal no pudo)`);
         else this._agotado.delete(clave);
@@ -958,7 +961,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       const r = await this.callGemini(/^gemini/.test(s.model) ? s.model : 'gemini-auto', [{ type: 'text', text: system }], user, []);
       texto = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
     } else {
-      const r = await this.callClaude({ model: s.model, max_tokens: 2000, system, messages: user });
+      const r = await this.callClaude({ model: s.model, max_tokens: 8000, system, messages: user });
       texto = (r.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
     }
     const mt = String(texto || '').match(/\{[\s\S]*\}/);
@@ -1063,7 +1066,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       const r = await this.callGemini(/^gemini/.test(s.model) ? s.model : 'gemini-auto', [{ type: 'text', text: system }], user, []);
       texto = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
     } else {
-      const r = await this.callClaude({ model: s.model, max_tokens: 2000, system, messages: user });
+      const r = await this.callClaude({ model: s.model, max_tokens: 8000, system, messages: user });
       texto = (r.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
     }
     const mt = String(texto || '').match(/\{[\s\S]*\}/);
