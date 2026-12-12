@@ -742,7 +742,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
         const cupo = /\b(429|503|500|529)\b|quota|exhausted|overloaded|unavailable|rate/i.test(e.message);
         if (cupo) {
           const seg = +(e.message.match(/retry in ([\d.]+)s/i) || [])[1] || (/\b429\b|quota/i.test(e.message) ? 3600 : 60);
-          this._agotado.set(clave, Date.now() + Math.min(seg, 86400) * 1000);
+          this._agotado.set(clave, Date.now() + Math.min(seg, 600) * 1000);   // se vuelve a probar cada 10 min como máximo (por si se cargó crédito)
         }
         console.warn(`🤖 ${it.model} no pudo responder${n < intentos.length - 1 ? ', pruebo con el respaldo' : ''}: ${e.message.split('\n')[0].slice(0, 200)}`);
       }
