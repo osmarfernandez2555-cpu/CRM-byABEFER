@@ -121,10 +121,11 @@ const DEFAULTS = {
   stockMinutes: 720,       // 12 horas
   sendPhotos: true,        // ARA puede mandar fotos de los autos
   maxPhotos: 3,
-  mapsUrl: 'https://maps.app.goo.gl/bruaSebsVVckhGna8',
+  mapsUrl: 'https://maps.app.goo.gl/SMwcxyApDbo1DoYz6',   // entrada del Polo 52
   ubicacionAuto: true,     // mandar la ubicación cuando ARA propone o confirma la visita, o el cliente pregunta dónde queda
   ubicLat: '', ubicLng: '',   // coordenadas del Polo 52 para mandar el pin de WhatsApp (opcional; si no, va el link)
-  ubicReferencia: 'Polo 52, sobre la Autopista Córdoba–Rosario, a 500 m de la Av. Circunvalación',
+  ubicReferencia: 'Entrada del Polo 52, sobre la Autopista Córdoba–Rosario, a 500 m de la Av. Circunvalación',
+  ubicIndicaciones: 'Cuando llegues a la entrada del Polo 52, en la guardia anunciate diciendo que venís a Tutu Automotores y ahí te indican cómo llegar al galpón.',
   marketEnabled: true,     // buscar también en Tutu Market (red Tutu Match) y cargar autos de clientes
   marketUrl: 'https://tutu-market-bytutumatch.up.railway.app',
   consignFollowMinutes: 60, // si no responde la oferta de consignación, mensaje de cierre a los X minutos
@@ -161,6 +162,12 @@ export function getSettings() {
   const def = JSON.parse(JSON.stringify(DEFAULTS)); // copia: nunca modificar los valores por defecto
   if (String(process.env.GEMINI_API_KEY || '').trim()) def.model = 'gemini-auto'; // con clave de Gemini, responde Gemini por defecto
   if (saved.stockMinutes === 30) saved.stockMinutes = 720;
+  // 12/12/2026: la ubicación pasa a ser la entrada del Polo 52 (con aviso en la guardia); el pin viejo se borra
+  if (!saved.ubicV2) {
+    saved.ubicV2 = true; saved.mapsUrl = 'https://maps.app.goo.gl/SMwcxyApDbo1DoYz6'; saved.ubicLat = ''; saved.ubicLng = '';
+    if (!saved.ubicReferencia || /^Polo 52/.test(saved.ubicReferencia)) delete saved.ubicReferencia;
+    try { q.setSetting.run('ara', JSON.stringify(saved)); } catch {}
+  }
   // ARA ahora es solo vendedora de Tutu Automotores: las instrucciones viejas por defecto (de Tutu Match) se reemplazan
   if (typeof saved.instructions === 'string' && saved.instructions.startsWith('Sos ARA, la asistente de Tutu Match')) delete saved.instructions;
   // Forma vieja de ofrecer la visita ("¿el jueves a la tarde?" / "dos opciones de día y horario"): se cambia por el paso a paso
@@ -216,6 +223,7 @@ export function saveSettings(patch) {
   cur.ubicacionAuto = cur.ubicacionAuto !== false;
   for (const k of ['ubicLat', 'ubicLng']) { const n = parseFloat(String(cur[k] ?? '').replace(',', '.')); cur[k] = Number.isFinite(n) && Math.abs(n) <= 180 ? String(n) : ''; }
   cur.ubicReferencia = String(cur.ubicReferencia || '').trim().slice(0, 200);
+  cur.ubicIndicaciones = String(cur.ubicIndicaciones ?? '').trim().slice(0, 400);
   cur.stockMinutes = Math.min(10080, Math.max(30, +cur.stockMinutes || 720));
   cur.maxPhotos = Math.min(6, Math.max(1, +cur.maxPhotos || 3));
   q.setSetting.run('ara', JSON.stringify(cur));
@@ -557,7 +565,7 @@ ${lolo ? `- DATOS COMPLETOS ANTES DE CERRAR: antes de agendar la peritación ten
   3) Según lo que responda, ofrecele AL MENOS DOS horarios distintos de esa franja y de ese día, sacados de la lista (ej: "Tengo a las 10 o a las 11:30, ¿cuál preferís?"). Si en esa franja no hay lugar, ofrecé la otra franja o el día siguiente de la lista.
   4) Si el cliente propone él mismo un día u horario, aceptalo si está dentro del HORARIO DE ATENCIÓN.
 - Usá agendar_cita solo después de que el cliente confirme día y hora. Después de registrarla, confirmale día, hora y la dirección.
-${s.mapsUrl ? `- UBICACIÓN: ${s.ubicReferencia || 'Polo 52, Autopista Córdoba–Rosario'}. Cuando propongas o confirmes la visita, o el cliente pregunte dónde están, cómo llegar o si le queda lejos/cerca, el sistema le manda solo la ubicación${s.ubicLat ? ' (pin de WhatsApp)' : ''} con el link de Google Maps: no hace falta que pegues el link. Si pregunta si queda cerca de un lugar puntual (un hospital, un barrio), no inventes distancias: decile la referencia de arriba y que le mandás la ubicación para que lo vea en el mapa. Si dice que le queda lejos, no insistas en vano: recordale que la prueba de manejo y la tasación se hacen en el momento y ofrecé el horario que mejor le quede.` : ''}
+${s.mapsUrl ? `- UBICACIÓN: ${s.ubicReferencia || 'Polo 52, Autopista Córdoba–Rosario'}. Cuando propongas o confirmes la visita, o el cliente pregunte dónde están, cómo llegar o si le queda lejos/cerca, el sistema le manda solo la ubicación${s.ubicLat ? ' (pin de WhatsApp)' : ''} con el link de Google Maps: no hace falta que pegues el link.${s.ubicIndicaciones ? ` Al llegar: ${s.ubicIndicaciones} (va junto con la ubicación; si pregunta cómo entrar o dónde es el galpón, explicáselo con tus palabras).` : ''} Si pregunta si queda cerca de un lugar puntual (un hospital, un barrio), no inventes distancias: decile la referencia de arriba y que le mandás la ubicación para que lo vea en el mapa. Si dice que le queda lejos, no insistas en vano: recordale que la prueba de manejo y la tasación se hacen en el momento y ofrecé el horario que mejor le quede.` : ''}
 - NUNCA le pidas al cliente que traiga algo a la cita (título, cédula, 08, VTV, informe de dominio, DNI, recibos, llaves, ni ningún papel) ni que mande documentos.${laila || lolo ? ' La ÚNICA excepción: si quiere vender o consignar su auto, sí podés pedirle fotos del VEHÍCULO (frente, costados, atrás, interior, tablero), nunca fotos de documentos ni de personas. Para financiar alcanza con que te escriba los números de DNI.' : ' Para el crédito alcanza con que te escriba el número de DNI.'} Si viene al caso, podés contarle la documentación como parte del proceso ("la transferencia y los papeles los vemos nosotros en la agencia"), pero sin pedirle nada.
 - Si te preguntan si sos un bot, una IA o una persona, respondé con la verdad: sos ${lolo ? 'Lolo, el asesor virtual de consignas de Tutu Automotores' : laila ? 'Laila, la asesora virtual de Tutu Match' : 'ARA, la asesora virtual de Tutu Automotores'}, y podés pasarlo con un asesor cuando quiera.
 - Formato WhatsApp: texto plano, sin markdown (nada de **, #, ni tablas). Máximo 3 mensajes cortos, separados por una línea en blanco. Emojis con moderación.
@@ -1514,7 +1522,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       if (s.ubicLat && s.ubicLng && wa.sendLocation) {
         try { await wa.sendLocation(sid, jid, { lat: +s.ubicLat, lng: +s.ubicLng, nombre: 'Tutu Automotores', direccion: s.ubicReferencia || 'Polo 52, Autopista Córdoba–Rosario' }, { byBot: true }); } catch {}
       }
-      if (!t.includes(s.mapsUrl)) await wa.sendText(sid, jid, `📍 Te dejo la ubicación: ${s.ubicReferencia || 'Polo 52, Autopista Córdoba–Rosario'}.\nCómo llegar: ${s.mapsUrl}`, { byBot: true });
+      if (!t.includes(s.mapsUrl)) await wa.sendText(sid, jid, `📍 Te dejo la ubicación: ${s.ubicReferencia || 'Polo 52, Autopista Córdoba–Rosario'}.\nCómo llegar: ${s.mapsUrl}${s.ubicIndicaciones ? '\n\n🚧 ' + s.ubicIndicaciones : ''}`, { byBot: true });
       console.log(`📍 ARA le mandó la ubicación a ${jid.split('@')[0]}${pidio ? ' (la pidió)' : ''}`);
     } catch (e) { console.warn('📍 Ubicación:', e.message); }
   }
