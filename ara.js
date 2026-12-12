@@ -725,17 +725,20 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     if (String(process.env.GROQ_API_KEY || '').trim()) intentos.push({ tipo: 'groq', model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-120b' });
     this._agotado = this._agotado || new Map();
     let ultimoError = null;
-    for (const [n, it] of intentos.entries()) {
+    // Primero los que tienen cupo; los marcados sin cupo van al final (por si ya se renovó o se cargó crédito)
+    const libres = intentos.filter(it => !((this._agotado.get(it.tipo + ':' + it.model) || 0) > Date.now()));
+    const orden = [...libres, ...intentos.filter(it => !libres.includes(it))];
+    for (const [n, it] of orden.entries()) {
       const clave = it.tipo + ':' + it.model;
-      if ((this._agotado.get(clave) || 0) > Date.now() && n < intentos.length - 1) continue;
       try {
         let res;
         if (it.tipo === 'gemini') res = await this.callGemini(it.model, system, messages, tools, { sinLlamar: ultima });
         else if (it.tipo === 'claude') res = await this.callClaude({ model: it.model, max_tokens: 1024, system, messages: messages.map(({ _raw, ...m }) => m), tools, ...(ultima ? { tool_choice: { type: 'none' } } : {}) });
         else res = await this.callGroq(it.model, system, messages, tools, ultima);
         const util = (res.content || []).some(b => b.type === 'tool_use' || (b.type === 'text' && b.text.trim()));
-        if (!util && n < intentos.length - 1) { console.warn(`🤖 ${it.model} devolvió una respuesta vacía: pruebo con el respaldo`); continue; }
-        if (n > 0) console.log(`🤖 Respondió el respaldo ${it.model} (la IA principal no pudo)`);
+        if (!util) { console.warn(`🤖 ${it.model} devolvió una respuesta vacía${res.motivo ? ' (' + res.motivo + ')' : ''}${n < orden.length - 1 ? ': pruebo con el respaldo' : ''}`); if (n < orden.length - 1) continue; }
+        else if (it !== intentos[0]) console.log(`🤖 Respondió el respaldo ${it.model} (la IA principal no pudo)`);
+        else this._agotado.delete(clave);
         return it.tipo === 'gemini' ? res : { ...res, raw: undefined };
       } catch (e) {
         ultimoError = e;
@@ -744,7 +747,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
           const seg = +(e.message.match(/retry in ([\d.]+)s/i) || [])[1] || (/\b429\b|quota/i.test(e.message) ? 3600 : 60);
           this._agotado.set(clave, Date.now() + Math.min(seg, 600) * 1000);   // se vuelve a probar cada 10 min como máximo (por si se cargó crédito)
         }
-        console.warn(`🤖 ${it.model} no pudo responder${n < intentos.length - 1 ? ', pruebo con el respaldo' : ''}: ${e.message.split('\n')[0].slice(0, 200)}`);
+        console.warn(`🤖 ${it.model} no pudo responder${n < orden.length - 1 ? ', pruebo con el respaldo' : ''}: ${e.message.split('\n')[0].slice(0, 200)}`);
       }
     }
     throw ultimoError || new Error('Ninguna IA pudo responder');
@@ -765,7 +768,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
         if (txt) out.push({ role: 'user', content: txt });
       }
     }
-    const body = { model, messages: out, max_tokens: 2048, temperature: 0.7,
+    const body = { model, messages: out, max_tokens: 8192, temperature: 0.7, ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low', include_reasoning: false } : {}),
       ...(tools.length ? { tools: tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } })), tool_choice: ultima ? 'none' : 'auto' } : {}) };
     const res = await fetch((process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1') + '/chat/completions', {
       method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(90000),
@@ -773,10 +776,11 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     const d = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(`Groq ${model} (${res.status}): ${d?.error?.message || 'error'}`);
     const msg = d.choices?.[0]?.message || {};
+    const motivoG = d.choices?.[0]?.finish_reason;
     const content = [];
     if (msg.content) content.push({ type: 'text', text: String(msg.content).replace(/<think>[\s\S]*?<\/think>/g, '').trim() });
     for (const tc of msg.tool_calls || []) { let a = {}; try { a = JSON.parse(tc.function.arguments || '{}'); } catch {} content.push({ type: 'tool_use', id: tc.id, name: tc.function.name, input: a }); }
-    return { content, stop_reason: content.some(b => b.type === 'tool_use') ? 'tool_use' : 'end_turn', model };
+    return { content, stop_reason: content.some(b => b.type === 'tool_use') ? 'tool_use' : 'end_turn', model, motivo: motivoG };
   }
 
   async callClaude(body) {
@@ -907,7 +911,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       if (p.functionCall) content.push({ type: 'tool_use', id: `g${Date.now()}_${i}`, name: p.functionCall.name, input: p.functionCall.args || {} });
       else if (p.text && !p.thought) content.push({ type: 'text', text: p.text });
     });
-    return { content, raw, stop_reason: content.some(b => b.type === 'tool_use') ? 'tool_use' : 'end_turn', model: id };
+    return { content, raw, stop_reason: content.some(b => b.type === 'tool_use') ? 'tool_use' : 'end_turn', model: id, motivo: cand.finishReason };
   }
 
   // "Cargar autos desde la charla": la IA lee los mensajes de los últimos 2 días JUNTO CON LAS FOTOS (cada foto en el
