@@ -620,9 +620,9 @@ setInterval(() => {
     const mal = s.status === 'logged_out' ? 'WhatsApp desvinculó el celular: hay que escanear el QR de nuevo.'
       : s.status !== 'open' ? (Date.now() - (reg.desde || Date.now()) > 3 * 60 * 1000 ? `Hace más de 3 minutos que no conecta (${s.ultimoCorte?.motivo || s.status}).` : null)
       : s.sordo ? 'Figura conectado pero no le llegan los mensajes.'
-      : s.noDescifrados >= 3 ? 'Le llegan mensajes que no puede leer: la vinculación se dañó.' : null;
+      : s.danada ? `Le llegan mensajes que no puede leer (${s.noDescifrados} en la última hora, contra ${s.legibles} que sí): la vinculación se dañó.` : null;
     if (s.status !== 'open' && !reg.desde) caidas.set(s.id, { ...reg, desde: Date.now() });
-    if (s.status === 'open' && !s.sordo && !(s.noDescifrados >= 3)) { if (reg.desde || reg.avisado) caidas.delete(s.id); continue; }
+    if (s.status === 'open' && !s.sordo && !s.danada) { if (reg.desde || reg.avisado) caidas.delete(s.id); continue; }
     if (mal) alertarCaida(s, mal);
   }
 }, 60 * 1000);

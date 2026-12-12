@@ -149,19 +149,23 @@ class WAManager extends EventEmitter {
     const l = this.cortes?.get(id) || [], hora = Date.now() - 3600 * 1000;
     const u = l[l.length - 1] || null;
     const nd = (this.noDescifrados?.get(id) || []).filter(t => t > hora);
+    const ok = (this.descifrados?.get(id) || []).filter(t => t > hora).length;
+    // Algunos mensajes sin poder leer son normales (otro dispositivo, reintentos): está dañada solo si son muchos
+    // y casi no entra nada legible
+    const danada = nd.length >= 5 && nd.length > ok;
     const raros = l.filter(c => c.at > hora && !CORTES_NORMALES.has(c.code));
     // Último mensaje que le entró (de cualquiera): si hace mucho y figura conectado, puede estar "sordo"
     const ultEnt = q.getSetting ? (db.prepare('SELECT MAX(ts) AS ts FROM messages WHERE session_id = ? AND from_me = 0').get(id)?.ts || 0) : 0;
     const horasSin = ultEnt ? Math.floor((Date.now() / 1000 - ultEnt) / 3600) : null;
     let aviso = null;
-    if (nd.length >= 3) aviso = `Llegaron ${nd.length} mensajes en la última hora que no se pudieron leer: la vinculación está dañada, hay que volver a vincular.`;
+    if (danada) aviso = `Llegaron ${nd.length} mensajes en la última hora que no se pudieron leer: la vinculación está dañada, hay que volver a vincular.`;
     else if (u && u.code === 440 && l.filter(c => c.code === 440 && c.at > hora).length >= 2) aviso = MOTIVOS[440] + '. Si este número está vinculado en otro servidor o app con la misma sesión, cerralo ahí.';
     else if (this.sessions.get(id)?.status === 'open' && horasSin !== null && horasSin >= 12)
       aviso = `No le entra ningún mensaje desde hace ${horasSin >= 48 ? Math.floor(horasSin / 24) + ' días' : horasSin + ' h'}. Si en el celular sí hay mensajes nuevos, tocá Volver a vincular.`;
     else if (raros.length >= 3) aviso = `Se cortó ${raros.length} veces en la última hora. Último motivo: ${MOTIVOS[u?.code] || 'código ' + (u?.code ?? 'desconocido')}.`;
     return {
       ultimoCorte: u ? { code: u.code, at: u.at, motivo: MOTIVOS[u.code] || (u.code ? 'Código ' + u.code : 'Se cortó la conexión') } : null,
-      cortesHora: l.filter(c => c.at > hora).length, noDescifrados: nd.length, aviso, ultimoEntrante: ultEnt ? ultEnt * 1000 : null,
+      cortesHora: l.filter(c => c.at > hora).length, noDescifrados: nd.length, legibles: ok, danada, aviso, ultimoEntrante: ultEnt ? ultEnt * 1000 : null,
     };
   }
   list() { return q.listSessions.all().map(r => this.state(r.id)); }
@@ -423,9 +427,14 @@ class WAManager extends EventEmitter {
       (this.noDescifrados ||= new Map());
       const l = (this.noDescifrados.get(sid) || []).filter(t => Date.now() - t < 3600 * 1000);
       l.push(Date.now()); this.noDescifrados.set(sid, l);
-      if (l.length === 3) { console.error(`🔐 ${q.getSession.get(sid)?.name || sid}: llegan mensajes que no se pueden leer (vinculación dañada): hay que volver a vincular`); this.emitState(sid); }
+      if (l.length === 5) { console.error(`🔐 ${q.getSession.get(sid)?.name || sid}: llegan mensajes que no se pueden leer (vinculación dañada): hay que volver a vincular`); this.emitState(sid); }
     }
     if (!rawJid || !m.message) return;
+    if (live && !key.fromMe && !rawJid.endsWith('@broadcast')) {
+      (this.descifrados ||= new Map());
+      const ok = (this.descifrados.get(sid) || []).filter(t => Date.now() - t < 3600 * 1000);
+      ok.push(Date.now()); this.descifrados.set(sid, ok.slice(-500));
+    }
     if (rawJid === 'status@broadcast' || rawJid.endsWith('@newsletter') || rawJid.endsWith('@broadcast')) return;
     const c = parseContent(m.message);
     if (!c) return;
