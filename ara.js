@@ -1092,6 +1092,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       const uses = (res.content || []).filter(b => b.type === 'tool_use');
       if (res.stop_reason !== 'tool_use' || !uses.length) {
         const text = (res.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n\n').trim();
+        if (!text) console.warn(`🔎 Respuesta vacía: modelo ${res.model || s.model}, motivo ${res.motivo || '?'}, partes ${(res.raw || res.content || []).length}, vuelta ${i + 1}: ${JSON.stringify(res.raw || res.content || []).slice(0, 300)}`);
         return { text, actions };
       }
       const results = [];
