@@ -1,4 +1,6 @@
 // CRM WhatsApp — servidor web + API + tiempo real
+// Primero de todo: apagado prolijo en cada deploy y red de seguridad ante errores (ver apagado.js)
+import * as apagado from './apagado.js';
 import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
@@ -53,6 +55,7 @@ const cookiesDe = (h) => Object.fromEntries((h || '').split(';').map(c => c.trim
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: 1e6 });
+apagado.registrar({ server, io, wa, db });
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 * 1024 * 1024 } });
 
 // Los avisos de Meta se firman sobre el cuerpo crudo: se guarda para verificar la firma
