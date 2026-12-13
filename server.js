@@ -422,7 +422,14 @@ app.post('/api/chat-origen', guard, wrap(async (req, res) => {
 const reFecha = /^\d{4}-\d{2}-\d{2}$/;
 app.get('/api/tareas', guard, (req, res) => {
   const desde = reFecha.test(req.query.desde) ? req.query.desde : '0000-01-01', hasta = reFecha.test(req.query.hasta) ? req.query.hasta : '9999-12-31';
-  res.json({ ...tareas.listar(req.user, desde, hasta), telefono: tareas.telPorDefecto(req.user), yo: tareas.creadorDe(req.user) });
+  // Visitas agendadas por los agentes (citas): el admin ve todas; el vendedor, las de su celular o de clientes derivados a él
+  const visitas = db.prepare(`SELECT c.id, c.session_id, c.jid, c.nombre, c.telefono, c.fecha, c.hora, c.motivo, c.vehiculo, c.notas, c.estado, s.name AS session_name
+    FROM citas c LEFT JOIN sessions s ON s.id = c.session_id
+    WHERE c.fecha BETWEEN @desde AND @hasta AND COALESCE(c.estado,'pendiente') <> 'cancelada'
+      AND (@todos = 1 OR c.session_id = @sid OR EXISTS (SELECT 1 FROM asignaciones a WHERE a.session_id = c.session_id AND a.jid = c.jid AND a.vendedor = @sid))
+    ORDER BY c.fecha, c.hora`).all({ desde, hasta, todos: req.user.admin ? 1 : 0, sid: req.user.sid || '' })
+    .map(c => ({ ...c, agente: (() => { try { return nombreAgente(c.session_id); } catch { return ''; } })() }));
+  res.json({ ...tareas.listar(req.user, desde, hasta), visitas, telefono: tareas.telPorDefecto(req.user), yo: tareas.creadorDe(req.user) });
 });
 app.post('/api/tareas', guard, wrap(async (req, res) => {
   const b = req.body || {};

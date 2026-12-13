@@ -404,6 +404,13 @@ body.tasks-open #list,body.tasks-open #conv{display:none}
 .cal-d .dots i{width:5px;height:5px;border-radius:50%;background:var(--green)}
 .cal-d .dots i.done{background:#b8c2ca}
 .cal-d .dots i.late{background:var(--red)}
+.cal-d .dots i.vis{background:#2f6fde}
+.cal-foot .ley{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin:0 2px 0 6px;vertical-align:middle}
+.cal-foot .ley.vis{background:#2f6fde;margin-left:0}
+.t-grp.vis h3{color:#2f6fde}
+.t-item.visita .v-ico{font-size:16px;line-height:22px}
+.t-item.visita .v-est{padding:4px 8px;font-size:13px;min-height:32px;width:auto}
+.v-badge{font-size:12px;padding:3px 8px;border-radius:999px;background:#e8f0fd;color:#2f6fde;white-space:nowrap}
 .cal-d.sel .dots i{background:#fff}
 .cal-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:12.5px;color:var(--muted)}
 .t-col{display:grid;gap:18px;min-width:0}
@@ -2371,7 +2378,7 @@ function rangoCal() {
 async function loadTasks() {
   const { desde, hasta } = rangoCal(), hoy = hoyISO(), h2 = isoAdd(hoy, 14);
   const r = await api(`/api/tareas?desde=${desde < hoy ? desde : hoy}&hasta=${hasta > h2 ? hasta : h2}`);
-  T.tareas = r.tareas; T.vencidas = r.vencidas; T.tel = r.telefono || '';
+  T.tareas = r.tareas; T.vencidas = r.vencidas; T.tel = r.telefono || ''; T.visitas = r.visitas || [];
   T.pendHoy = T.vencidas.length + T.tareas.filter(t => t.fecha === hoy && !t.hecha).length;
   renderTasks(); renderRail();
 }
@@ -2404,26 +2411,29 @@ $('#taskBtn').onclick = () => {
 };
 function renderTasks() {
   const h = hoyISO(), hoyN = T.tareas.filter(t => t.fecha === h && !t.hecha).length;
-  $('#tSum').innerHTML = (T.vencidas.length ? `<span class="late">${T.vencidas.length} vencida${T.vencidas.length > 1 ? 's' : ''}</span>` : '') + `<span class="today">${hoyN} para hoy</span>`;
+  $('#tSum').innerHTML = (T.vencidas.length ? `<span class="late">${T.vencidas.length} vencida${T.vencidas.length > 1 ? 's' : ''}</span>` : '') + `<span class="today">${hoyN} para hoy</span>` + ((T.visitas || []).filter(v => v.fecha === h).length ? `<span class="today" style="background:#e8f0fd;color:#2f6fde">${(T.visitas || []).filter(v => v.fecha === h).length} visita${(T.visitas || []).filter(v => v.fecha === h).length > 1 ? 's' : ''} hoy</span>` : '');
   renderCal(); renderCol();
 }
 function renderCal() {
   const { desde } = rangoCal(), h = hoyISO();
   const porDia = {};
   for (const t of T.tareas) (porDia[t.fecha] = porDia[t.fecha] || []).push(t);
+  const visDia = {};
+  for (const v of T.visitas || []) (visDia[v.fecha] = visDia[v.fecha] || []).push(v);
   const mn = new Date(Date.UTC(T.y, T.m, 1)).toLocaleDateString('es-AR', { timeZone: 'UTC', month: 'long' });
   const mes = mn.charAt(0).toUpperCase() + mn.slice(1) + ' ' + T.y;
   let cells = '';
   for (let i = 0; i < 42; i++) {
     const d = isoAdd(desde, i), ts = porDia[d] || [];
-    const dots = ts.slice(0, 4).map(t => `<i class="${t.hecha ? 'done' : d < h ? 'late' : ''}"></i>`).join('');
-    const label = `${fLarga(d)}${ts.length ? ', ' + ts.length + ' tarea' + (ts.length > 1 ? 's' : '') : ''}`;
+    const vs = visDia[d] || [];
+    const dots = vs.slice(0, 3).map(() => '<i class="vis"></i>').join('') + ts.slice(0, Math.max(0, 4 - Math.min(vs.length, 3))).map(t => `<i class="${t.hecha ? 'done' : d < h ? 'late' : ''}"></i>`).join('');
+    const label = `${fLarga(d)}${vs.length ? ', ' + vs.length + ' visita' + (vs.length > 1 ? 's' : '') : ''}${ts.length ? ', ' + ts.length + ' tarea' + (ts.length > 1 ? 's' : '') : ''}`;
     cells += `<button class="cal-d ${+d.slice(5, 7) - 1 !== T.m ? 'out' : ''} ${d === h ? 'today' : ''} ${d === T.sel ? 'sel' : ''}" data-d="${d}" aria-label="${label}" aria-pressed="${d === T.sel}">${+d.slice(8)}<span class="dots">${dots}</span></button>`;
   }
   $('#tCal').innerHTML = `<div class="cal-nav"><b>${mes}</b>
     <button class="c-btn" data-mv="-1" aria-label="Mes anterior">${icon('left')}</button><button class="c-btn" data-mv="1" aria-label="Mes siguiente">${icon('right')}</button></div>
     <div class="cal-g">${['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'].map(x => `<span class="wd">${x}</span>`).join('')}${cells}</div>
-    <div class="cal-foot"><span>Tocá un día para ver sus tareas</span><button class="btn ghost" style="padding:6px 12px" id="tHoy">Hoy</button></div>`;
+    <div class="cal-foot"><span><i class="ley vis"></i> Visitas · <i class="ley"></i> Tareas</span><button class="btn ghost" style="padding:6px 12px" id="tHoy">Hoy</button></div>`;
   $('#tCal').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { T.sel = b.dataset.d; if (T.form && !T.form.id) T.form.fecha = T.sel; renderCal(); renderCol(); });
   $('#tCal').querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { const x = new Date(Date.UTC(T.y, T.m + Number(b.dataset.mv), 1)); T.y = x.getUTCFullYear(); T.m = x.getUTCMonth(); renderCal(); loadTasks().catch(() => {}); });
   $('#tHoy').onclick = () => { T.sel = h; T.y = +h.slice(0, 4); T.m = +h.slice(5, 7) - 1; renderCal(); renderCol(); loadTasks().catch(() => {}); };
@@ -2442,6 +2452,29 @@ function itemHtml(t, conFecha) {
     <div class="t-main"><div class="t-tit">${esc(t.titulo)}</div><div class="t-meta">${meta}</div>${t.notas ? `<div class="t-notes">${esc(t.notas)}</div>` : ''}</div>
     <div class="t-act"><button data-edit="${t.id}" aria-label="Editar tarea" title="Editar">${icon('edit')}</button><button data-del="${t.id}" aria-label="Borrar tarea" title="Borrar">${icon('trash')}</button></div>
   </div>`;
+}
+const ESTADOS_VISITA = [['pendiente', 'Pendiente'], ['confirmada', 'Confirmada'], ['asistio', 'Asistió'], ['no_vino', 'No vino'], ['cancelada', 'Cancelada']];
+function visitaHtml(v, conFecha) {
+  const cli = v.nombre || (v.jid ? fmtPhone(v.jid) : v.telefono || 'Cliente');
+  const meta = [
+    conFecha ? `<span>${fCorta(v.fecha)}</span>` : '',
+    v.jid ? `<button type="button" class="t-link" data-chat="${esc(v.session_id)}|${esc(v.jid)}" title="Abrir el chat">${esc(cli)}</button>` : `<span>${esc(cli)}</span>`,
+    v.vehiculo ? `<span>🚗 ${esc(v.vehiculo)}</span>` : '',
+    `<span>Agendó: ${esc(v.agente || 'ARA')}${v.session_name ? ' · ' + esc(v.session_name) : ''}</span>`,
+  ].filter(Boolean).join('');
+  const est = S.me.admin
+    ? `<select class="inp v-est" data-vest="${v.id}" aria-label="Estado de la visita de ${esc(cli)}">${ESTADOS_VISITA.map(([k, l]) => `<option value="${k}" ${(v.estado || 'pendiente') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`
+    : `<span class="v-badge">${esc((ESTADOS_VISITA.find(e => e[0] === (v.estado || 'pendiente')) || [, 'Pendiente'])[1])}</span>`;
+  return `<div class="t-item visita ${['asistio', 'no_vino'].includes(v.estado) ? 'done' : ''}">
+    <span class="v-ico" aria-hidden="true">📍</span>
+    <span class="t-time">${esc(v.hora || '—')}</span>
+    <div class="t-main"><div class="t-tit">Visita: ${esc(v.motivo || 'al Polo 52')}</div><div class="t-meta">${meta}</div>${v.notas ? `<div class="t-notes">${esc(v.notas)}</div>` : ''}</div>
+    <div class="t-act">${est}</div>
+  </div>`;
+}
+function grupoVisitas(titulo, lista, conFecha) {
+  if (!lista.length) return '';
+  return `<div class="t-grp vis"><h3>${titulo}<span class="n">${lista.length}</span></h3><div class="t-list">${lista.map(v => visitaHtml(v, conFecha)).join('')}</div></div>`;
 }
 function grupo(titulo, lista, { cls = '', conFecha = false, vacio = '' } = {}) {
   if (!lista.length && !vacio) return '';
@@ -2465,11 +2498,15 @@ function formHtml(f) {
 function renderCol() {
   const h = hoyISO(), sel = T.sel || h;
   const delDia = T.tareas.filter(t => t.fecha === sel);
+  const visDia = (T.visitas || []).filter(v => v.fecha === sel);
+  const visProx = sel === h ? (T.visitas || []).filter(v => v.fecha > h && v.fecha <= isoAdd(h, 14)) : [];
   const proximas = sel === h ? T.tareas.filter(t => t.fecha > h && t.fecha <= isoAdd(h, 14) && !t.hecha) : [];
   $('#tCol').innerHTML = (T.form ? formHtml(T.form) : '')
     + grupo('Vencidas sin hacer', T.vencidas, { cls: 'late', conFecha: true })
-    + grupo(sel === h ? 'Hoy · ' + fLarga(sel) : fLarga(sel), delDia, { vacio: 'No hay tareas este día. Tocá “Nueva tarea” para agendar una.' })
-    + grupo('Próximos 14 días', proximas, { conFecha: true });
+    + grupoVisitas(`Visitas ${sel === h ? 'de hoy' : 'del ' + fLarga(sel)}`, visDia, false)
+    + grupo(sel === h ? 'Tareas · Hoy · ' + fLarga(sel) : 'Tareas · ' + fLarga(sel), delDia, { vacio: visDia.length ? 'No hay tareas este día.' : 'No hay visitas ni tareas este día. Tocá “Nueva tarea” para agendar una.' })
+    + grupoVisitas('Visitas de los próximos 14 días', visProx, true)
+    + grupo('Tareas de los próximos 14 días', proximas, { conFecha: true });
   const col = $('#tCol');
   col.querySelectorAll('[data-done]').forEach(cb => cb.onchange = async () => {
     try { await api('/api/tareas/' + cb.dataset.done, { method: 'PATCH', body: { hecha: cb.checked } }); await loadTasks(); } catch (e) { toast('✗ ' + e.message); cb.checked = !cb.checked; }
@@ -2481,6 +2518,10 @@ function renderCol() {
   col.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
     if (!confirm('¿Borrar esta tarea? No se puede deshacer.')) return;
     try { await api('/api/tareas/' + b.dataset.del, { method: 'DELETE' }); toast('Tarea borrada'); await loadTasks(); } catch (e) { toast('✗ ' + e.message); }
+  });
+  col.querySelectorAll('[data-vest]').forEach(sl => sl.onchange = async () => {
+    try { await api('/api/ara/citas/' + sl.dataset.vest, { method: 'PATCH', body: { estado: sl.value } }); toast('✓ Visita: ' + sl.selectedOptions[0].textContent); await loadTasks(); }
+    catch (e) { toast('✗ ' + e.message); }
   });
   col.querySelectorAll('[data-chat]').forEach(a => a.onclick = () => { const [sid, jid] = a.dataset.chat.split('|'); closeTasks(); openChat(sid, jid); });
   const f = $('#tForm');
