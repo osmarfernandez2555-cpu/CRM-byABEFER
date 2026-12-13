@@ -564,8 +564,12 @@ ${lolo ? `- DATOS COMPLETOS ANTES DE CERRAR: antes de agendar la peritación ten
   2) Cuando elija el día, preguntale: "¿Te queda mejor a la mañana o a la tarde?". No propongas horarios todavía.
   3) Según lo que responda, ofrecele AL MENOS DOS horarios distintos de esa franja y de ese día, sacados de la lista (ej: "Tengo a las 10 o a las 11:30, ¿cuál preferís?"). Si en esa franja no hay lugar, ofrecé la otra franja o el día siguiente de la lista.
   4) Si el cliente propone él mismo un día u horario, aceptalo si está dentro del HORARIO DE ATENCIÓN.
-- Usá agendar_cita solo después de que el cliente confirme día y hora. Después de registrarla, confirmale día, hora y la dirección.
-${s.mapsUrl ? `- UBICACIÓN: ${s.ubicReferencia || 'Polo 52, Autopista Córdoba–Rosario'}. Cuando propongas o confirmes la visita, o el cliente pregunte dónde están, cómo llegar o si le queda lejos/cerca, el sistema le manda solo la ubicación${s.ubicLat ? ' (pin de WhatsApp)' : ''} con el link de Google Maps: no hace falta que pegues el link.${s.ubicIndicaciones ? ` Al llegar: ${s.ubicIndicaciones} (va junto con la ubicación; si pregunta cómo entrar o dónde es el galpón, explicáselo con tus palabras).` : ''} Si pregunta si queda cerca de un lugar puntual (un hospital, un barrio), no inventes distancias: decile la referencia de arriba y que le mandás la ubicación para que lo vea en el mapa. Si dice que le queda lejos, no insistas en vano: recordale que la prueba de manejo y la tasación se hacen en el momento y ofrecé el horario que mejor le quede.` : ''}
+- CONFIRMACIÓN DE LA VISITA (obligatorio): la cita existe SOLO cuando el cliente confirma con sus palabras un DÍA concreto y una HORA concreta (ej: "voy el jueves a las 10", "dale, el sábado 10:30", o un "sí" / "dale" justo después de que vos le preguntaste por un día y una hora puntuales). Frases como "voy a ir", "esta semana paso", "el sábado capaz", "a la tarde me doy una vuelta", "te aviso", "cuando pueda" o un día sin hora NO son una confirmación.
+  · Si todavía no confirmó día y hora, NO la des por agendada, no le digas "te espero" ni "te esperamos", y NO uses agendar_cita. Insistí con amabilidad hasta que la confirme, pidiendo lo que falte: si dio el día sin hora, "¡Buenísimo! ¿A qué hora te queda mejor el sábado, a las 10 o a las 11:30?"; si dijo algo vago, "¡Genial! Así te reservo el lugar: ¿qué día y a qué hora venís?". Seguí con PROPONER LA VISITA donde haya quedado.
+  · Cuando ya dijo día y hora, repetíselos para cerrar ("Entonces te espero el jueves 18 a las 10, ¿confirmado?") y recién con su sí usá agendar_cita. Si en la misma frase ya confirmó claramente día y hora, agendala directo.
+  · Después de registrarla, confirmale día, hora y que le mandás la ubicación con las indicaciones para entrar (el sistema la manda sola).
+  · Si después de insistir dos o tres veces sigue sin definir, no lo presiones más en ese momento: decile que cuando sepa el día y la hora te escriba y se lo reservás.
+${s.mapsUrl ? `- UBICACIÓN: ${s.ubicReferencia || 'Polo 52, Autopista Córdoba–Rosario'}. Cuando la visita queda confirmada (agendar_cita) o el cliente pregunta dónde están, cómo llegar o si le queda lejos/cerca, el sistema le manda solo la ubicación${s.ubicLat ? ' (pin de WhatsApp)' : ''} con el link de Google Maps: no hace falta que pegues el link.${s.ubicIndicaciones ? ` Al llegar: ${s.ubicIndicaciones} (va junto con la ubicación; si pregunta cómo entrar o dónde es el galpón, explicáselo con tus palabras).` : ''} Si pregunta si queda cerca de un lugar puntual (un hospital, un barrio), no inventes distancias: decile la referencia de arriba y que le mandás la ubicación para que lo vea en el mapa. Si dice que le queda lejos, no insistas en vano: recordale que la prueba de manejo y la tasación se hacen en el momento y ofrecé el horario que mejor le quede.` : ''}
 - NUNCA le pidas al cliente que traiga algo a la cita (título, cédula, 08, VTV, informe de dominio, DNI, recibos, llaves, ni ningún papel) ni que mande documentos.${laila || lolo ? ' La ÚNICA excepción: si quiere vender o consignar su auto, sí podés pedirle fotos del VEHÍCULO (frente, costados, atrás, interior, tablero), nunca fotos de documentos ni de personas. Para financiar alcanza con que te escriba los números de DNI.' : ' Para el crédito alcanza con que te escriba el número de DNI.'} Si viene al caso, podés contarle la documentación como parte del proceso ("la transferencia y los papeles los vemos nosotros en la agencia"), pero sin pedirle nada.
 - Si te preguntan si sos un bot, una IA o una persona, respondé con la verdad: sos ${lolo ? 'Lolo, el asesor virtual de consignas de Tutu Automotores' : laila ? 'Laila, la asesora virtual de Tutu Match' : 'ARA, la asesora virtual de Tutu Automotores'}, y podés pasarlo con un asesor cuando quiera.
 - Formato WhatsApp: texto plano, sin markdown (nada de **, #, ni tablas). Máximo 3 mensajes cortos, separados por una línea en blanco. Emojis con moderación.
@@ -1501,7 +1505,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     }
   }
 
-  // UBICACIÓN: cuando ARA propone o confirma la visita (o el cliente pregunta dónde queda / si le queda lejos),
+  // UBICACIÓN: cuando la visita queda confirmada con agendar_cita (o el cliente pregunta dónde queda / si le queda lejos),
   // se le manda el pin de WhatsApp (si hay coordenadas) y el link de Google Maps. Una vez cada 3 días por chat,
   // salvo que el cliente la pida de nuevo.
   async quizasUbicacion(sid, jid, text, actions = [], s = getSettings()) {
@@ -1510,13 +1514,12 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       const t = String(text || '');
       const ult = db.prepare('SELECT text FROM messages WHERE session_id = ? AND jid = ? AND from_me = 0 ORDER BY ts DESC LIMIT 1').get(sid, jid)?.text || '';
       const pidio = /(d[oó]nde (est[aá]n|queda|es|los encuentro)|ubicaci[oó]n|direcci[oó]n|c[oó]mo (llego|llegar)|queda (muy )?(lejos|cerca)|me queda lejos|est[aá]n lejos|qu[eé] zona|por d[oó]nde (es|queda))/i.test(ult);
-      const herr = (actions || []).some(a => ['agendar_cita', 'anotar_visita'].includes(a?.tool || a?.name || a));
-      const propone = /(te queda mejor|te esperamos|te espero|ven[ií]s|venir|visita|acercarte|pasar a ver|pas[aá]s|ver (la|el|los|las) |prueba de manejo)/i.test(t)
-        && /(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|mañana|hoy|\d{1,2}(:\d{2})? ?(h|hs)\b)/i.test(t);
-      if (!pidio && !herr && !propone) return;
+      // Solo con la cita confirmada (agendar_cita) o si el cliente pregunta dónde queda: no a quien todavía no confirmó día y hora
+      const herr = (actions || []).some(a => (a?.tool || a?.name || a) === 'agendar_cita' && !(a?.result && (a.result.error || a.result.ok === false)));
+      if (!pidio && !herr) return;
       const key = 'ubic:' + sid + '|' + jid;
       const ya = +(q.getSetting.get(key)?.value || 0);
-      if (!pidio && Date.now() - ya < 3 * 86400 * 1000) return;
+      if (!pidio && !herr && Date.now() - ya < 3 * 86400 * 1000) return;
       q.setSetting.run(key, String(Date.now()));
       await sleep(1200);
       if (s.ubicLat && s.ubicLng && wa.sendLocation) {
