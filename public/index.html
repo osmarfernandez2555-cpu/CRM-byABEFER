@@ -405,6 +405,14 @@ body.tasks-open #list,body.tasks-open #conv{display:none}
 .cal-d .dots i.done{background:#b8c2ca}
 .cal-d .dots i.late{background:var(--red)}
 .cal-d .dots i.vis{background:#2f6fde}
+.inv-wrap{position:relative;display:inline-flex}
+.inv-menu{position:fixed;z-index:200;min-width:250px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:6px;display:flex;flex-direction:column}
+.inv-menu.hidden{display:none}
+.inv-menu .inv-tit{font-size:12px;font-weight:600;color:var(--muted,#667);padding:6px 10px}
+.inv-menu button{text-align:left;padding:10px;border:0;background:none;border-radius:8px;font:inherit;font-weight:600;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-height:44px}
+.inv-menu button small{font-weight:400;color:var(--muted,#667);font-size:12px}
+.inv-menu button:hover,.inv-menu button:focus-visible{background:#eef6f1;outline:none}
+.inv-menu .inv-nota{font-size:12px;color:var(--muted,#667);padding:6px 10px 4px;border-top:1px solid var(--line);margin-top:4px}
 .cal-foot .ley{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin:0 2px 0 6px;vertical-align:middle}
 .cal-foot .ley.vis{background:#2f6fde;margin-left:0}
 .t-grp.vis h3{color:#2f6fde}
@@ -593,6 +601,14 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
           <button class="pill off" id="taskBtn" title="Agendar una tarea con este cliente (te avisa el Vigilante)"><span class="ic"><svg class="icon"><use href="#i-cal"/></svg><span class="lbl">Tarea</span></span></button>
           <button class="pill off" id="leadBtn" title="Ficha del cliente: DNI, auto que busca, permuta, crédito, tipo de operación y resumen"><span class="ic"><svg class="icon"><use href="#i-clipboard"/></svg><span class="lbl">Info lead</span></span></button>
           <button class="pill off" id="derivBtn" aria-haspopup="menu" aria-expanded="false" title="Derivar esta consulta a un vendedor"><span class="ic"><svg class="icon" aria-hidden="true"><use href="#i-route"/></svg><span class="lbl" id="derivLbl">Derivar</span></span></button>
+            <div class="inv-wrap"><button class="pill off" id="invocarBtn" aria-haspopup="menu" aria-expanded="false" title="Llamá a un bot para que lea la charla y mande un recontacto"><span class="ic"><svg class="icon" aria-hidden="true"><use href="#i-bot"/></svg><span class="lbl">Invocar bot</span></span></button>
+              <div class="inv-menu hidden" id="invocarMenu" role="menu">
+                <div class="inv-tit">¿Quién manda el recontacto?</div>
+                <button role="menuitem" data-ag="ara">ARA <small>compradores · Tutu Automotores</small></button>
+                <button role="menuitem" data-ag="laila">Laila <small>Tutu Match · vender su auto</small></button>
+                <button role="menuitem" data-ag="lolo">Lolo <small>consignas</small></button>
+                <div class="inv-nota">Lee la charla y manda un mensaje. Si el cliente contesta, lo seguís vos.</div>
+              </div></div>
             <button class="pill off" id="retomarBtn" title="El bot dejó de contestar: tocá acá y sigue la charla donde quedó"><span class="ic"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">Retomar</span></span></button>
             <button class="ara-ico" id="araIco" aria-label="ARA" title="ARA"><svg class="icon"><use href="#i-bot"/></svg></button>
             <div class="more">
@@ -1800,6 +1816,7 @@ function renderPillBase() {
   $('#mkFotosBtn').classList.toggle('hidden', c.jid.endsWith('@g.us'));
   $('#resetBtn').classList.toggle('hidden', c.jid.endsWith('@g.us'));
   $('#retomarBtn').classList.toggle('hidden', c.jid.endsWith('@g.us') || /@(c\.us|broadcast|newsletter)$/.test(c.jid));
+  $('.inv-wrap').classList.toggle('hidden', !/@(s\.whatsapp\.net|lid)$/.test(c.jid));
   if (c.jid.endsWith('@g.us')) { pill.className = 'pill off'; pill.innerHTML = ic('bot', 'ARA no actúa en grupos'); pill.dataset.a = ''; return; }
   if (!S.ara.enabled) { pill.className = 'pill off'; pill.innerHTML = ic('bot', 'ARA apagada'); pill.dataset.a = 'open'; pill.title = 'Abrir configuración de ARA'; return; }
   if (agenteNombre(c.session_id) === 'ARA' && S.ara.sessions?.length && !S.ara.sessions.includes(c.session_id)) { pill.className = 'pill off'; pill.innerHTML = ic('bot', 'ARA no trabaja en este celular'); pill.dataset.a = 'open'; return; }
@@ -1817,6 +1834,28 @@ function renderPillBase() {
   }
   pill.className = 'pill active'; pill.innerHTML = ic('bot', 'ARA responde · Pausar'); pill.dataset.a = 'pause'; pill.title = 'Pausar a ARA en este chat';
 }
+document.body.appendChild($('#invocarMenu'));   // fuera de la barra del chat (que recorta lo que sobresale)
+$('#invocarBtn').onclick = (e) => {
+  e.stopPropagation();
+  const m = $('#invocarMenu'), abrir = m.classList.contains('hidden');
+  if (abrir) {   // fijo en pantalla: la barra del chat recorta lo que sobresale
+    const r = $('#invocarBtn').getBoundingClientRect(), w = 260;
+    m.style.top = (r.bottom + 6) + 'px'; m.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + 'px'; m.style.width = w + 'px';
+  }
+  m.classList.toggle('hidden', !abrir); $('#invocarBtn').setAttribute('aria-expanded', String(abrir));
+  if (abrir) m.querySelector('button')?.focus();
+};
+document.addEventListener('click', (e) => { if (!e.target.closest?.('.inv-wrap, #invocarMenu')) { $('#invocarMenu')?.classList.add('hidden'); $('#invocarBtn')?.setAttribute('aria-expanded', 'false'); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#invocarMenu')?.classList.contains('hidden')) { $('#invocarMenu').classList.add('hidden'); $('#invocarBtn').setAttribute('aria-expanded', 'false'); $('#invocarBtn').focus(); } });
+$('#invocarMenu').querySelectorAll('[data-ag]').forEach(b => b.onclick = async () => {
+  const c = S.active; if (!c) return;
+  const quien = b.firstChild.textContent.trim();
+  $('#invocarMenu').classList.add('hidden'); $('#invocarBtn').setAttribute('aria-expanded', 'false');
+  const btn = $('#invocarBtn'); btn.disabled = true; btn.querySelector('.lbl').textContent = quien + ' escribiendo…';
+  try { await api('/api/ara/invocar', { method: 'POST', body: { session: c.session_id, jid: c.jid, agente: b.dataset.ag } }); toast(`📣 ${quien} mandó el recontacto. Si contesta, seguís vos.`); }
+  catch (e) { toast('✗ ' + e.message); }
+  finally { btn.disabled = false; btn.querySelector('.lbl').textContent = 'Invocar bot'; }
+});
 $('#retomarBtn').onclick = async () => {
   const c = S.active; if (!c) return;
   const b = $('#retomarBtn'), quien = agenteNombre(c.session_id);

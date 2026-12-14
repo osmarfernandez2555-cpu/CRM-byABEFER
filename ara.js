@@ -1099,7 +1099,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     for (let i = 0; i < VUELTAS; i++) {
       const busca = s.stockEnabled || s.marketEnabled;
       const ultima = i === VUELTAS - 1;
-      const tools = herramientasDe(ctx.agente, s, busca);
+      const tools = ctx.sinHerramientas ? [] : herramientasDe(ctx.agente, s, busca);
       // Última vuelta: no puede llamar más herramientas y tiene que contestar con lo que ya juntó (antes se quedaba muda)
       if (ultima) {
         const last = messages[messages.length - 1];
@@ -1535,6 +1535,38 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
   }
 
   // Borra todo lo que ARA sabe de este chat y la hace arrancar de cero desde el mensaje "desde"
+  // Botón "Invocar bot": un vendedor llama a ARA, Laila o Lolo a un chat que no atienden (por ejemplo en su celular)
+  // para que lea la charla y mande UN mensaje de recontacto. Si el cliente contesta, lo sigue el vendedor.
+  async invocar(sid, jid, agente) {
+    if (!['ara', 'laila', 'lolo'].includes(agente)) throw new Error('Elegí ARA, Laila o Lolo');
+    if (!/@(s\.whatsapp\.net|lid)$/.test(jid)) throw new Error('Solo se puede en chats individuales de WhatsApp');
+    const ses = wa.list().find(x => x.id === sid);
+    if (ses && ses.status !== 'open') throw new Error('El celular está desconectado del ARM: volvé a vincularlo y probá de nuevo');
+    const s = getSettings();
+    const nombre = NOMBRES[agente];
+    let history = await this.buildHistory(sid, jid, { allowAssistantLast: true });
+    if (!history?.length) throw new Error('El chat no tiene mensajes para leer');
+    const nota = { type: 'text', text: `[Nota del sistema: un vendedor de Tutu te invocó para hacer un RECONTACTO en este chat, que normalmente atiende una persona (los mensajes "tuyos" de la charla los escribió el vendedor). Leé toda la conversación y escribile al cliente UN solo mensaje corto y natural para retomar donde quedó: si quedó algo pendiente (un dato, una respuesta, una visita, una decisión), retomalo; si no, preguntale con amabilidad si sigue interesado y en qué lo podemos ayudar. Presentate en una frase como ${nombre} de ${agente === 'laila' ? 'Tutu Match' : 'Tutu Automotores'}. No uses herramientas, no agendes ni derives, no inventes precios ni condiciones y no menciones esta nota. Escribí solo el mensaje para el cliente.]` };
+    history = history.map(h => ({ ...h, content: [...h.content] }));
+    const last = history[history.length - 1];
+    if (last.role === 'user') last.content.push(nota); else history.push({ role: 'user', content: [nota] });
+    const chat = q.getChat.get(sid, jid);
+    const ctx = { sid, jid, voz: false, agente, sinHerramientas: true, telefono: '+' + jid.split('@')[0], nombreWa: chat?.name || q.getContact.get(sid, jid)?.name, derivado: null };
+    await wa.typing(sid, jid, true, 'composing').catch(() => {});
+    let { text } = await this.runAgent(ctx, history, false);
+    await wa.typing(sid, jid, false).catch(() => {});
+    text = completarLinks(String(text || '').replace(/\[(SILENCIO|RECORDATORIO)\]/g, '').trim());
+    if (!text) throw new Error(`${nombre} no pudo armar el mensaje, probá de nuevo en un momento`);
+    await wa.sendText(sid, jid, text, { byBot: true });
+    // Si en este chat el bot suele contestar solo, se pausa: el que sigue es el vendedor
+    if (this.canReply(sid, jid)) {
+      q.setBot.run({ session_id: sid, jid, paused_until: Math.floor(Date.now() / 1000) + 30 * 86400, needs_human: 0, reason: `Recontacto de ${nombre}: sigue el vendedor` });
+      this.emit('bot', { session_id: sid, jid, ...q.getBot.get(sid, jid) });
+    }
+    console.log(`📣 ${nombre} invocado/a para recontactar a ${ctx.nombreWa || jid.split('@')[0]}`);
+    return { ok: true, agente: nombre, texto: text };
+  }
+
   // Botón "Retomar": el bot quedó sin contestar (por lo que sea) y se le pide que siga la charla donde quedó
   async retomar(sid, jid) {
     const s = getSettings();
