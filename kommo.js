@@ -53,6 +53,40 @@ function armarNota(sid, jid, motivo) {
   return p.join('\n').slice(0, 4000);
 }
 
+// ---------- Etiqueta VENDE / COMPRA en el lead (Laila) ----------
+// Kommo manda cada lead a su embudo según la etiqueta (la regla la arma ClikData). Se agrega con la API de Kommo.
+const API = () => process.env.KOMMO_API_URL || `https://${process.env.KOMMO_SUBDOMINIO || 'admtutuautomotores'}.kommo.com/api/v4`;
+const TOKEN = () => String(process.env.KOMMO_TOKEN || '').trim();
+async function kommoApi(ruta, { method = 'GET', body } = {}) {
+  const r = await fetch(`${API()}/${ruta}`, { method, headers: { Authorization: 'Bearer ' + TOKEN(), 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(15000) });
+  if (r.status === 204) return null;
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Kommo ${r.status}: ${j?.title || j?.detail || JSON.stringify(j?.['validation-errors'] || j).slice(0, 200)}`);
+  return j;
+}
+async function leadDeTelefono(telefono) {
+  try { const c = db.prepare('SELECT lead_id FROM kommo_leads WHERE telefono = ? ORDER BY at DESC LIMIT 1').get(telefono); if (c?.lead_id) return c.lead_id; } catch {}
+  const ultimos = String(telefono).slice(-10);
+  const j = await kommoApi(`contacts?query=${encodeURIComponent(ultimos)}&with=leads&limit=5`);
+  const leads = (j?._embedded?.contacts || []).flatMap(c => c._embedded?.leads || []).map(l => l.id).sort((a, b) => b - a);
+  return leads[0] || null;
+}
+export async function etiquetarLead(leadId, telefono, etiqueta) {
+  if (!TOKEN()) { console.warn('🏷️ Kommo: falta KOMMO_TOKEN en Railway, no se pudo poner la etiqueta ' + etiqueta); return false; }
+  try {
+    const id = leadId || await leadDeTelefono(telefono);
+    if (!id) { console.warn(`🏷️ Kommo: no encontré el lead de ${telefono} para ponerle ${etiqueta}`); return false; }
+    try { await kommoApi(`leads/${id}`, { method: 'PATCH', body: { tags_to_add: [{ name: etiqueta }] } }); }
+    catch {   // por si la cuenta no acepta tags_to_add: se suman a las que ya tiene
+      const lead = await kommoApi(`leads/${id}`);
+      const tags = (lead?._embedded?.tags || []).map(t => ({ id: t.id }));
+      await kommoApi(`leads/${id}`, { method: 'PATCH', body: { _embedded: { tags: [...tags, { name: etiqueta }] } } });
+    }
+    console.log(`🏷️ Kommo: lead ${id} etiquetado ${etiqueta}`);
+    return true;
+  } catch (e) { console.error(`🏷️ Kommo: no pude poner la etiqueta ${etiqueta}:`, e.message); return false; }
+}
+
 async function llamar(linea, body) {
   const r = await fetch(URL(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-clave': clave(linea) }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
   const j = await r.json().catch(() => ({}));
@@ -61,11 +95,14 @@ async function llamar(linea, body) {
 }
 
 // Avisar a Kommo que el lead ya está trabajado. Un aviso por derivación (si se repite en 15 min, no se manda de nuevo).
-export async function avisarDerivacion(sid, jid, { motivo = '', nombre = '' } = {}) {
+export async function avisarDerivacion(sid, jid, { motivo = '', nombre = '', etiqueta = '' } = {}) {
   const linea = ['laila', 'lolo'].includes(agenteDe(sid)) ? agenteDe(sid) : 'ara';
   if (!clave(linea)) { console.warn(`📨 Kommo: falta la variable KOMMO_CLAVE_${linea.toUpperCase()} (no se avisó la derivación)`); return { ok: false, error: 'sin clave' }; }
-  if (st.reciente.get(sid, jid, Date.now() - 15 * 60 * 1000)) return { ok: true, accion: 'ya_avisado' };
   const telefono = telefonoDe(sid, jid);
+  if (st.reciente.get(sid, jid, Date.now() - 15 * 60 * 1000)) {
+    if (etiqueta && telefono) etiquetarLead(null, telefono, etiqueta).catch(() => {});
+    return { ok: true, accion: 'ya_avisado' };
+  }
   if (!telefono) { st.add.run(sid, jid, linea, '', motivo, 0, 'error', null, 'sin teléfono del cliente', Date.now()); console.warn('📨 Kommo: el cliente no tiene teléfono visible, no se pudo avisar'); return { ok: false, error: 'sin teléfono' }; }
   const L = q.getLead.get(sid, jid) || {};
   const body = { empresa: EMPRESA(), linea, telefono, nombre: limpio(L.nombre) || limpio(nombre) || limpio(q.getChat.get(sid, jid)?.name) || undefined, nota: armarNota(sid, jid, motivo) };
@@ -77,6 +114,8 @@ export async function avisarDerivacion(sid, jid, { motivo = '', nombre = '' } = 
   const ok = !!res?.ok;
   st.add.run(sid, jid, linea, telefono, String(motivo).slice(0, 300), ok ? 1 : 0, res?.accion || 'error', res?.lead_id != null ? String(res.lead_id) : null, err?.message || (ok ? null : 'Kommo no aceptó el cambio'), Date.now());
   if (ok) console.log(`📨 Kommo: ${body.nombre || telefono} → columna ${linea} (${res.accion}, lead ${res.lead_id})`);
+  // Laila: etiqueta VENDE o COMPRA para que Kommo lo mande a su embudo
+  if (etiqueta) await etiquetarLead(res?.lead_id || null, telefono, etiqueta);
   else console.error(`📨 Kommo: no se pudo avisar ${telefono}:`, err?.message || 'Kommo no aceptó el cambio');
   return res || { ok: false, error: err?.message };
 }

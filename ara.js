@@ -388,7 +388,8 @@ const TOOLS = [
   {
     name: 'derivar_a_humano',
     description: 'Pasa la conversación a un vendedor humano y ARA deja de responder en este chat. Usala si el cliente lo pide, está molesto, es un reclamo/postventa, o necesita información que no tenés.',
-    input_schema: { type: 'object', properties: { motivo: { type: 'string' } }, required: ['motivo'] },
+    input_schema: { type: 'object', properties: { motivo: { type: 'string' },
+      operacion: { type: 'string', enum: ['COMPRA', 'VENDE'], description: 'COMPRA si el cliente quiere comprar un auto; VENDE si quiere vender o consignar el suyo (si hace las dos cosas, lo principal de esta derivación)' } }, required: ['motivo'] },
   },
   {
     name: 'marcar_perdido',
@@ -1338,7 +1339,9 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       // Repartir la consulta a un vendedor (por turno entre los disponibles, o el mismo que ya lo atendía)
       derivacion.derivar(sid, jid, { motivo: input.motivo, por: ctx.agente || 'ara' }).catch(e => console.error('🔀 Derivación:', e.message));
       ruthina.marcarListo(sid, jid, 'Derivado a un asesor', ctx.nombreWa).catch(() => {});   // lead cerrado: pasa a Ruthina
-      kommo.avisarDerivacion(sid, jid, { motivo: input.motivo, nombre: ctx.nombreWa }).catch(() => {});   // señal a Kommo: mueve el lead a la columna de la línea
+      // Laila: etiqueta VENDE o COMPRA (Kommo manda cada uno a su embudo)
+      const etiqueta = ctx.agente === 'laila' ? (['COMPRA', 'VENDE'].includes(input.operacion) ? input.operacion : (q.autoActual.get(sid, jid) ? 'VENDE' : 'COMPRA')) : '';
+      kommo.avisarDerivacion(sid, jid, { motivo: input.motivo, nombre: ctx.nombreWa, etiqueta }).catch(() => {});   // señal a Kommo: mueve el lead a la columna de la línea
       // Y avisarle al administrador por WhatsApp (anda aunque la derivación esté en pausa)
       derivacion.avisarConsultaAdmin(sid, jid, { motivo: input.motivo, agente: ctx.agente || 'ara' }).catch(e => console.error('🙋 Aviso admin:', e.message));
       return { ok: true, instruccion: 'Avisale al cliente que un asesor de Tutu le va a escribir a la brevedad desde su WhatsApp (otro número), así lo agenda. Después de esto no sigas la conversación.' };
