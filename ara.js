@@ -389,7 +389,7 @@ const TOOLS = [
     name: 'derivar_a_humano',
     description: 'Pasa la conversación a un vendedor humano y ARA deja de responder en este chat. Usala si el cliente lo pide, está molesto, es un reclamo/postventa, o necesita información que no tenés.',
     input_schema: { type: 'object', properties: { motivo: { type: 'string' },
-      operacion: { type: 'string', enum: ['COMPRA', 'VENDE', 'CONSIGNA'], description: 'Etiqueta para Kommo. COMPRA: quiere comprar un auto. VENDE: quiere vender su auto sin dejarlo (lo sigue teniendo él; por ejemplo solo cargarlo en Tutu Market o consigna virtual). CONSIGNA: quiere dejar el auto físicamente en consignación en Tutu (Polo 52). Si hace varias cosas, elegí lo principal de esta derivación.' } }, required: ['motivo'] },
+      operacion: { type: 'string', enum: ['COMPRA', 'VENDE', 'CONSIGNA'], description: 'Etiqueta para Kommo. COMPRA: quiere comprar un auto. VENDE: quiere vender su auto sin consignarlo (por ejemplo solo cargarlo en Tutu Market). CONSIGNA: quiere dejarlo en consignación con Tutu, física (el auto queda en el Polo 52) o virtual (lo traen a peritar y lo sigue usando): las dos van como CONSIGNA porque hay que peritarlo. Si hace varias cosas, elegí lo principal de esta derivación.' } }, required: ['motivo'] },
   },
   {
     name: 'marcar_perdido',
