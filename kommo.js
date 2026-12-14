@@ -10,7 +10,7 @@ import { datosCompletos } from './ruthina-sync.js';
 const URL = () => process.env.KOMMO_WEBHOOK_URL || 'https://vps-5340095-x.dattaweb.com/webhook/wam-derivacion-bot';
 const EMPRESA = () => process.env.KOMMO_EMPRESA || 'admtutuautomotores';
 const clave = (linea) => process.env['KOMMO_CLAVE_' + linea.toUpperCase()] || '';
-export const configurado = () => ({ ara: !!clave('ara'), laila: !!clave('laila'), lolo: !!clave('lolo') });
+export const configurado = () => ({ ara: !!clave('ara'), laila: !!clave('laila'), lolo: !!clave('lolo') || !!String(process.env.KOMMO_TOKEN || '').trim() });
 
 db.exec(`CREATE TABLE IF NOT EXISTS kommo_avisos (
   id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, jid TEXT, linea TEXT, telefono TEXT, motivo TEXT,
@@ -87,6 +87,23 @@ export async function etiquetarLead(leadId, telefono, etiqueta) {
   } catch (e) { console.error(`🏷️ Kommo: no pude poner la etiqueta ${etiqueta}:`, e.message); return false; }
 }
 
+// ---------- Lolo: mover el lead a CONSIGNAS > Lolo (Bot Consigna), responsable Fabricio ----------
+// Datos de ClikData (14/12/2026). Se pueden cambiar con variables de Railway sin tocar el código.
+const LOLO = () => ({
+  pipeline: +(process.env.KOMMO_LOLO_PIPELINE || 14933468),
+  status: +(process.env.KOMMO_LOLO_STATUS || 115574732),
+  usuario: +(process.env.KOMMO_LOLO_USUARIO || 11649695),
+});
+async function moverLeadLolo(telefono, nota) {
+  if (!TOKEN()) throw new Error('falta KOMMO_TOKEN en Railway');
+  const id = await leadDeTelefono(telefono);
+  if (!id) throw new Error('no encontré el lead de ese teléfono en Kommo');
+  const L = LOLO();
+  await kommoApi(`leads/${id}`, { method: 'PATCH', body: { pipeline_id: L.pipeline, status_id: L.status, responsible_user_id: L.usuario } });
+  if (nota) await kommoApi(`leads/${id}/notes`, { method: 'POST', body: [{ note_type: 'common', params: { text: nota } }] }).catch(e => console.warn('📨 Kommo: no pude dejar la nota:', e.message));
+  return id;
+}
+
 async function llamar(linea, body) {
   const r = await fetch(URL(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-clave': clave(linea) }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
   const j = await r.json().catch(() => ({}));
@@ -97,6 +114,7 @@ async function llamar(linea, body) {
 // Avisar a Kommo que el lead ya está trabajado. Un aviso por derivación (si se repite en 15 min, no se manda de nuevo).
 export async function avisarDerivacion(sid, jid, { motivo = '', nombre = '', etiqueta = '' } = {}) {
   const linea = ['laila', 'lolo'].includes(agenteDe(sid)) ? agenteDe(sid) : 'ara';
+  if (linea === 'lolo') return avisarLolo(sid, jid, { motivo, nombre });
   if (!clave(linea)) { console.warn(`📨 Kommo: falta la variable KOMMO_CLAVE_${linea.toUpperCase()} (no se avisó la derivación)`); return { ok: false, error: 'sin clave' }; }
   const telefono = telefonoDe(sid, jid);
   if (st.reciente.get(sid, jid, Date.now() - 15 * 60 * 1000)) {
@@ -118,6 +136,22 @@ export async function avisarDerivacion(sid, jid, { motivo = '', nombre = '', eti
   if (etiqueta) await etiquetarLead(res?.lead_id || null, telefono, etiqueta);
   else console.error(`📨 Kommo: no se pudo avisar ${telefono}:`, err?.message || 'Kommo no aceptó el cambio');
   return res || { ok: false, error: err?.message };
+}
+
+// Lolo: el lead va directo a CONSIGNAS > Lolo (Bot Consigna) con Fabricio de responsable, por la API de Kommo
+async function avisarLolo(sid, jid, { motivo = '', nombre = '' } = {}) {
+  if (st.reciente.get(sid, jid, Date.now() - 15 * 60 * 1000)) return { ok: true, accion: 'ya_avisado' };
+  const telefono = telefonoDe(sid, jid);
+  if (!telefono) { st.add.run(sid, jid, 'lolo', '', motivo, 0, 'error', null, 'sin teléfono del cliente', Date.now()); return { ok: false, error: 'sin teléfono' }; }
+  let id = null, err = null;
+  for (let intento = 1; intento <= 2 && !id; intento++) {
+    try { id = await moverLeadLolo(telefono, armarNota(sid, jid, motivo)); err = null; }
+    catch (e) { err = e; if (intento === 1) await new Promise(r => setTimeout(r, 3000)); }
+  }
+  st.add.run(sid, jid, 'lolo', telefono, String(motivo).slice(0, 300), id ? 1 : 0, id ? 'movido' : 'error', id ? String(id) : null, err?.message || null, Date.now());
+  if (id) console.log(`📨 Kommo: ${nombre || telefono} → CONSIGNAS > Lolo (Bot Consigna), responsable Fabricio (lead ${id})`);
+  else console.error(`📨 Kommo: no pude mover el lead de ${telefono} a Consignas:`, err?.message);
+  return id ? { ok: true, accion: 'movido', lead_id: id } : { ok: false, error: err?.message };
 }
 
 export function estado() { return { url: URL(), empresa: EMPRESA(), lineas: configurado(), avisos: st.ultimos.all(30) }; }
