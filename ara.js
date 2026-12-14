@@ -115,7 +115,7 @@ const DEFAULTS = {
   handoffHours: 4,         // si ARA deriva a un asesor y nadie contesta en estas horas, ARA retoma
   delaySec: 8,             // espera a que el cliente termine de escribir
   model: 'claude-sonnet-5-5',
-  maxPerSlot: 3,
+  maxPerSlot: 1,   // turnos cada 30 min: uno por horario
   stockEnabled: true,      // leer el stock de la web de Tutu
   stockUrl: 'https://tutuautomotores.com',
   stockMinutes: 720,       // 12 horas
@@ -162,6 +162,8 @@ export function getSettings() {
   const def = JSON.parse(JSON.stringify(DEFAULTS)); // copia: nunca modificar los valores por defecto
   if (String(process.env.GEMINI_API_KEY || '').trim()) def.model = 'gemini-auto'; // con clave de Gemini, responde Gemini por defecto
   if (saved.stockMinutes === 30) saved.stockMinutes = 720;
+  // 14/12/2026: turnos de peritaje cada media hora, uno por horario
+  if (!saved.slotV2) { saved.slotV2 = true; saved.maxPerSlot = 1; try { q.setSetting.run('ara', JSON.stringify(saved)); } catch {} }
   // 12/12/2026: la ubicación pasa a ser la entrada del Polo 52 (con aviso en la guardia); el pin viejo se borra
   if (!saved.ubicV2) {
     saved.ubicV2 = true; saved.mapsUrl = 'https://maps.app.goo.gl/SMwcxyApDbo1DoYz6'; saved.ubicLat = ''; saved.ubicLng = '';
@@ -215,7 +217,7 @@ export function saveSettings(patch) {
   cur.pauseHours = Math.max(0, +cur.pauseHours || 0);
   cur.handoffHours = Math.min(168, Math.max(0.5, +cur.handoffHours || 4));
   cur.delaySec = Math.min(60, Math.max(2, +cur.delaySec || 8));
-  cur.maxPerSlot = Math.max(1, +cur.maxPerSlot || 3);
+  cur.maxPerSlot = Math.max(1, +cur.maxPerSlot || 1);
   cur.resetMinutes = Math.min(1440, Math.max(1, +cur.resetMinutes || 30));
   cur.consignFollowMinutes = Math.min(1440, Math.max(10, +cur.consignFollowMinutes || 60));
   cur.reminderHours = Math.min(48, Math.max(0.5, +cur.reminderHours || 2));
@@ -243,6 +245,12 @@ function horariosTexto(h) {
   return [1, 2, 3, 4, 5, 6, 0].map(i => `${DIAS[i]}: ${h[i] ? h[i].replace('-', ' a ') : 'cerrado'}`).join('\n');
 }
 const toMin = (hhmm) => { const [a, b] = String(hhmm).split(':').map(Number); return a * 60 + (b || 0); };
+// Turnos de media hora: un horario está ocupado si ya hay una cita que se le pisa (a menos de 30 min)
+function ocupado(fecha, hh, s) {
+  const m = toMin(hh);
+  const n = q.citasDelDia.all(fecha).filter(c => Math.abs(toMin(c.hora) - m) < 30).length;
+  return n >= (s.maxPerSlot || 1);
+}
 
 // Días y horarios reales para proponer la visita: antes del mediodía, hoy y mañana; después del mediodía,
 // mañana y pasado. Se saltean los días cerrados y los horarios ya llenos o que ya pasaron.
@@ -262,7 +270,7 @@ export function agendaVisitas(s, ahora = new Date()) {
     for (let m = Math.ceil(a / 30) * 30; m <= b - 60; m += 30) {
       if (iso === hoyIso && m < minAhora + 90) continue;                 // hoy: con al menos 1:30 de margen
       const hh = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-      if (q.citasDelSlot.get(iso, hh).n >= (s.maxPerSlot || 3)) continue;
+      if (ocupado(iso, hh, s)) continue;
       libres.push(hh);
     }
     if (!libres.length) continue;
@@ -296,7 +304,8 @@ function validarCita(fecha, hora, s) {
   const [ab, ce] = rango.split('-');
   const m = toMin(hh);
   if (m < toMin(ab) || m > toMin(ce) - 30) return `Ese horario está fuera de atención (${DIAS[dia]} ${rango}). Proponé otro.`;
-  if (q.citasDelSlot.get(fecha, hh).n >= s.maxPerSlot) return 'Ese horario ya está completo. Proponé otro cercano.';
+  if (m % 30) return 'Los turnos son cada media hora (en punto o y media, por ejemplo 10:00 o 10:30). Proponé uno de esos horarios.';
+  if (ocupado(fecha, hh, s)) return 'Ese horario ya está tomado por otro cliente (hay un solo turno cada media hora). Ofrecele otro horario libre de la lista de PRÓXIMOS DÍAS PARA LA VISITA.';
   return null;
 }
 
@@ -568,6 +577,7 @@ ${lolo ? `- DATOS COMPLETOS ANTES DE CERRAR: antes de agendar la peritación ten
   · Si el auto es 2009 o anterior: explicale con amabilidad que, por política de la empresa, para permuta y consignación trabajamos solo autos 2010 en adelante, así que ese auto no lo podemos tomar. No lo tasés, no agendes peritaje ni visita para ese auto y no le ofrezcas ni le pases el contacto para consignarlo.
   · Si quería permutar: ofrecele seguir con la compra sin entregar ese auto (de contado o financiado) y seguí con el proceso normal.
   · Si no sabe el año exacto, pedíselo (o que lo mire en la cédula verde) antes de seguir.
+- TURNOS (obligatorio): los turnos son cada media hora (en punto o y media) y hay UN solo cliente por turno. Ofrecé y agendá solo horarios que figuren libres en PRÓXIMOS DÍAS PARA LA VISITA; si el cliente pide uno que no está ahí, decile que ese horario ya está tomado y ofrecele los libres más cercanos.
 - CONFIRMACIÓN DE LA VISITA (obligatorio): la cita existe SOLO cuando el cliente confirma con sus palabras un DÍA concreto y una HORA concreta (ej: "voy el jueves a las 10", "dale, el sábado 10:30", o un "sí" / "dale" justo después de que vos le preguntaste por un día y una hora puntuales). Frases como "voy a ir", "esta semana paso", "el sábado capaz", "a la tarde me doy una vuelta", "te aviso", "cuando pueda" o un día sin hora NO son una confirmación.
   · Si todavía no confirmó día y hora, NO la des por agendada, no le digas "te espero" ni "te esperamos", y NO uses agendar_cita. Insistí con amabilidad hasta que la confirme, pidiendo lo que falte: si dio el día sin hora, "¡Buenísimo! ¿A qué hora te queda mejor el sábado, a las 10 o a las 11:30?"; si dijo algo vago, "¡Genial! Así te reservo el lugar: ¿qué día y a qué hora venís?". Seguí con PROPONER LA VISITA donde haya quedado.
   · Cuando ya dijo día y hora, repetíselos para cerrar ("Entonces te espero el jueves 18 a las 10, ¿confirmado?") y recién con su sí usá agendar_cita. Si en la misma frase ya confirmó claramente día y hora, agendala directo.

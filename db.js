@@ -207,6 +207,7 @@ export const q = {
     ORDER BY c.fecha DESC, c.hora DESC LIMIT 500`),
   citasDeChat: db.prepare(`SELECT * FROM citas WHERE session_id = ? AND jid = ? AND estado IN ('pendiente','confirmada') ORDER BY fecha, hora`),
   citasDelSlot: db.prepare(`SELECT COUNT(*) AS n FROM citas WHERE fecha = ? AND hora = ? AND estado IN ('pendiente','confirmada')`),
+  citasDelDia: db.prepare(`SELECT hora FROM citas WHERE fecha = ? AND COALESCE(estado,'pendiente') IN ('pendiente','confirmada')`),
   setCitaEstado: db.prepare('UPDATE citas SET estado = ? WHERE id = ?'),
   citasParaRecordar: db.prepare(`SELECT * FROM citas WHERE estado IN ('pendiente','confirmada') AND COALESCE(recordatorio,0) = 0 AND fecha BETWEEN ? AND ?`),
   setRecordatorio: db.prepare('UPDATE citas SET recordatorio = ? WHERE id = ?'),
