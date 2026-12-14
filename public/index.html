@@ -2542,7 +2542,7 @@ function visitaHtml(v, conFecha) {
   const cli = v.nombre || (v.jid ? fmtPhone(v.jid) : v.telefono || 'Cliente');
   const meta = [
     conFecha ? `<span>${fCorta(v.fecha)}</span>` : '',
-    v.jid ? `<button type="button" class="t-link" data-chat="${esc(v.session_id)}|${esc(v.jid)}" title="Abrir el chat">${esc(cli)}</button>` : `<span>${esc(cli)}</span>`,
+    v.jid && S.sessions.some(x => x.id === v.session_id) ? `<button type="button" class="t-link" data-chat="${esc(v.session_id)}|${esc(v.jid)}" title="Abrir el chat">${esc(cli)}</button>` : `<span>${esc(cli)}</span>`,
     v.vehiculo ? `<span>🚗 ${esc(v.vehiculo)}</span>` : '',
     `<span>Agendó: ${esc(v.agente || 'ARA')}${v.session_name ? ' · ' + esc(v.session_name) : ''}</span>`,
   ].filter(Boolean).join('');
