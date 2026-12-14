@@ -225,6 +225,17 @@ app.post('/api/ara/contract', soloAdmin, upload.single('file'), wrap(async (req,
   const st = saveSettings({ contract: text.slice(0, 60000), contractName: Buffer.from(req.file.originalname, 'latin1').toString('utf8') });
   res.json({ ok: true, chars: st.contract.length, name: st.contractName });
 }));
+// Derivar visitas agendadas (solo admin): lista de visitas próximas de un celular de agente y envío al celular elegido
+app.get('/api/visitas', guard, soloAdmin, (req, res) => {
+  res.json({ visitas: derivacion.visitasPendientes(String(req.query.session || '')), destinos: q.listSessions.all().map(s => ({ id: s.id, name: s.name, phone: s.phone || '' })) });
+});
+app.post('/api/visitas/derivar', guard, soloAdmin, wrap(async (req, res) => {
+  const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map(Number).filter(Boolean);
+  if (!ids.length) return res.status(400).json({ error: 'Elegí al menos una visita' });
+  if (!req.body.destino) return res.status(400).json({ error: 'Elegí a qué celular derivarlas' });
+  try { res.json(await derivacion.derivarVisitas(ids, String(req.body.destino), req.user?.nombre || 'admin')); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+}));
 app.post('/api/ara/invocar', guard, wrap(async (req, res) => {
   const sid = propio(req, req.body.session, req.body.jid);
   try { res.json(await ara.invocar(sid, req.body.jid, String(req.body.agente || ''))); }

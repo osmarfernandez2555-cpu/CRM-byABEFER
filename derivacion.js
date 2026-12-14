@@ -299,6 +299,55 @@ const avisarAdmin = (texto) => avisar(vigConfig().destino, texto);
 // ARA o Laila dejaron un cliente listo para un asesor (o el cliente lo pidió): aviso al administrador con la ficha.
 // Anda aunque la derivación esté en pausa. Un aviso por chat cada 2 horas como mucho.
 const yaAvisadoAdmin = new Map();
+// ---------------- Derivar visitas agendadas ----------------
+// El admin elige visitas agendadas por ARA, Laila o Lolo y un celular: a ese número le llega, por cada visita,
+// un WhatsApp con el día, la hora y el resumen de la charla.
+try { db.exec('ALTER TABLE citas ADD COLUMN derivada_a TEXT'); } catch {}
+try { db.exec('ALTER TABLE citas ADD COLUMN derivada_at INTEGER'); } catch {}
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const fechaLarga = (iso) => { const [y, m, d] = String(iso || '').split('-').map(Number); if (!y) return iso || ''; const dt = new Date(Date.UTC(y, m - 1, d)); return `${DIAS[dt.getUTCDay()]} ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`; };
+export function visitasPendientes(sid) {
+  const hoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  return db.prepare(`SELECT c.*, s.name AS session_name FROM citas c LEFT JOIN sessions s ON s.id = c.session_id
+    WHERE c.session_id = ? AND c.fecha >= ? AND COALESCE(c.estado,'pendiente') NOT IN ('cancelada','asistio','no_vino') ORDER BY c.fecha, c.hora`).all(sid, hoy)
+    .map(c => ({ ...c, derivada_nombre: c.derivada_a ? nombreSesion(c.derivada_a) : '' }));
+}
+export function textoVisita(c, f, resumen) {
+  const tel = f.tel || String(c.telefono || '').replace(/\D/g, '');
+  return [
+    [`📅 *VISITA AGENDADA DERIVADA*`, SEP,
+      `👤 *Cliente:* ${c.nombre || f.nombre || 'Sin nombre'}`,
+      tel ? `📞 *Teléfono:* ${fmtTel(tel)}` : '',
+      `📍 *Viene de:* ${vieneDe(c.session_id)}`,
+      `🗓️ *Día:* ${fechaLarga(c.fecha)}`,
+      `🕙 *Hora:* ${c.hora || 'a confirmar'}`,
+      c.motivo ? `📝 *Motivo:* ${String(c.motivo).replace(/\s+/g, ' ').slice(0, 300)}` : '',
+      c.vehiculo ? `🚗 *Vehículo:* ${c.vehiculo}` : '',
+      c.notas ? `🗒️ *Notas:* ${String(c.notas).replace(/\s+/g, ' ').slice(0, 300)}` : ''].filter(Boolean).join('\n'),
+    resumen || seccionesDeFicha(f),
+    [SEP,
+      tel ? `👉 *Escribile desde este celular:*\n${waLink(tel)}` : '',
+      `🔗 *Toda la conversación:*\n${linkConversacion(c.session_id, c.jid)}`,
+      'Presentate como asesor de Tutu, confirmale la visita el día antes y recibilo en el Polo 52.'].filter(Boolean).join('\n'),
+  ].filter(Boolean).join('\n\n');
+}
+export async function derivarVisitas(ids, destinoSid, quien = '') {
+  const numero = telVendedor({ sid: destinoSid });
+  if (!numero) throw new Error('Ese celular no tiene número cargado');
+  const out = [];
+  for (const id of ids) {
+    const c = db.prepare('SELECT * FROM citas WHERE id = ?').get(id);
+    if (!c) continue;
+    const f = ficha(c.session_id, c.jid);
+    const resumen = await resumenConversacion(c.session_id, c.jid).catch(() => '');
+    const ok = await avisar(numero, textoVisita(c, f, resumen));
+    if (ok) db.prepare('UPDATE citas SET derivada_a = ?, derivada_at = ? WHERE id = ?').run(destinoSid, Date.now(), id);
+    out.push({ id, ok });
+    console.log(`📅 Visita ${id} (${c.nombre || c.jid}) ${ok ? 'derivada' : 'NO se pudo derivar'} a ${nombreSesion(destinoSid)}${quien ? ' por ' + quien : ''}`);
+  }
+  return { enviadas: out.filter(x => x.ok).length, fallidas: out.filter(x => !x.ok).length, a: nombreSesion(destinoSid) };
+}
+
 export async function avisarConsultaAdmin(sid, jid, { motivo = '', agente = 'ara' } = {}) {
   const c = getConfig();
   if (!c.avisarAdmin) return false;
