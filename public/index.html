@@ -2167,7 +2167,28 @@ async function openDeriv() {
     try { await api('/api/derivacion', { method: 'PUT', body: { pausadoHasta: dias ? base + dias * 86400000 : null } }); toast(dias ? '⏸️ Derivación en pausa' : '▶️ Derivación reanudada'); openDeriv(); } catch (e) { toast('✗ ' + e.message); }
   });
   $('#dvInfo').textContent = (d.enHorario ? 'Ahora está en horario de la ronda.' : 'Ahora está fuera del horario de la ronda: las consultas quedan sin asignar hasta que haya alguien.') + (d.vendedores.length ? '' : ' Marcá al menos un vendedor para que se repartan las consultas.');
-  dvLista(); dvKommo();
+  dvLista(); dvKommo(); dvInforme();
+}
+// Informe diario por WhatsApp (a Adrián, a las 23)
+async function dvInforme() {
+  let box = $('#dvInforme');
+  if (!box) { box = document.createElement('div'); box.id = 'dvInforme'; box.className = 'redes'; box.style.margin = '0'; $('#dvKommo').before(box); }
+  try {
+    const r = await api('/api/informe'), c = r.config;
+    box.innerHTML = `<b>📊 Informe diario por WhatsApp</b>
+      <span class="small">Todos los días a la hora elegida le llega a ${esc(fmtPhone(c.telefono + '@s.whatsapp.net'))} el resumen: visitas de mañana, leads por bot, clientes potables, derivados y perdidos. Sale desde su mismo celular (o desde el del Vigilante si el suyo no está conectado).</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <label class="checks"><input type="checkbox" id="infOn" ${c.enabled ? 'checked' : ''}> Activado</label>
+        <label class="small">Hora <input class="inp" id="infHora" type="time" value="${esc(c.hora)}" style="width:auto"></label>
+        <button class="btn sm ghost" id="infGuardar">Guardar</button>
+        <button class="btn sm ghost" id="infVer">Ver cómo queda hoy</button>
+        <button class="btn sm" id="infEnviar">Mandar ahora</button>
+      </div>
+      <pre id="infPrev" class="small hidden" style="white-space:pre-wrap;background:var(--bg2,#f4f5f7);padding:10px;border-radius:8px;margin:0"></pre>`;
+    $('#infGuardar').onclick = async () => { try { await api('/api/informe', { method: 'PUT', body: { enabled: $('#infOn').checked, hora: $('#infHora').value } }); toast('✓ Informe guardado'); } catch (e) { toast('✗ ' + e.message); } };
+    $('#infVer').onclick = () => { $('#infPrev').textContent = r.texto; $('#infPrev').classList.toggle('hidden'); };
+    $('#infEnviar').onclick = async () => { const b = $('#infEnviar'); b.disabled = true; try { const x = await api('/api/informe/enviar', { method: 'POST', body: {} }); toast('📊 Informe enviado desde ' + (x.desde || 'el ARM')); } catch (e) { toast('✗ ' + e.message); } finally { b.disabled = false; } };
+  } catch (e) { box.innerHTML = '<span class="small bad">✗ ' + esc(e.message) + '</span>'; }
 }
 async function dvKommo() {
   const box = $('#dvKommo');

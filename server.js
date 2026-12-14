@@ -29,6 +29,7 @@ import * as origenes from './origenes.js';
 import * as embudo from './embudo.js';
 import { agenteDe, nombreAgente } from './agentes.js';
 import * as privado from './privado.js';
+import * as informe from './informe.js';
 import { enviarA } from './vigilante.js';
 // Qué agente atiende cada celular (para mostrar "ARA" o "Laila" en el panel)
 const agentesPorCelular = () => Object.fromEntries(wa.list().map(x => [x.id, agenteDe(x.id)]));
@@ -114,6 +115,9 @@ app.post('/api/privado/:sid/verificar', guard, wrap(async (req, res) => {
   res.json(privado.verificar(req.user, req.params.sid, String(req.body?.codigo || '')));
 }));
 app.post('/api/privado/:sid/bloquear', guard, wrap(async (req, res) => { privado.bloquear(req.user, req.params.sid); res.json({ ok: true }); }));
+app.get('/api/informe', soloAdmin, (req, res) => res.json({ config: informe.getConfig(), texto: informe.texto() }));
+app.put('/api/informe', soloAdmin, wrap(async (req, res) => res.json(informe.saveConfig(req.body || {}))));
+app.post('/api/informe/enviar', soloAdmin, wrap(async (req, res) => res.json(await informe.enviar())));
 app.get('/api/privado', soloAdmin, (req, res) => res.json(privado.getConfig()));
 app.put('/api/privado', soloAdmin, wrap(async (req, res) => res.json(privado.saveConfig(req.body || {}))));
 app.post('/api/sessions', soloAdmin, wrap(async (req, res) => {
@@ -711,6 +715,7 @@ server.listen(PORT, () => {
   derivacion.startDerivacion();
   recontacto.startRecontacto(ara);
   kommoBot.startKommoBot();
+  informe.startInforme();   // informe diario a Adrián a las 23
   embudo.start({ getEtapas });
   { const c = credito.ruthinaConfig(getSettings()); console.log(c.listo ? `💳 Crédito: ARA califica clientes con Ruthina (${c.url})` : `💳 Crédito: ${c.key ? 'apagado en el panel' : 'falta RUTHINA_BOT_KEY'} — ARA no califica`); }
 });
