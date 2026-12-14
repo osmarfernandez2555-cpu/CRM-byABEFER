@@ -28,6 +28,8 @@ import * as tareas from './tareas.js';
 import * as origenes from './origenes.js';
 import * as embudo from './embudo.js';
 import { agenteDe, nombreAgente } from './agentes.js';
+import * as privado from './privado.js';
+import { enviarA } from './vigilante.js';
 // Qué agente atiende cada celular (para mostrar "ARA" o "Laila" en el panel)
 const agentesPorCelular = () => Object.fromEntries(wa.list().map(x => [x.id, agenteDe(x.id)]));
 
@@ -70,6 +72,10 @@ const propio = (req, sid, jid) => {
   if (!req.user.admin && String(sid || '') !== req.user.sid && !(jid && derivacion.puedeVer(req.user.sid, String(sid || ''), String(jid)))) {
     const e = new Error('No tenés acceso a ese celular'); e.status = 403; throw e;
   }
+  // Celular protegido (ej: el de Adrián): hace falta el código que llega por WhatsApp
+  if (privado.esPrivado(String(sid || '')) && !privado.desbloqueado(req.user, String(sid))) {
+    const e = new Error('🔒 Celular protegido: pedí el código de verificación para verlo'); e.status = 423; throw e;
+  }
   return sid;
 };
 const jidDeMsg = (sid, id) => q.getMsg.get(sid, id)?.jid;
@@ -95,7 +101,21 @@ app.post('/api/logout', (req, res) => { res.clearCookie('crm_token'); res.json({
 app.get('/api/me', (req, res) => { const u = usuarioDe(req.cookies?.crm_token); res.json({ ok: !!u, admin: !!u?.admin, session: u?.sid || null }); });
 
 // ---------- Celulares ----------
-app.get('/api/sessions', guard, (req, res) => res.json(wa.list().filter(x => req.user.admin || x.id === req.user.sid)));
+app.get('/api/sessions', guard, (req, res) => res.json(wa.list().filter(x => req.user.admin || x.id === req.user.sid)
+  .map(x => privado.esPrivado(x.id) ? { ...x, privado: true, desbloqueado: privado.desbloqueado(req.user, x.id), desbloqueadoHasta: privado.hastaCuando(req.user, x.id) } : x)));
+// ---------- Celulares protegidos (verificación en 2 pasos por WhatsApp) ----------
+const puedeIntentar = (req, sid) => { if (!req.user.admin && sid !== req.user.sid) { const e = new Error('No tenés acceso a ese celular'); e.status = 403; throw e; } };
+app.post('/api/privado/:sid/codigo', guard, wrap(async (req, res) => {
+  puedeIntentar(req, req.params.sid);
+  res.json(await privado.pedirCodigo(req.user, req.params.sid, enviarA, req.user.admin ? 'el administrador' : q.getSession.get(req.user.sid)?.name));
+}));
+app.post('/api/privado/:sid/verificar', guard, wrap(async (req, res) => {
+  puedeIntentar(req, req.params.sid);
+  res.json(privado.verificar(req.user, req.params.sid, String(req.body?.codigo || '')));
+}));
+app.post('/api/privado/:sid/bloquear', guard, wrap(async (req, res) => { privado.bloquear(req.user, req.params.sid); res.json({ ok: true }); }));
+app.get('/api/privado', soloAdmin, (req, res) => res.json(privado.getConfig()));
+app.put('/api/privado', soloAdmin, wrap(async (req, res) => res.json(privado.saveConfig(req.body || {}))));
 app.post('/api/sessions', soloAdmin, wrap(async (req, res) => {
   const id = wa.add((req.body?.name || '').trim() || 'Celular');
   await wa.start(id, { pairPhone: req.body?.pairPhone || undefined });
@@ -120,7 +140,8 @@ app.delete('/api/sessions/:id', soloAdmin, wrap(async (req, res) => { await wa.r
 // ---------- Chats y mensajes ----------
 app.get('/api/chats', guard, (req, res) => {
   const session_id = req.user.admin ? (req.query.session || null) : req.user.sid;
-  res.json(q.listChats.all({ session_id, limit: Math.min(+req.query.limit || 300, 2000) }));
+  if (session_id && privado.esPrivado(session_id) && !privado.desbloqueado(req.user, session_id)) return res.json([]);
+  res.json(q.listChats.all({ session_id, limit: Math.min(+req.query.limit || 300, 2000) }).filter(c => !privado.esPrivado(c.session_id) || privado.desbloqueado(req.user, c.session_id)));
 });
 app.get('/api/messages', guard, wrap(async (req, res) => {
   const { session, jid } = req.query;
@@ -586,12 +607,24 @@ io.use((socket, next) => {
   const u = usuarioDe(cookiesDe(socket.handshake.headers.cookie).crm_token);
   if (!u) return next(new Error('No autorizado'));
   socket.join(u.admin ? 'admin' : 's:' + u.sid);
+  socket.data.user = u;
   next();
 });
 const sidDe = (ev, d) => d?.sessionId || d?.session_id || d?.message?.session_id || d?.chat?.session_id || ((ev === 'session' || ev === 'removed') ? d?.id : null);
 const jidEv = (d) => d?.jid || d?.message?.jid || d?.chat?.jid || null;
+// Celulares protegidos: lo que tenga datos de clientes solo va a quien lo desbloqueó (sala "p:<celular>")
+io.on('connection', (socket) => {
+  socket.on('privado', (sid) => { if (typeof sid === 'string' && privado.desbloqueado(socket.data.user, sid)) socket.join('p:' + sid); });
+});
 const emitir = (ev, d) => {
   const sid = sidDe(ev, d);
+  if (sid && privado.esPrivado(sid) && !['session', 'removed', 'sordo'].includes(ev)) {
+    for (const s of io.sockets.adapter.rooms.get('p:' + sid) || []) {   // se revisa que el desbloqueo siga vigente
+      const so = io.sockets.sockets.get(s);
+      if (so && privado.desbloqueado(so.data.user, sid)) so.emit(ev, d); else so?.leave('p:' + sid);
+    }
+    return;
+  }
   // Datos de la derivación para el panel (el vendedor derivado NO recibe el chat: solo el resumen por WhatsApp)
   const jid = sid && jidEv(d), asig = jid ? derivacion.responsableDe(sid, jid) : null;
   if (asig && d?.chat && ev === 'message') Object.assign(d.chat, { vendedor: asig.vendedor, asignado_at: asig.asignado_at, respondido_at: asig.respondido_at, externo: asig.externo || 0, vendedor_nombre: asig.vendedor ? q.getSession.get(asig.vendedor)?.name : null });

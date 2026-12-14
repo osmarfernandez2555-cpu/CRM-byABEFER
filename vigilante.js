@@ -8,6 +8,7 @@
 // (ver revisarCelulares) y avisa por WhatsApp si alguno quedó "sordo" o desconectado.
 import db, { q } from './db.js';
 import wa from './wa.js';
+import { esPrivado } from './privado.js';
 
 const TZ = 'America/Argentina/Cordoba';
 db.exec(`CREATE TABLE IF NOT EXISTS vigilante_avisos (
@@ -87,7 +88,7 @@ export function esperando(c = getConfig()) {
     LEFT JOIN asignaciones x ON x.session_id = c.session_id AND x.jid = c.jid
     WHERE c.last_from_me = 0 AND COALESCE(x.externo, 0) = 0 AND c.is_group = 0 AND c.last_ts BETWEEN ? AND ?
       AND (c.jid LIKE '%@s.whatsapp.net' OR c.jid LIKE '%@lid' OR c.jid LIKE '%@ig' OR c.jid LIKE '%@fb' OR c.jid LIKE '%@igc' OR c.jid LIKE '%@fbc')
-    ORDER BY c.last_ts ASC`).all(t - c.maxHoras * 3600, t - c.minutos * 60);
+    ORDER BY c.last_ts ASC`).all(t - c.maxHoras * 3600, t - c.minutos * 60).filter(r => !esPrivado(r.session_id));   // celulares protegidos: ni se nombran
   return rows.filter(r => {
     if ((c.excluir || []).includes(r.session_id)) return false;
     if (telsTutu.has(digitos(r.jid.split('@')[0]).slice(-10))) return false;   // charla entre celulares de Tutu

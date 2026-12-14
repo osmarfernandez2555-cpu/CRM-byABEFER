@@ -405,6 +405,10 @@ body.tasks-open #list,body.tasks-open #conv{display:none}
 .cal-d .dots i.done{background:#b8c2ca}
 .cal-d .dots i.late{background:var(--red)}
 .cal-d .dots i.vis{background:#2f6fde}
+.lock-box{padding:28px 20px;text-align:center;display:grid;gap:10px;justify-items:center;max-width:340px;margin:0 auto}
+.lock-box .lock-ico{font-size:40px}
+.lock-box h3{margin:0;font-size:17px;text-wrap:balance}
+.lock-box .field{width:100%}
 .inv-wrap{position:relative;display:inline-flex}
 .inv-menu{position:fixed;z-index:200;min-width:250px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:6px;display:flex;flex-direction:column}
 .inv-menu.hidden{display:none}
@@ -1109,7 +1113,7 @@ async function resincronizar() {
   if (resyncEnCurso || !socket) return;   // todavía no entró (login)
   resyncEnCurso = true; ultimaResync = Date.now();
   try {
-    try { S.sessions = await api('/api/sessions'); } catch {}
+    try { S.sessions = await api('/api/sessions'); unirPrivados(); } catch {}
     await loadChats();
     if (document.body.classList.contains('board-open')) loadBoard();
     const a = S.active;
@@ -1134,10 +1138,10 @@ function connectSocket() {
   socket.on('connect_error', (e) => { if (/autoriz/i.test(e.message)) showLogin(); });
   // Si se cortó el tiempo real (redeploy, compu suspendida, wifi), al volver se trae todo lo que llegó en el medio
   let primeraConexion = true;
-  socket.on('connect', () => { if (primeraConexion) { primeraConexion = false; return; } resincronizar(); });
+  socket.on('connect', () => { unirPrivados(); if (primeraConexion) { primeraConexion = false; return; } resincronizar(); });
   socket.on('session', (st) => {
     const i = S.sessions.findIndex(s => s.id === st.id);
-    if (i >= 0) S.sessions[i] = st; else S.sessions.push(st);
+    if (i >= 0) S.sessions[i] = { ...S.sessions[i], ...st }; else S.sessions.push(st);
     if (st.status === 'open' && S.showQrFor === st.id) { S.showQrFor = null; toast('✅ ' + st.name + ' conectado'); }
     renderRail(); renderSessModal();
   });
@@ -1315,11 +1319,44 @@ function renderRail() {
 }
 
 // ================== Lista de chats ==================
+// ---- Celulares protegidos (verificación en 2 pasos por WhatsApp) ----
+function unirPrivados() { for (const s of S.sessions || []) if (s.privado && s.desbloqueado) socket?.emit('privado', s.id); }
+const bloqueadoActual = () => { const c = S.sessions.find(s => s.id === S.current); return c && c.privado && !c.desbloqueado ? c : null; };
+function renderBloqueo(c) {
+  $('#chats').innerHTML = `<div class="lock-box" role="region" aria-label="Celular protegido">
+    <div class="lock-ico" aria-hidden="true">🔒</div>
+    <h3>${esc(c.name)} está protegido</h3>
+    <p class="small">Para ver este celular hace falta un código que llega por WhatsApp al número de verificación. El acceso dura 8 horas y es solo para vos.</p>
+    <button class="btn" id="lkPedir">Enviar código por WhatsApp</button>
+    <div id="lkPaso2" class="hidden" style="display:grid;gap:8px;margin-top:6px">
+      <label class="field"><span id="lkA">Código de 6 números</span><input class="inp" id="lkCod" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456…" spellcheck="false" style="letter-spacing:.3em;font-size:20px;text-align:center"></label>
+      <button class="btn" id="lkVer">Verificar y ver el celular</button>
+    </div>
+    <p class="small" id="lkInfo" aria-live="polite"></p>
+  </div>`;
+  $('#lkPedir').onclick = async () => {
+    const b = $('#lkPedir'); b.disabled = true; $('#lkInfo').textContent = 'Enviando…';
+    try { const r = await api(`/api/privado/${c.id}/codigo`, { method: 'POST', body: {} }); $('#lkPaso2').classList.remove('hidden'); $('#lkA').textContent = `Código que llegó a ${r.enviadoA}`; $('#lkInfo').textContent = 'Vence en 5 minutos.'; b.textContent = 'Reenviar código'; $('#lkCod').focus(); }
+    catch (e) { $('#lkInfo').textContent = '✗ ' + e.message; }
+    finally { setTimeout(() => { b.disabled = false; }, 30000); }
+  };
+  const verificar = async () => {
+    const cod = $('#lkCod').value.replace(/\D/g, '');
+    if (cod.length !== 6) return $('#lkInfo').textContent = 'Son 6 números.';
+    $('#lkVer').disabled = true;
+    try { await api(`/api/privado/${c.id}/verificar`, { method: 'POST', body: { codigo: cod } }); S.sessions = await api('/api/sessions'); unirPrivados(); toast('🔓 ' + c.name + ' desbloqueado por 8 horas'); await loadChats(); }
+    catch (e) { $('#lkInfo').textContent = '✗ ' + e.message; $('#lkVer').disabled = false; }
+  };
+  $('#lkVer').onclick = verificar;
+  $('#lkCod').onkeydown = (e) => { if (e.key === 'Enter') verificar(); };
+}
 async function loadChats() {
+  if (S.current !== 'all' && bloqueadoActual()) { S.chats = []; renderBloqueo(bloqueadoActual()); renderRail(); return; }
   S.chats = await api('/api/chats' + (S.current !== 'all' ? '?session=' + S.current : ''));
   renderChats(); renderRail();
 }
 function renderChats() {
+  if (S.current !== 'all' && bloqueadoActual()) return renderBloqueo(bloqueadoActual());
   const q = S.search.toLowerCase();
   const multi = S.sessions.length > 1 && S.current === 'all';
   const list = S.chats.filter(c => {

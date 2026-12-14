@@ -142,3 +142,10 @@ Cada usuario (admin o vendedor) tiene su agenda: barra de celulares → **Tareas
 - Laila sigue atendiendo a quien quiere vender y lo carga en Tutu Market (base de Tutu Match); además le cuenta que puede dejarlo en consignación con Tutu y le pasa el número de Lolo.
 - Voz de los audios: masculina (Puck por defecto).
 - Kommo: línea `lolo` (URL en Derivación → 🤝; aviso de derivación con la variable `KOMMO_CLAVE_LOLO`).
+
+## Celulares protegidos (14/12/2026)
+- El celular de Adrián (cualquier sesión cuyo número termine en 3513454412) queda protegido solo, desde que se conecta.
+- Para verlo hay que pedir un código: llega por WhatsApp a +54 9 351 345-4412 (desde el celular del Vigilante), vence en 5 min, 5 intentos. Con el código, ese usuario lo ve por 8 horas.
+- Sin código no se ven sus chats, mensajes ni fotos (ni en "Todos"), no se puede mandar nada y no llegan sus eventos en vivo.
+- Los bots (ARA, Laila, Lolo, recontacto, embudo) no trabajan ahí y el Vigilante no lo nombra.
+- Config: `GET/PUT /api/privado` (telefonos protegidos por número; sesiones: { id: teléfono de verificación }).

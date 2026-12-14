@@ -10,6 +10,7 @@ import { pcmToWav, toMp3 } from './media.js';
 import * as credito from './credito.js';
 import * as market from './market.js';
 import * as ruthina from './ruthina-sync.js';
+import * as privado from './privado.js';
 import { agenteDe, TUTU_MATCH_NUMERO, LOLO_NUMERO, NOMBRES, nombreAgente as nombreAg } from './agentes.js';
 import * as derivacion from './derivacion.js';
 import * as embudo from './embudo.js';
@@ -1360,6 +1361,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
   canReply(sid, jid) {
     const s = getSettings();
     if (!s.enabled) return false;
+    if (privado.esPrivado(sid)) return false;   // celular protegido (ej: Adrián): los bots no trabajan ahí
     if (s.sessions?.length && !s.sessions.includes(sid) && agenteDe(sid) === 'ara') return false;
     if (!/@(s\.whatsapp\.net|lid|ig|fb)$/.test(jid)) return false; // nunca en grupos ni en comentarios (sí en DMs de Instagram/Facebook)
     if (!this.matchesTest(s, jid)) return false;

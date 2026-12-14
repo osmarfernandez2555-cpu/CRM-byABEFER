@@ -7,6 +7,7 @@
 import { EventEmitter } from 'events';
 import db, { q } from './db.js';
 import wa from './wa.js';
+import { esPrivado } from './privado.js';
 
 export const eventos = new EventEmitter();
 const now = () => Math.floor(Date.now() / 1000);
@@ -39,6 +40,7 @@ export function onMessage({ message }) {
   if (!message || !activo()) return;
   const { session_id: sid, jid } = message;
   if (!/@(s\.whatsapp\.net|lid)$/.test(jid || '')) return;                // solo clientes, no grupos
+  if (esPrivado(sid)) return;                                              // celular protegido: no se analiza
   if (['reaction', 'protocol', 'other'].includes(message.type)) return;
   if (message.ts && message.ts < now() - 600) return;                    // mensajes viejos que llegan al reconectar
   const tels = new Set(wa.list().map(s => digitos(s.phone).slice(-10)).filter(Boolean));
