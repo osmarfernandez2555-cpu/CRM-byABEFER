@@ -65,7 +65,15 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 
 app.use(express.json({ limit: '5mb', verify: (req, res, buf) => { if (req.originalUrl.startsWith('/webhooks/')) req.rawBody = buf; } }));
 app.use(cookieParser());
 
-const guard = (req, res, next) => { req.user = usuarioDe(req.cookies?.crm_token); req.user ? next() : res.status(401).json({ error: 'No autorizado' }); };
+const guard = (req, res, next) => {
+  req.user = usuarioDe(req.cookies?.crm_token);
+  if (req.user) req.user.dev = /^[a-f0-9]{32}$/.test(req.cookies?.crm_dev || '') ? req.cookies.crm_dev : null;   // navegador (para celulares protegidos)
+  req.user ? next() : res.status(401).json({ error: 'No autorizado' });
+};
+// Cada navegador tiene su propio identificador: el desbloqueo de un celular protegido vale solo ahí
+const asegurarDispositivo = (req, res) => {
+  if (!req.user.dev) { req.user.dev = crypto.randomBytes(16).toString('hex'); res.cookie('crm_dev', req.user.dev, { httpOnly: true, sameSite: 'lax', secure: req.secure || req.headers['x-forwarded-proto'] === 'https', maxAge: 365 * 86400e3 }); }
+};
 const soloAdmin = (req, res, next) => guard(req, res, () => req.user.admin ? next() : res.status(403).json({ error: 'Solo el administrador puede hacer esto' }));
 // El vendedor solo puede tocar su propio celular
 // (o un chat de otro celular que le derivaron a él: bandeja compartida)
@@ -108,6 +116,7 @@ app.get('/api/sessions', guard, (req, res) => res.json(wa.list().filter(x => req
 const puedeIntentar = (req, sid) => { if (!req.user.admin && sid !== req.user.sid) { const e = new Error('No tenés acceso a ese celular'); e.status = 403; throw e; } };
 app.post('/api/privado/:sid/codigo', guard, wrap(async (req, res) => {
   puedeIntentar(req, req.params.sid);
+  asegurarDispositivo(req, res);
   res.json(await privado.pedirCodigo(req.user, req.params.sid, enviarA, req.user.admin ? 'el administrador' : q.getSession.get(req.user.sid)?.name));
 }));
 app.post('/api/privado/:sid/verificar', guard, wrap(async (req, res) => {
@@ -119,7 +128,11 @@ app.get('/api/informe', soloAdmin, (req, res) => res.json({ config: informe.getC
 app.put('/api/informe', soloAdmin, wrap(async (req, res) => res.json(informe.saveConfig(req.body || {}))));
 app.post('/api/informe/enviar', soloAdmin, wrap(async (req, res) => res.json(await informe.enviar())));
 app.get('/api/privado', soloAdmin, (req, res) => res.json(privado.getConfig()));
-app.put('/api/privado', soloAdmin, wrap(async (req, res) => res.json(privado.saveConfig(req.body || {}))));
+app.put('/api/privado', soloAdmin, wrap(async (req, res) => {
+  // Para cambiar qué celulares están protegidos o a qué número va el código, hay que tener desbloqueados los protegidos
+  if (privado.privados().some(sid => !privado.desbloqueado(req.user, sid))) { const e = new Error('🔒 Para cambiar esto primero desbloqueá el celular protegido con su código'); e.status = 423; throw e; }
+  res.json(privado.saveConfig(req.body || {}));
+}));
 app.post('/api/sessions', soloAdmin, wrap(async (req, res) => {
   const id = wa.add((req.body?.name || '').trim() || 'Celular');
   await wa.start(id, { pairPhone: req.body?.pairPhone || undefined });
@@ -611,7 +624,8 @@ io.use((socket, next) => {
   const u = usuarioDe(cookiesDe(socket.handshake.headers.cookie).crm_token);
   if (!u) return next(new Error('No autorizado'));
   socket.join(u.admin ? 'admin' : 's:' + u.sid);
-  socket.data.user = u;
+  const dev = cookiesDe(socket.handshake.headers.cookie).crm_dev;
+  socket.data.user = { ...u, dev: /^[a-f0-9]{32}$/.test(dev || '') ? dev : null };
   next();
 });
 const sidDe = (ev, d) => d?.sessionId || d?.session_id || d?.message?.session_id || d?.chat?.session_id || ((ev === 'session' || ev === 'removed') ? d?.id : null);

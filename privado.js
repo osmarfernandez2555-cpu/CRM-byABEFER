@@ -52,9 +52,14 @@ export function telDe(sid) {
 export const esPrivado = (sid) => !!telDe(sid);
 export const privados = () => q.listSessions.all().map(s => s.id).filter(esPrivado);
 
-const claveDe = (user) => (user?.admin ? 'admin' : 'u.' + (user?.sid || ''));
+// El acceso es por NAVEGADOR (cookie crm_dev), no por usuario: varios usan el mismo login de admin
+// y el desbloqueo de uno no tiene que abrirle el celular a los demás.
+const claveDe = (user) => (user?.admin ? 'admin' : 'u.' + (user?.sid || '')) + '|' + (user?.dev || 'sin-dispositivo');
+// 14/12/2026: los accesos dados antes de este cambio eran para todos los admins: se borran una vez
+if (!q.getSetting.get('privado_v2')) { db.exec('DELETE FROM privado_accesos'); q.setSetting.run('privado_v2', '1'); }
 export function desbloqueado(user, sid) {
   if (!esPrivado(sid)) return true;
+  if (!user?.dev) return false;
   const r = st.get.get(claveDe(user), sid);
   return !!r && r.hasta > Date.now();
 }
