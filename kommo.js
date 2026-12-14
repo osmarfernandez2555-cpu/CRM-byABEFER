@@ -10,7 +10,7 @@ import { datosCompletos } from './ruthina-sync.js';
 const URL = () => process.env.KOMMO_WEBHOOK_URL || 'https://vps-5340095-x.dattaweb.com/webhook/wam-derivacion-bot';
 const EMPRESA = () => process.env.KOMMO_EMPRESA || 'admtutuautomotores';
 const clave = (linea) => process.env['KOMMO_CLAVE_' + linea.toUpperCase()] || '';
-export const configurado = () => ({ ara: !!clave('ara'), laila: !!clave('laila'), lolo: !!clave('lolo') || !!String(process.env.KOMMO_TOKEN || '').trim() });
+export const configurado = () => ({ ara: !!clave('ara'), laila: !!String(process.env.KOMMO_TOKEN || '').trim(), lolo: !!clave('lolo') || !!String(process.env.KOMMO_TOKEN || '').trim() });
 
 db.exec(`CREATE TABLE IF NOT EXISTS kommo_avisos (
   id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, jid TEXT, linea TEXT, telefono TEXT, motivo TEXT,
@@ -104,6 +104,54 @@ async function moverLeadLolo(telefono, nota) {
   return id;
 }
 
+// ---------- Laila: mover EL MISMO lead a "Derivación potable" con la etiqueta (sin crear otro) ----------
+// Pedido de ClikData (14/12/2026): el aviso por webhook creaba un lead nuevo. Ahora, solo cuando Laila deriva a un
+// vendedor o agenda una cita, se busca el lead que ya existe (el de la charla del Salesbot) y se lo pasa a la etapa
+// "Derivación potable" con la etiqueta COMPRA, VENDE o CONSIGNA. Etapa/embudo: se buscan por nombre en Kommo
+// (o se fijan con KOMMO_POTABLE_STATUS y KOMMO_POTABLE_PIPELINE en Railway).
+let pipelinesCache = { at: 0, lista: [] };
+const normTxt = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+async function etapaPotable(pipelineActual) {
+  if (process.env.KOMMO_POTABLE_STATUS) return { status: +process.env.KOMMO_POTABLE_STATUS, pipeline: +(process.env.KOMMO_POTABLE_PIPELINE || pipelineActual) };
+  if (Date.now() - pipelinesCache.at > 3600e3) {
+    const j = await kommoApi('leads/pipelines');
+    pipelinesCache = { at: Date.now(), lista: j?._embedded?.pipelines || [] };
+  }
+  const hits = [];
+  for (const p of pipelinesCache.lista) for (const st of p._embedded?.statuses || []) if (normTxt(st.name).includes('derivacion potable')) hits.push({ pipeline: p.id, status: st.id, nombre: `${p.name} › ${st.name}` });
+  if (!hits.length) throw new Error('no encontré la etapa "Derivación potable" en Kommo');
+  return hits.find(h => h.pipeline === pipelineActual) || hits[0];
+}
+async function moverLeadPotable(telefono, etiqueta, nota) {
+  if (!TOKEN()) throw new Error('falta KOMMO_TOKEN en Railway');
+  const id = await leadDeTelefono(telefono);
+  if (!id) throw new Error('no encontré el lead de ese teléfono en Kommo');
+  const lead = await kommoApi(`leads/${id}`);
+  const dest = await etapaPotable(lead?.pipeline_id);
+  const base = { pipeline_id: dest.pipeline, status_id: dest.status };
+  try { await kommoApi(`leads/${id}`, { method: 'PATCH', body: { ...base, ...(etiqueta ? { tags_to_add: [{ name: etiqueta }] } : {}) } }); }
+  catch {   // por si la cuenta no acepta tags_to_add: se suman a las que ya tiene
+    const tags = (lead?._embedded?.tags || []).map(t => ({ id: t.id }));
+    await kommoApi(`leads/${id}`, { method: 'PATCH', body: { ...base, ...(etiqueta ? { _embedded: { tags: [...tags, { name: etiqueta }] } } : {}) } });
+  }
+  if (nota) await kommoApi(`leads/${id}/notes`, { method: 'POST', body: [{ note_type: 'common', params: { text: nota } }] }).catch(e => console.warn('📨 Kommo: no pude dejar la nota:', e.message));
+  return { id, destino: dest.nombre || `${dest.pipeline}/${dest.status}` };
+}
+async function avisarLaila(sid, jid, { motivo = '', nombre = '', etiqueta = '' } = {}) {
+  if (st.reciente.get(sid, jid, Date.now() - 15 * 60 * 1000)) return { ok: true, accion: 'ya_avisado' };
+  const telefono = telefonoDe(sid, jid);
+  if (!telefono) { st.add.run(sid, jid, 'laila', '', motivo, 0, 'error', null, 'sin teléfono del cliente', Date.now()); return { ok: false, error: 'sin teléfono' }; }
+  let r = null, err = null;
+  for (let intento = 1; intento <= 2 && !r; intento++) {
+    try { r = await moverLeadPotable(telefono, etiqueta || 'COMPRA', armarNota(sid, jid, motivo)); err = null; }
+    catch (e) { err = e; if (intento === 1) await new Promise(res => setTimeout(res, 3000)); }
+  }
+  st.add.run(sid, jid, 'laila', telefono, String(motivo).slice(0, 300), r ? 1 : 0, r ? 'movido' : 'error', r ? String(r.id) : null, err?.message || null, Date.now());
+  if (r) console.log(`📨 Kommo: ${nombre || telefono} → ${r.destino} con etiqueta ${etiqueta || 'COMPRA'} (mismo lead ${r.id})`);
+  else console.error(`📨 Kommo: no pude mover el lead de ${telefono} a Derivación potable:`, err?.message);
+  return r ? { ok: true, accion: 'movido', lead_id: r.id } : { ok: false, error: err?.message };
+}
+
 async function llamar(linea, body) {
   const r = await fetch(URL(), { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-clave': clave(linea) }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) });
   const j = await r.json().catch(() => ({}));
@@ -115,6 +163,7 @@ async function llamar(linea, body) {
 export async function avisarDerivacion(sid, jid, { motivo = '', nombre = '', etiqueta = '' } = {}) {
   const linea = ['laila', 'lolo'].includes(agenteDe(sid)) ? agenteDe(sid) : 'ara';
   if (linea === 'lolo') return avisarLolo(sid, jid, { motivo, nombre });
+  if (linea === 'laila') return avisarLaila(sid, jid, { motivo, nombre, etiqueta });
   if (!clave(linea)) { console.warn(`📨 Kommo: falta la variable KOMMO_CLAVE_${linea.toUpperCase()} (no se avisó la derivación)`); return { ok: false, error: 'sin clave' }; }
   const telefono = telefonoDe(sid, jid);
   if (st.reciente.get(sid, jid, Date.now() - 15 * 60 * 1000)) {

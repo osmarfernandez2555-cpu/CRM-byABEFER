@@ -447,6 +447,11 @@ const OFFER_TOOL = {
 // Herramientas de cada agente: ARA vende (stock de la web, citas, crédito); Laila junta datos, califica, carga autos
 // en Tutu Market y deriva; Lolo agenda la peritación para dejar el auto en consignación
 const SOLO_LAILA = ['cargar_consignacion'];
+// Etiqueta de Kommo para una visita agendada por Laila: CONSIGNA si viene a peritar/consignar su auto, si no COMPRA
+function etiquetaVisita(agente, sid, jid, texto) {
+  if (agente !== 'laila') return '';
+  return /consign|perit|tasa/i.test(String(texto || '')) || q.autoActual.get(sid, jid) ? 'CONSIGNA' : 'COMPRA';
+}
 function herramientasDe(agente, s, busca) {
   const credOk = credito.ruthinaConfig(s).listo;
   const base = TOOLS.filter(t => !SOLO_LAILA.includes(t.name));
@@ -1154,7 +1159,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       const cita = q.getCita.get(r.lastInsertRowid);
       this.emit('cita', { ...cita, session_name: q.getSession.get(sid)?.name });
       ruthina.marcarListo(sid, jid, 'Visita agendada', ctx.nombreWa).catch(() => {});   // lead cerrado: recién ahora pasa a Ruthina (con la cita)
-      kommo.avisarDerivacion(sid, jid, { motivo: 'Visita agendada: ' + input.fecha + ' ' + input.hora, nombre: ctx.nombreWa }).catch(() => {});   // señal a Kommo: lead trabajado
+      kommo.avisarDerivacion(sid, jid, { motivo: 'Visita agendada: ' + input.fecha + ' ' + input.hora, nombre: ctx.nombreWa, etiqueta: etiquetaVisita(ctx.agente, sid, jid, input.motivo) }).catch(() => {});   // señal a Kommo: lead trabajado
       return { ok: true, cita_id: cita.id, mensaje: 'Cita registrada', ubicacion_google_maps: s.mapsUrl || undefined };
     }
     if (name === 'marcar_perdido') {
@@ -1281,7 +1286,7 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       db.prepare('UPDATE leads SET visita = ? WHERE session_id = ? AND jid = ?').run(`${dia}por la ${franja}`, sid, jid);
       this.emit('lead', { session_id: sid, jid });
       ruthina.marcarListo(sid, jid, 'Visita anotada', ctx.nombreWa).catch(() => {});   // lead cerrado: pasa a Ruthina (tarjeta en Visita)
-      kommo.avisarDerivacion(sid, jid, { motivo: 'Visita anotada', nombre: ctx.nombreWa }).catch(() => {});   // señal a Kommo: lead trabajado
+      kommo.avisarDerivacion(sid, jid, { motivo: 'Visita anotada', nombre: ctx.nombreWa, etiqueta: etiquetaVisita(ctx.agente, sid, jid, input.notas) }).catch(() => {});   // señal a Kommo: lead trabajado
       return { ok: true, mensaje: 'Visita anotada', instruccion: 'Confirmale al cliente que lo esperás ' + (dia ? 'ese día ' : '') + 'por la ' + franja + ' en el Polo 52 y que un asesor lo recibe.' };
     }
     if (name === 'cancelar_cita') {
