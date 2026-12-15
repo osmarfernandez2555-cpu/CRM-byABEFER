@@ -643,6 +643,8 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     const prov = this.audioProvider();
     if (!prov) { if (strict) throw new Error('Falta GROQ_API_KEY (u OPENAI_API_KEY) en Railway'); return null; }
     const k = sid + '|' + row.id;
+    this.audiosPerdidos = this.audiosPerdidos || new Set();
+    if (this.audiosPerdidos.has(k) && !strict) return null;   // audio viejo que WhatsApp ya borró: no se reintenta
     if (!this.transcribing.has(k)) {
       const p = (async () => {
         const r = await wa.downloadMedia(sid, row.id);
@@ -672,6 +674,9 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       return await this.transcribing.get(k);
     } catch (e) {
       console.warn('🎧 Audio NO transcripto:', e.message);
+      // Audio viejo: WhatsApp ya no lo tiene en sus servidores. Es normal; se sigue sin ese audio y sin avisar.
+      const viejo = /fetch stream|status code 40[34]|410|gone|expired|not found/i.test(e.message) || (row.ts && Date.now() / 1000 - row.ts > 2 * 86400);
+      if (viejo) { this.audiosPerdidos.add(k); if (strict) throw new Error('Ese audio es viejo y WhatsApp ya no lo tiene: no se puede escuchar'); return null; }
       this.lastAudioError = { error: e.message, at: Date.now() };
       if (strict) throw e;
       if (!this._lastAudioToast || Date.now() - this._lastAudioToast > 60000) {
