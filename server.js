@@ -564,6 +564,21 @@ app.post('/api/meta/privado', guard, wrap(async (req, res) => {
 }));
 
 // ---------- Link de la conversación (solo lectura, para el vendedor / Kommo) ----------
+// ---------- Avisos de otras apps de Abel (por ejemplo Consulta Créditos: "Bancor pide el captcha en la PC robot") ----------
+// POST /api/externo/aviso con el encabezado x-aviso-key = variable AVISO_KEY · cuerpo { texto, numeros? }
+// Sale desde el celular que manda los avisos del Vigilante; si no se pasan números, va al destino del Vigilante.
+app.post('/api/externo/aviso', wrap(async (req, res) => {
+  const clave = String(process.env.AVISO_KEY || '').trim();
+  const dada = String(req.headers['x-aviso-key'] || '');
+  if (!clave) return res.status(503).json({ error: 'Falta la variable AVISO_KEY en el CRM' });
+  if (dada.length !== clave.length || !crypto.timingSafeEqual(Buffer.from(dada), Buffer.from(clave))) return res.status(401).json({ error: 'Clave de aviso incorrecta' });
+  const texto = String(req.body?.texto || '').trim().slice(0, 1500);
+  if (!texto) return res.status(400).json({ error: 'Falta el texto' });
+  const numeros = String(req.body?.numeros || vigilante.getConfig().destino || '').split(/[,\s]+/).map(n => n.replace(/\D/g, '')).filter(n => n.length >= 10);
+  if (!numeros.length) return res.status(400).json({ error: 'No hay número de destino (pasalo en "numeros" o configuralo en el Vigilante)' });
+  res.json(await enviarA(numeros, texto));
+}));
+
 app.get('/c/:token', (req, res) => { const h = conversacion.pagina(req.params.token); if (!h) return res.status(404).send('Este link venció o no existe.'); res.set('X-Robots-Tag', 'noindex').type('html').send(h); });
 app.get('/c/:token/m/:id', (req, res) => { const m = conversacion.mediaDe(req.params.token, req.params.id); if (!m) return res.sendStatus(404); res.type(m.mime || 'image/jpeg').sendFile(m.path); });
 
