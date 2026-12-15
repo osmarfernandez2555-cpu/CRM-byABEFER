@@ -30,6 +30,7 @@ import * as embudo from './embudo.js';
 import { agenteDe, nombreAgente } from './agentes.js';
 import * as privado from './privado.js';
 import * as informe from './informe.js';
+import * as informes from './informes.js';
 import { enviarA } from './vigilante.js';
 // Qué agente atiende cada celular (para mostrar "ARA" o "Laila" en el panel)
 const agentesPorCelular = () => Object.fromEntries(wa.list().map(x => [x.id, agenteDe(x.id)]));
@@ -124,6 +125,18 @@ app.post('/api/privado/:sid/verificar', guard, wrap(async (req, res) => {
   res.json(privado.verificar(req.user, req.params.sid, String(req.body?.codigo || '')));
 }));
 app.post('/api/privado/:sid/bloquear', guard, wrap(async (req, res) => { privado.bloquear(req.user, req.params.sid); res.json({ ok: true }); }));
+// ---------- Sección Informes (solo admin) ----------
+app.get('/api/informes', soloAdmin, (req, res) => res.json(informes.rango(req.query.desde, req.query.hasta, { sid: String(req.query.session || '') })));
+app.get('/api/informes.csv', soloAdmin, (req, res) => {
+  const r = informes.rango(req.query.desde, req.query.hasta, { sid: String(req.query.session || '') });
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="leads_${r.desde}_a_${r.hasta}.csv"`);
+  res.send(informes.csv(r));
+});
+app.post('/api/informes/preguntar', soloAdmin, wrap(async (req, res) => {
+  try { res.json(await informes.preguntar(ara, req.body?.pregunta, { desde: req.body?.desde, hasta: req.body?.hasta, sid: String(req.body?.session || '') })); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+}));
 app.get('/api/informe', soloAdmin, (req, res) => res.json({ config: informe.getConfig(), texto: informe.texto() }));
 app.put('/api/informe', soloAdmin, wrap(async (req, res) => res.json(informe.saveConfig(req.body || {}))));
 app.post('/api/informe/enviar', soloAdmin, wrap(async (req, res) => res.json(await informe.enviar())));

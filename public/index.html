@@ -379,6 +379,40 @@ body.board-open #list,body.board-open #conv,body.board-open #tasks{display:none}
 
 /* ---------- Tareas y calendario ---------- */
 #tasks{grid-column:2 / -1;grid-row:1;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg)}
+#reports{grid-column:2 / -1;grid-row:1;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg)}
+body.reports-open #list,body.reports-open #conv,body.reports-open #tasks{display:none}
+.r-body{flex:1;overflow:auto;padding:16px;display:grid;gap:16px;align-content:start;overscroll-behavior:contain}
+.r-filtros{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.r-filtros .inp{width:auto;min-height:38px}
+.r-presets{display:flex;flex-wrap:wrap;gap:6px}
+.r-presets .chip{min-height:36px;border:0;cursor:pointer;font:inherit;font-size:13px}
+.r-presets .chip.on{background:var(--green);color:#fff}
+.r-ask{background:var(--panel,#fff);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:8px}
+.r-ask-t{font-weight:700}
+.r-ask-row{display:flex;gap:8px}.r-ask-row .inp{flex:1}
+.r-ej .lnk{background:none;border:0;color:var(--green);cursor:pointer;padding:2px;font:inherit;text-decoration:underline}
+.r-resp{white-space:pre-wrap;background:#f3f7f5;border-radius:10px;padding:12px;line-height:1.5}
+.r-kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.r-kpi{background:var(--panel,#fff);border:1px solid var(--line);border-radius:12px;padding:12px}
+.r-kpi b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.r-kpi span{font-size:13px;color:var(--muted,#667)}
+.r-card{background:var(--panel,#fff);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+.r-card h3{margin:0 0 10px;font-size:15px}
+.r-chart{display:flex;align-items:flex-end;gap:3px;height:160px;padding-top:6px;overflow-x:auto}
+.r-bar{flex:1 0 10px;min-width:10px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;height:100%}
+.r-bar i{display:block;width:100%;background:var(--green);border-radius:3px 3px 0 0;min-height:1px}
+.r-bar i.at{background:#2f6fde;opacity:.75}
+.r-bar small{font-size:10px;color:var(--muted,#667);font-variant-numeric:tabular-nums}
+.r-ley{display:flex;gap:14px;font-size:12px;color:var(--muted,#667);margin-top:6px}
+.r-ley i{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--green);margin-right:4px;vertical-align:middle}
+.r-ley i.at{background:#2f6fde;opacity:.75}
+.r-tabla{width:100%;border-collapse:collapse;font-size:13px}
+.r-tabla th,.r-tabla td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.r-tabla td.n,.r-tabla th.n{text-align:right;font-variant-numeric:tabular-nums}
+.r-tabla tr[data-chat]{cursor:pointer}.r-tabla tr[data-chat]:hover{background:#f3f7f5}
+.r-scroll{overflow:auto;max-height:480px}
+.r-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:900px){.r-two{grid-template-columns:1fr}.r-ask-row{flex-direction:column}}
 body.tasks-open #list,body.tasks-open #conv{display:none}
 .t-head{display:flex;align-items:center;gap:12px;padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
 .t-head h2{font-size:19px;letter-spacing:-.01em}
@@ -487,6 +521,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
   body.in-chat #conv{display:flex}
   #back{display:grid}
   #tasks{position:fixed;inset:0;z-index:25;padding-bottom:env(safe-area-inset-bottom)}
+  #reports{position:fixed;inset:0;z-index:25;padding-bottom:env(safe-area-inset-bottom)}
   .pill{min-height:40px;display:inline-flex;align-items:center}
   .c-btn{width:44px;height:44px}
   .chip{min-height:36px;display:inline-flex;align-items:center}
@@ -660,6 +695,35 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
     </div>
     <div id="bEdit"></div>
     <div class="b-cols" id="bCols"></div>
+  </section>
+  <section id="reports" class="hidden" aria-label="Informes">
+    <div class="t-head">
+      <button class="rail-toggle" id="rRail" aria-label="Mostrar u ocultar los celulares" title="Mostrar u ocultar los celulares"><svg class="icon"><use href="#i-menu"/></svg></button>
+      <button class="c-btn" id="rBack" aria-label="Volver a los chats" title="Volver a los chats"><svg class="icon"><use href="#i-back"/></svg></button>
+      <h2>Informes</h2>
+      <span class="sp"></span>
+      <a class="btn sm ghost" id="rCsv" href="#" download>⬇ Descargar leads (Excel)</a>
+    </div>
+    <div class="r-body">
+      <div class="r-filtros">
+        <div class="r-presets" role="group" aria-label="Período">
+          <button class="chip" data-pre="hoy">Hoy</button><button class="chip" data-pre="ayer">Ayer</button>
+          <button class="chip" data-pre="7">7 días</button><button class="chip" data-pre="30">30 días</button>
+          <button class="chip" data-pre="mes">Este mes</button><button class="chip" data-pre="90">90 días</button>
+        </div>
+        <label class="small">Desde <input class="inp" type="date" id="rDesde"></label>
+        <label class="small">Hasta <input class="inp" type="date" id="rHasta"></label>
+        <label class="small">Celular <select class="inp" id="rSes"><option value="">Todos</option></select></label>
+      </div>
+      <form class="r-ask" id="rAsk">
+        <label for="rPreg" class="r-ask-t">🤖 Preguntale al ARM</label>
+        <div class="r-ask-row"><input class="inp" id="rPreg" placeholder="Ej: ¿Cuántos leads se contactaron hoy? ¿Qué bot calificó más esta semana?…" autocomplete="off">
+        <button class="btn" id="rPregBtn">Preguntar</button></div>
+        <div class="r-ej small">Probá: <button type="button" class="lnk">¿Cuántos se contactaron hoy y cuántos atendieron los bots?</button> · <button type="button" class="lnk">Compará esta semana con la anterior</button> · <button type="button" class="lnk">¿Qué día de los últimos 30 entraron más leads?</button></div>
+        <div class="r-resp hidden" id="rResp" aria-live="polite"></div>
+      </form>
+      <div id="rData"><p class="small">Cargando…</p></div>
+    </div>
   </section>
   <section id="tasks" class="hidden" aria-label="Tareas">
     <div class="t-head">
@@ -1097,6 +1161,7 @@ async function boot() {
   contarTareas(); setInterval(contarTareas, 5 * 60 * 1000);
   const h = location.hash.slice(1);
   if (h === 'tareas') openTasks();
+  if (h === 'informes' && S.me?.admin) openReports();
   else if (h === 'embudo') openBoard();
   else if (h.startsWith('redes=')) {
     const r = decodeURIComponent(h.slice(6)); setHash('');
@@ -1285,6 +1350,7 @@ function renderRail() {
       ${!S.me.admin && D.yo ? `<div class="rail-row" id="railDisp" role="switch" aria-checked="${D.yo.disponible}" tabindex="0" title="Si lo apagás, no te llegan consultas nuevas por turno"><button class="rail-btn" tabindex="-1" aria-hidden="true">${icon('route')}<span class="dot ${D.yo.disponible ? 'open' : ''}"></span></button>${D.yo.disponible ? 'Recibo consultas' : 'No recibo consultas'}</div>` : ''}
       <div class="rail-row" id="railBoard"><button class="rail-btn" title="Embudo: conversaciones en columnas" aria-label="Embudo">${icon('board')}</button>Embudo</div>
       <div class="rail-row" id="railTasks"><button class="rail-btn" title="Tareas y calendario" aria-label="Tareas">${icon('cal')}</button>Tareas${T.pendHoy ? `<span class="cnt">${T.pendHoy}</span>` : ''}</div>
+      ${S.me?.admin ? `<div class="rail-row" id="railReports"><button class="rail-btn" title="Informes" aria-label="Informes">📊</button>Informes</div>` : ''}
       <div class="rail-row" id="railOut"><button class="rail-btn" title="Salir">${icon('out')}</button>Salir</div>
     </div>`;
   $('#rail').querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
@@ -1293,7 +1359,8 @@ function renderRail() {
     if (document.body.classList.contains('board-open')) openBoard();
     if (matchMedia('(max-width:860px)').matches) setRail(false);   // en el celular, al elegir se cierra
   });
-  $('#railTasks').onclick = () => { openTasks(); if (matchMedia('(max-width:860px)').matches) setRail(false); };
+  $('#railTasks').onclick = () => { closeReports(); openTasks(); if (matchMedia('(max-width:860px)').matches) setRail(false); };
+  if ($('#railReports')) $('#railReports').onclick = () => { openReports(); if (matchMedia('(max-width:860px)').matches) setRail(false); };
   $('#railBoard').onclick = () => { openBoard(); if (matchMedia('(max-width:860px)').matches) setRail(false); };
   if (S.me.admin) {
     $('#railAdd').onclick = () => { openSessModal(); $('#addName').focus(); };
@@ -2527,7 +2594,78 @@ async function loadTasks() {
 async function contarTareas() {
   try { const h = hoyISO(), r = await api(`/api/tareas?desde=${h}&hasta=${h}`); T.pendHoy = r.vencidas.length + r.tareas.filter(t => !t.hecha).length; renderRail(); } catch {}
 }
+// ================= INFORMES =================
+const R = { desde: '', hasta: '', ses: '', pre: 'hoy', data: null };
+function isoMas(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+function rPreset(p) {
+  const h = hoyISO(); R.pre = p;
+  if (p === 'hoy') { R.desde = R.hasta = h; }
+  else if (p === 'ayer') { R.desde = R.hasta = isoMas(h, -1); }
+  else if (p === 'mes') { R.desde = h.slice(0, 8) + '01'; R.hasta = h; }
+  else { R.desde = isoMas(h, -(+p - 1)); R.hasta = h; }
+}
+function openReports() {
+  if (document.body.classList.contains('tasks-open') && closeTasks() === false) return;
+  if (document.body.classList.contains('board-open')) closeBoard();
+  if (!R.desde) rPreset('hoy');
+  document.body.classList.add('reports-open'); $('#reports').classList.remove('hidden'); setHash('informes');
+  $('#rSes').innerHTML = '<option value="">Todos los celulares</option>' + S.sessions.filter(s => !s.privado).map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  $('#rSes').value = R.ses;
+  loadReports();
+}
+function closeReports() {
+  if (!document.body.classList.contains('reports-open')) return true;
+  document.body.classList.remove('reports-open'); $('#reports').classList.add('hidden');
+  if (location.hash === '#informes') setHash('');
+  return true;
+}
+async function loadReports() {
+  $('#rDesde').value = R.desde; $('#rHasta').value = R.hasta;
+  document.querySelectorAll('.r-presets .chip').forEach(b => { b.classList.toggle('on', b.dataset.pre === R.pre); b.setAttribute('aria-pressed', String(b.dataset.pre === R.pre)); });
+  const qs = `desde=${R.desde}&hasta=${R.hasta}&session=${encodeURIComponent(R.ses)}`;
+  $('#rCsv').href = '/api/informes.csv?' + qs;
+  $('#rData').innerHTML = '<p class="small">Cargando…</p>';
+  try { R.data = await api('/api/informes?' + qs); renderReports(); }
+  catch (e) { $('#rData').innerHTML = `<p class="bad">✗ ${esc(e.message)}</p>`; }
+}
+function renderReports() {
+  const d = R.data, t = d.totales, nf = new Intl.NumberFormat('es-AR');
+  const fDia = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  const fHora = (ts) => new Date(ts * 1000).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const kpi = (n, l) => `<div class="r-kpi"><b>${nf.format(n)}</b><span>${l}</span></div>`;
+  const max = Math.max(1, ...d.porDia.map(x => Math.max(x.nuevos, x.atendidos)));
+  const barras = d.porDia.length > 1 ? `<div class="r-card"><h3>Día por día</h3>
+    <div class="r-chart" role="img" aria-label="Leads nuevos y atendidos por día">${d.porDia.map(x => `<div class="r-bar" title="${esc(fDia(x.fecha))}: ${x.nuevos} nuevos, ${x.atendidos} atendidos por bot, ${x.calificados} calificados, ${x.visitas} visitas"><small>${x.nuevos || ''}</small><div style="display:flex;gap:1px;width:100%;height:100%;align-items:flex-end"><i style="height:${x.nuevos / max * 100}%"></i><i class="at" style="height:${x.atendidos / max * 100}%"></i></div></div>`).join('')}</div>
+    <div class="r-ley"><span><i></i>Nuevos</span><span><i class="at"></i>Atendidos por bot</span><span>${esc(fDia(d.desde))} → ${esc(fDia(d.hasta))}</span></div></div>` : '';
+  const celus = d.porCelular.length ? `<div class="r-card"><h3>Por celular</h3><div class="r-scroll"><table class="r-tabla"><thead><tr><th>Celular</th><th>Bot</th><th class="n">Nuevos</th><th class="n">Atendidos</th><th class="n">Calif.</th><th class="n">Deriv.</th><th class="n">Visitas</th><th class="n">Perdidos</th></tr></thead><tbody>
+    ${d.porCelular.sort((a, b) => b.nuevos - a.nuevos).map(c => `<tr><td>${esc(c.nombre)}</td><td>${esc(c.agente || '—')}</td><td class="n">${c.nuevos}</td><td class="n">${c.atendidos}</td><td class="n">${c.calificados}</td><td class="n">${c.derivados}</td><td class="n">${c.visitas}</td><td class="n">${c.perdidos}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+  const vis = `<div class="r-card"><h3>Visitas del período (${d.visitas.length})</h3>${d.visitas.length ? `<div class="r-scroll"><table class="r-tabla"><thead><tr><th>Día</th><th>Hora</th><th>Cliente</th><th>Motivo</th><th>Estado</th></tr></thead><tbody>
+    ${d.visitas.map(v => `<tr><td>${esc(fDia(v.fecha))}</td><td>${esc(v.hora || '')}</td><td>${esc(v.nombre || '')}</td><td>${esc((v.motivo || '') + (v.vehiculo ? ' · ' + v.vehiculo : ''))}</td><td>${esc(v.estado)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small">No hay visitas en estas fechas.</p>'}</div>`;
+  const leads = `<div class="r-card"><h3>Leads que entraron (${d.leads.length}${d.leads.length >= 1500 ? '+' : ''})</h3>${d.leads.length ? `<div class="r-scroll"><table class="r-tabla"><thead><tr><th>Primer contacto</th><th>Celular</th><th>Cliente</th><th>Etapa</th><th>Bot</th><th>Calif.</th><th>Deriv.</th><th>Visita</th></tr></thead><tbody>
+    ${d.leads.map(l => `<tr data-chat="${esc(l.session_id)}|${esc(l.jid)}" title="Abrir el chat"><td>${esc(fHora(l.primero))}</td><td>${esc(l.celular)}</td><td>${esc(l.nombre || (l.telefono ? '+' + l.telefono : ''))}</td><td>${esc(l.etapa || '')}${l.perdido ? ' ✗' : ''}</td><td>${l.atendidoBot ? '✓ ' + esc(l.agente || '') : ''}</td><td>${esc(l.califica)}</td><td>${l.derivado ? '✓' : ''}</td><td>${esc(l.visita)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="small">No entraron leads nuevos en estas fechas.</p>'}</div>`;
+  $('#rData').innerHTML = `<div class="r-kpis">${kpi(t.nuevos, 'Leads nuevos')}${kpi(t.atendidos, 'Atendidos por bot')}${kpi(t.potables, 'Potables')}${kpi(t.calificados, 'Calificaron crédito')}${kpi(t.derivados, 'Derivados a vendedor')}${kpi(t.visitasAgendadas, 'Visitas agendadas')}${kpi(t.perdidos, 'Perdidos')}${t.ganados ? kpi(t.ganados, 'Ganados') : ''}</div>
+    ${barras}<div class="r-two">${celus}${vis}</div>${leads}`;
+  $('#rData').querySelectorAll('tr[data-chat]').forEach(tr => tr.onclick = () => { const [sid, jid] = tr.dataset.chat.split('|'); closeReports(); openChat(sid, jid); });
+}
+document.querySelectorAll('.r-presets .chip').forEach(b => b.onclick = () => { rPreset(b.dataset.pre); loadReports(); });
+$('#rDesde').onchange = () => { R.desde = $('#rDesde').value; if (R.hasta < R.desde) R.hasta = R.desde; R.pre = ''; loadReports(); };
+$('#rHasta').onchange = () => { R.hasta = $('#rHasta').value; if (R.hasta < R.desde) R.desde = R.hasta; R.pre = ''; loadReports(); };
+$('#rSes').onchange = () => { R.ses = $('#rSes').value; loadReports(); };
+$('#rBack').onclick = closeReports;
+$('#rRail').onclick = () => setRail(!document.body.classList.contains('rail-open'));
+document.querySelectorAll('.r-ej .lnk').forEach(b => b.onclick = () => { $('#rPreg').value = b.textContent; $('#rAsk').requestSubmit(); });
+$('#rAsk').onsubmit = async (e) => {
+  e.preventDefault();
+  const p = $('#rPreg').value.trim(); if (!p) return $('#rPreg').focus();
+  const b = $('#rPregBtn'), out = $('#rResp'); b.disabled = true; b.textContent = 'Pensando…';
+  out.classList.remove('hidden'); out.textContent = 'Buscando en los datos del ARM…';
+  try { const r = await api('/api/informes/preguntar', { method: 'POST', body: { pregunta: p, desde: R.desde, hasta: R.hasta, session: R.ses } }); out.textContent = r.respuesta; }
+  catch (err) { out.textContent = '✗ ' + err.message; }
+  finally { b.disabled = false; b.textContent = 'Preguntar'; }
+};
+
 function openTasks(prefill) {
+  closeReports();
   if (document.body.classList.contains('board-open')) closeBoard();
   const h = hoyISO();
   if (!T.sel) { T.sel = h; T.y = +h.slice(0, 4); T.m = +h.slice(5, 7) - 1; }

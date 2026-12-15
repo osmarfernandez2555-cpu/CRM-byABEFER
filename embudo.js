@@ -170,6 +170,13 @@ export function ponerTipo(sid, jid, tipo, motivo = '') {
   return destino.id;
 }
 
+// Nombre de la columna en la que está un chat (para los informes)
+export function nombreEtapa(sid, jid) {
+  const fila = getEtapaChat.get(sid, jid);
+  if (!fila) return '';
+  return getEtapas().find(e => e.id === fila.etapa)?.nombre || '';
+}
+
 // Tipo de columna en la que está un chat ('nuevo', 'contacto', 'visita', 'ganado', 'perdido'…) o null
 export function tipoDeChat(sid, jid) {
   const fila = getEtapaChat.get(sid, jid);
