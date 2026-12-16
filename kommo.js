@@ -94,12 +94,25 @@ const LOLO = () => ({
   status: +(process.env.KOMMO_LOLO_STATUS || 115574732),
   usuario: +(process.env.KOMMO_LOLO_USUARIO || 11649695),
 });
-async function moverLeadLolo(telefono, nota) {
+// Columna "VISITA CONFIRMADA" del mismo embudo (16/12/2026): ahí van los leads de Lolo con visita agendada.
+// Se busca por nombre en Kommo (o se fija con KOMMO_LOLO_STATUS_VISITA en Railway).
+let visitaLoloCache = null;
+async function etapaVisitaLolo() {
+  if (process.env.KOMMO_LOLO_STATUS_VISITA) return +process.env.KOMMO_LOLO_STATUS_VISITA;
+  if (visitaLoloCache && Date.now() - visitaLoloCache.at < 3600e3) return visitaLoloCache.id;
+  const p = await kommoApi(`leads/pipelines/${LOLO().pipeline}`);
+  const st = (p?._embedded?.statuses || []).find(x => normTxt(x.name).includes('visita confirmada'));
+  if (!st) throw new Error('no encontré la columna "Visita confirmada" en el embudo de Consignas');
+  visitaLoloCache = { at: Date.now(), id: st.id };
+  return st.id;
+}
+async function moverLeadLolo(telefono, nota, { visita = false } = {}) {
   if (!TOKEN()) throw new Error('falta KOMMO_TOKEN en Railway');
   const id = await leadDeTelefono(telefono);
   if (!id) throw new Error('no encontré el lead de ese teléfono en Kommo');
   const L = LOLO();
-  await kommoApi(`leads/${id}`, { method: 'PATCH', body: { pipeline_id: L.pipeline, status_id: L.status, responsible_user_id: L.usuario } });
+  const status = visita ? await etapaVisitaLolo() : L.status;
+  await kommoApi(`leads/${id}`, { method: 'PATCH', body: { pipeline_id: L.pipeline, status_id: status, responsible_user_id: L.usuario } });
   if (nota) await kommoApi(`leads/${id}/notes`, { method: 'POST', body: [{ note_type: 'common', params: { text: nota } }] }).catch(e => console.warn('📨 Kommo: no pude dejar la nota:', e.message));
   return id;
 }
@@ -160,9 +173,9 @@ async function llamar(linea, body) {
 }
 
 // Avisar a Kommo que el lead ya está trabajado. Un aviso por derivación (si se repite en 15 min, no se manda de nuevo).
-export async function avisarDerivacion(sid, jid, { motivo = '', nombre = '', etiqueta = '' } = {}) {
+export async function avisarDerivacion(sid, jid, { motivo = '', nombre = '', etiqueta = '', visita = false } = {}) {
   const linea = ['laila', 'lolo'].includes(agenteDe(sid)) ? agenteDe(sid) : 'ara';
-  if (linea === 'lolo') return avisarLolo(sid, jid, { motivo, nombre });
+  if (linea === 'lolo') return avisarLolo(sid, jid, { motivo, nombre, visita });
   if (linea === 'laila') return avisarLaila(sid, jid, { motivo, nombre, etiqueta });
   if (!clave(linea)) { console.warn(`📨 Kommo: falta la variable KOMMO_CLAVE_${linea.toUpperCase()} (no se avisó la derivación)`); return { ok: false, error: 'sin clave' }; }
   const telefono = telefonoDe(sid, jid);
@@ -188,19 +201,37 @@ export async function avisarDerivacion(sid, jid, { motivo = '', nombre = '', eti
 }
 
 // Lolo: el lead va directo a CONSIGNAS > Lolo (Bot Consigna) con Fabricio de responsable, por la API de Kommo
-async function avisarLolo(sid, jid, { motivo = '', nombre = '' } = {}) {
-  if (st.reciente.get(sid, jid, Date.now() - 15 * 60 * 1000)) return { ok: true, accion: 'ya_avisado' };
+async function avisarLolo(sid, jid, { motivo = '', nombre = '', visita = false } = {}) {
+  // Si el cliente ya tiene una visita próxima, el lead se queda en "Visita confirmada" (no vuelve atrás)
+  if (!visita) { const hoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10); visita = !!db.prepare(`SELECT 1 FROM citas WHERE session_id = ? AND jid = ? AND fecha >= ? AND COALESCE(estado,'pendiente') IN ('pendiente','confirmada') LIMIT 1`).get(sid, jid, hoy); }
+  // La visita agendada siempre se manda (aunque se haya derivado hace un rato): cambia el lead de columna
+  if (!visita && st.reciente.get(sid, jid, Date.now() - 15 * 60 * 1000)) return { ok: true, accion: 'ya_avisado' };
   const telefono = telefonoDe(sid, jid);
   if (!telefono) { st.add.run(sid, jid, 'lolo', '', motivo, 0, 'error', null, 'sin teléfono del cliente', Date.now()); return { ok: false, error: 'sin teléfono' }; }
   let id = null, err = null;
   for (let intento = 1; intento <= 2 && !id; intento++) {
-    try { id = await moverLeadLolo(telefono, armarNota(sid, jid, motivo)); err = null; }
+    try { id = await moverLeadLolo(telefono, armarNota(sid, jid, motivo), { visita }); err = null; }
     catch (e) { err = e; if (intento === 1) await new Promise(r => setTimeout(r, 3000)); }
   }
   st.add.run(sid, jid, 'lolo', telefono, String(motivo).slice(0, 300), id ? 1 : 0, id ? 'movido' : 'error', id ? String(id) : null, err?.message || null, Date.now());
-  if (id) console.log(`📨 Kommo: ${nombre || telefono} → CONSIGNAS > Lolo (Bot Consigna), responsable Fabricio (lead ${id})`);
+  if (id) console.log(`📨 Kommo: ${nombre || telefono} → CONSIGNAS > ${visita ? 'Visita confirmada' : 'Lolo (Bot Consigna)'}, responsable Fabricio (lead ${id})`);
   else console.error(`📨 Kommo: no pude mover el lead de ${telefono} a Consignas:`, err?.message);
   return id ? { ok: true, accion: 'movido', lead_id: id } : { ok: false, error: err?.message };
+}
+
+// Una sola vez: las visitas de Lolo ya agendadas (de hoy en adelante) pasan a "Visita confirmada" en Kommo
+export async function pasarVisitasLolo() {
+  if (q.getSetting.get('kommo_visitas_lolo_v1') || !TOKEN()) return;
+  q.setSetting.run('kommo_visitas_lolo_v1', '1');
+  const hoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const citas = db.prepare(`SELECT DISTINCT session_id, jid, nombre, fecha, hora FROM citas WHERE fecha >= ? AND COALESCE(estado,'pendiente') IN ('pendiente','confirmada')`).all(hoy).filter(c => agenteDe(c.session_id) === 'lolo');
+  let ok = 0;
+  for (const c of citas) {
+    const r = await avisarLolo(c.session_id, c.jid, { motivo: `Visita agendada: ${c.fecha} ${c.hora || ''}`.trim(), nombre: c.nombre, visita: true }).catch(() => null);
+    if (r?.ok) ok++;
+    await new Promise(res => setTimeout(res, 400));
+  }
+  console.log(`📨 Kommo: ${ok} de ${citas.length} visitas de Lolo pasadas a "Visita confirmada"`);
 }
 
 export function estado() { return { url: URL(), empresa: EMPRESA(), lineas: configurado(), avisos: st.ultimos.all(30) }; }

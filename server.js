@@ -757,7 +757,8 @@ server.listen(PORT, () => {
   derivacion.startDerivacion();
   recontacto.startRecontacto(ara);
   kommoBot.startKommoBot();
-  informe.startInforme();   // informe diario a Adrián a las 23
+  informe.startInforme();
+  setTimeout(() => kommo.pasarVisitasLolo().catch(e => console.warn('📨 Kommo visitas Lolo:', e.message)), 60e3);   // informe diario a Adrián a las 23
   embudo.start({ getEtapas });
   { const c = credito.ruthinaConfig(getSettings()); console.log(c.listo ? `💳 Crédito: ARA califica clientes con Ruthina (${c.url})` : `💳 Crédito: ${c.key ? 'apagado en el panel' : 'falta RUTHINA_BOT_KEY'} — ARA no califica`); }
 });
