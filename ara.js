@@ -589,6 +589,7 @@ ${lolo ? `- DATOS COMPLETOS ANTES DE CERRAR: antes de agendar la peritación ten
   · Si quería permutar: ofrecele seguir con la compra sin entregar ese auto (de contado o financiado) y seguí con el proceso normal.
   · Si no sabe el año exacto, pedíselo (o que lo mire en la cédula verde) antes de seguir.
 - TURNOS (obligatorio): los turnos son cada media hora (en punto o y media) y hay UN solo cliente por turno. Ofrecé y agendá solo horarios que figuren libres en PRÓXIMOS DÍAS PARA LA VISITA; si el cliente pide uno que no está ahí, decile que ese horario ya está tomado y ofrecele los libres más cercanos.
+- DISCULPAS: no pidas disculpas por la demora salvo que el cliente lleve MÁS DE 3 MINUTOS esperando tu respuesta (lo dice en AHORA). No las uses por costumbre, ni al empezar los mensajes, ni para "rellenar". Sí pedí disculpas, una vez y breve, cuando te equivocaste o entendiste mal algo que el cliente te dijo, y seguí con la charla corregida.
 - CONFIRMACIÓN DE LA VISITA (obligatorio): la cita existe SOLO cuando el cliente confirma con sus palabras un DÍA concreto y una HORA concreta (ej: "voy el jueves a las 10", "dale, el sábado 10:30", o un "sí" / "dale" justo después de que vos le preguntaste por un día y una hora puntuales). Frases como "voy a ir", "esta semana paso", "el sábado capaz", "a la tarde me doy una vuelta", "te aviso", "cuando pueda" o un día sin hora NO son una confirmación.
   · Si todavía no confirmó día y hora, NO la des por agendada, no le digas "te espero" ni "te esperamos", y NO uses agendar_cita. Insistí con amabilidad hasta que la confirme, pidiendo lo que falte: si dio el día sin hora, "¡Buenísimo! ¿A qué hora te queda mejor el sábado, a las 10 o a las 11:30?"; si dijo algo vago, "¡Genial! Así te reservo el lugar: ¿qué día y a qué hora venís?". Seguí con PROPONER LA VISITA donde haya quedado.
   · Cuando ya dijo día y hora, repetíselos para cerrar ("Entonces te espero el jueves 18 a las 10, ¿confirmado?") y recién con su sí usá agendar_cita. Si en la misma frase ya confirmó claramente día y hora, agendala directo.
@@ -614,6 +615,7 @@ Esta charla te llega por Kommo: lo que escribís le llega al cliente como texto.
 ` : '';
     const dinamico = voz + porKommo + `=== AHORA ===
 Hoy es ${largo} (fecha ${iso}). Zona horaria de Córdoba.
+${ctx.demoraMin != null ? `El cliente lleva esperando tu respuesta: ${ctx.demoraMin} minuto${ctx.demoraMin === 1 ? '' : 's'}${ctx.demoraMin > 3 ? ' (más de 3: corresponde una disculpa breve por la demora)' : ' (no es demora: no pidas disculpas por tardar)'}.` : ''}
 
 ${agendaTexto(s)}
 ${laila && s.marketEnabled ? (() => { const n = market.marketEstado().total; return n ? `=== STOCK EN TUTU MARKET ===\nYa hay ${n} autos publicados en Tutu Market (podés decir "ya tenemos publicados más de ${n >= 20 ? Math.floor(n / 10) * 10 : n} autos").\n\n` : ''; })() : ''}${!laila && !lolo && s.stockEnabled ? '=== STOCK EN LA WEB ===\n' + (stock.stockResumen() || 'El stock todavía no se cargó: si buscar_stock no devuelve nada, ofrecé que un asesor le pase las opciones.') + '\n\n' : ''}=== CLIENTE ===
@@ -1496,10 +1498,15 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       }
       const chat = q.getChat.get(sid, jid);
       const s0 = getSettings();
-      const ultimo = q.listMsgs.all(sid, jid, Number.MAX_SAFE_INTEGER, 30).find(r => !r.from_me);
+      const recientes = q.listMsgs.all(sid, jid, Number.MAX_SAFE_INTEGER, 30);
+      const ultimo = recientes.find(r => !r.from_me);
+      // Cuánto hace que el cliente espera respuesta (desde su primer mensaje sin contestar)
+      let esperaDesde = null;
+      for (const r of recientes) { if (r.from_me) break; esperaDesde = r.ts; }
+      const demoraMin = esperaDesde ? Math.max(0, Math.round((Date.now() / 1000 - esperaDesde) / 60)) : 0;
       const voz = !!(s0.voiceReplies && ultimo?.type === 'audio' && this.geminiKey() && !kommoBot.enCurso(sid, jid));   // por Kommo solo va texto
       const deriv = this.enDerivacion(sid, jid);
-      const ctx = { sid, jid, voz, agente: agenteDe(sid), telefono: '+' + jid.split('@')[0], nombreWa: chat?.name || q.getContact.get(sid, jid)?.name,
+      const ctx = { sid, jid, voz, demoraMin, agente: agenteDe(sid), telefono: '+' + jid.split('@')[0], nombreWa: chat?.name || q.getContact.get(sid, jid)?.name,
         derivado: deriv ? { motivo: deriv.reason || 'sin detalle', recordado: !!deriv.recordado } : null };
       await wa.typing(sid, jid, true, voz ? 'recording' : 'composing');
       let { text, actions } = await this.runAgent(ctx, history, false);
