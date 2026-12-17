@@ -654,19 +654,33 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
         const buf = fs.readFileSync(file);
         const ext = (path.extname(file).slice(1) || 'mp3').toLowerCase();
         const mime = { mp3: 'audio/mpeg', ogg: 'audio/ogg', m4a: 'audio/mp4', mp4: 'audio/mp4', wav: 'audio/wav', webm: 'audio/webm' }[ext] || r.media_mime || 'audio/mpeg';
-        const fd = new FormData();
-        fd.append('file', new Blob([buf], { type: mime }), 'audio.' + (ext === 'oga' || ext === 'opus' ? 'ogg' : ext));
-        fd.append('model', prov.model);
-        fd.append('language', 'es');
-        fd.append('response_format', 'json');
-        const res = await fetch(prov.base + '/audio/transcriptions', {
-          method: 'POST', headers: { Authorization: 'Bearer ' + prov.key }, body: fd, signal: AbortSignal.timeout(60000),
-        });
-        const d = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(`${prov.name} (${res.status}): ${d?.error?.message || 'error al transcribir'}`);
-        const text = (d.text || '').trim();
+        const archivo = 'audio.' + (ext === 'oga' || ext === 'opus' ? 'ogg' : ext);
+        // Groq gratis permite 10 audios por minuto: si se pasa (429) se espera lo que indica y se reintenta;
+        // si igual no se puede, se transcribe con Gemini (que también entiende audio)
+        let text = null, quien = prov.name, ultimoErr = null;
+        for (let intento = 1; intento <= 3 && text === null; intento++) {
+          const fd = new FormData();
+          fd.append('file', new Blob([buf], { type: mime }), archivo);
+          fd.append('model', prov.model);
+          fd.append('language', 'es');
+          fd.append('response_format', 'json');
+          const res = await fetch(prov.base + '/audio/transcriptions', {
+            method: 'POST', headers: { Authorization: 'Bearer ' + prov.key }, body: fd, signal: AbortSignal.timeout(60000),
+          });
+          const d = await res.json().catch(() => ({}));
+          if (res.ok) { text = (d.text || '').trim(); break; }
+          ultimoErr = new Error(`${prov.name} (${res.status}): ${d?.error?.message || 'error al transcribir'}`);
+          if ((res.status !== 429 && res.status < 500) || intento === 3) break;
+          const seg = Math.min(30, +(String(d?.error?.message || '').match(/try again in ([\d.]+)s/i) || [])[1] || 6 * intento);
+          console.log(`🎧 ${prov.name} con límite por minuto: espero ${Math.ceil(seg)} s y reintento`);
+          await new Promise(r => setTimeout(r, Math.ceil(seg) * 1000 + 500));
+        }
+        if (text === null && this.geminiKey()) {
+          try { text = await this.transcribirConGemini(buf, mime); quien = 'Gemini'; } catch (e) { console.warn('🎧 Gemini tampoco pudo transcribir:', e.message); }
+        }
+        if (text === null) throw ultimoErr || new Error('No se pudo transcribir el audio');
         if (text) wa.setText(sid, row.id, text);
-        console.log(`🎧 Audio transcripto con ${prov.name} (${row.seconds || '?'} s): ${text.slice(0, 80)}${text.length > 80 ? '…' : ''}`);
+        console.log(`🎧 Audio transcripto con ${quien} (${row.seconds || '?'} s): ${text.slice(0, 80)}${text.length > 80 ? '…' : ''}`);
         return text || '(audio sin palabras)';
       })();
       this.transcribing.set(k, p);
@@ -687,6 +701,22 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
       }
       return null;
     }
+  }
+
+  // Respaldo para escuchar audios: Gemini con el audio adjunto
+  async transcribirConGemini(buf, mime) {
+    const base = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
+    const modelo = process.env.GEMINI_AUDIO_MODEL || 'gemini-2.5-flash';
+    const res = await fetch(`${base}/models/${modelo}:generateContent?key=${this.geminiKey()}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60000),
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [
+        { inlineData: { mimeType: String(mime || 'audio/ogg').split(';')[0], data: buf.toString('base64') } },
+        { text: 'Transcribí textual este audio de WhatsApp (español de Argentina). Devolvé solo lo que se dice, sin comentarios. Si no se dice nada, devolvé vacío.' },
+      ] }], generationConfig: { temperature: 0 } }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`Gemini (${res.status}): ${d?.error?.message || 'error'}`);
+    return (d.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
   }
 
   async testOpenAI() {
