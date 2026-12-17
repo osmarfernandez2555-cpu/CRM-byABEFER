@@ -163,6 +163,7 @@ export function getSettings() {
   const def = JSON.parse(JSON.stringify(DEFAULTS)); // copia: nunca modificar los valores por defecto
   if (String(process.env.GEMINI_API_KEY || '').trim()) def.model = 'gemini-auto'; // con clave de Gemini, responde Gemini por defecto
   if (saved.stockMinutes === 30) saved.stockMinutes = 720;
+  if (!saved.stock12h) { saved.stock12h = true; saved.stockMinutes = 720; try { q.setSetting.run('ara', JSON.stringify(saved)); } catch {} }   // 17/12/2026: cada 12 horas
   // 17/12/2026: Lolo con voz de hombre cordobés bien distinta de ARA y Laila
   if (!saved.loloVozV2) { saved.loloVozV2 = true; if (!saved.loloVoiceName || saved.loloVoiceName === 'Puck') saved.loloVoiceName = 'Charon'; if (!saved.loloVoiceStyle || saved.loloVoiceStyle === 'Hablá en español de Argentina, con acento cordobés, voz de hombre joven, tono cálido, canchero y seguro, como un vendedor de autos con mucha experiencia') saved.loloVoiceStyle = 'Hombre adulto cordobés, de unos 35 años, con voz grave y bien masculina. Hablá en español de Córdoba, Argentina, con la tonada cordobesa bien marcada: el cantito típico de Córdoba, estirando la sílaba anterior a la acentuada (como en Cór-doo-ba), con voseo. Tono canchero, cálido y confiado, ritmo relajado, como un vendedor de autos cordobés charlando con un cliente'; try { q.setSetting.run('ara', JSON.stringify(saved)); } catch {} }
   // 17/12/2026: el recordatorio de la visita sale 3 horas antes (antes 2)
@@ -1256,6 +1257,11 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
     }
     if (name === 'buscar_stock') {
       const web = s.stockEnabled && stock.getStock().autos.length ? stock.buscar(input) : { total: 0, autos: [] };
+      if (web.autos?.length) {   // confirma en la web que sigan publicados (no ofrecer autos vendidos)
+        const antes = web.autos.length;
+        web.autos = await stock.verificar(web.autos, s.stockUrl);
+        web.total = Math.max(0, web.total - (antes - web.autos.length));
+      }
       let red = { total: 0, autos: [] }, redError;
       if (s.marketEnabled && ctx.agente === 'laila') {
         try { red = await market.buscarMarket(s, input, s.stockEnabled ? stock.getStock().autos : []); }

@@ -78,6 +78,34 @@ export async function refresh(baseUrl) {
 
 export function getStock() { return load(); }
 
+// Antes de ofrecer un auto se confirma en la web que siga publicado y con stock (17/12/2026): el listado se
+// actualiza cada 12 horas y en el medio se pueden vender autos. Los que ya no están se sacan del listado.
+const verificados = new Map();   // id -> { ok, at }
+export async function verificar(autos, baseUrl) {
+  const base = String(baseUrl || 'https://tutuautomotores.com').replace(/\/+$/, '');
+  const malos = new Set();
+  await Promise.all(autos.map(async (a) => {
+    if (!a?.id) return;
+    const v = verificados.get(a.id);
+    if (v && Date.now() - v.at < 10 * 60e3) { if (!v.ok) malos.add(a.id); return; }
+    try {
+      const res = await fetch(`${base}/wp-json/wc/store/v1/products/${a.id}`, { headers: { 'User-Agent': 'Mozilla/5.0 (CRM Tutu - ARA)', Accept: 'application/json' }, signal: AbortSignal.timeout(6000) });
+      let ok = true;
+      if (res.status === 404 || res.status === 410) ok = false;
+      else if (res.ok) { const p = await res.json().catch(() => null); if (p && (p.is_in_stock === false || p.is_purchasable === false && p.is_in_stock === false)) ok = false; }
+      verificados.set(a.id, { ok, at: Date.now() });
+      if (!ok) malos.add(a.id);
+    } catch {}   // si la web no responde, no se descarta nada
+  }));
+  if (malos.size) {
+    const c = load();
+    cache = { ...c, autos: c.autos.filter(x => !malos.has(x.id)) };
+    q.setSetting.run('stock_cache', JSON.stringify(cache));
+    console.log(`Stock: ${malos.size} auto(s) ya no están en la web, se sacaron del listado`);
+  }
+  return autos.filter(a => !malos.has(a.id));
+}
+
 export function stockResumen() {
   const { autos, updatedAt } = load();
   if (!autos.length) return '';
