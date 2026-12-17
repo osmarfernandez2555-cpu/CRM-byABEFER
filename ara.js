@@ -149,8 +149,8 @@ const DEFAULTS = {
   loloSessions: [],          // celulares de Lolo; vacío = el del número de Lolo
   loloNumero: LOLO_NUMERO,   // ARA y Laila le pasan este número a quien quiere vender o consignar
   loloInstructions: DEFAULT_LOLO,
-  loloVoiceName: 'Puck',
-  loloVoiceStyle: 'Hablá en español de Argentina, con acento cordobés, voz de hombre joven, tono cálido, canchero y seguro, como un vendedor de autos con mucha experiencia',
+  loloVoiceName: 'Charon',   // voz de hombre, distinta de la de ARA y Laila (Kore)
+  loloVoiceStyle: 'Hombre adulto cordobés, de unos 35 años, con voz grave y bien masculina. Hablá en español de Córdoba, Argentina, con la tonada cordobesa bien marcada: el cantito típico de Córdoba, estirando la sílaba anterior a la acentuada (como en Cór-doo-ba), con voseo. Tono canchero, cálido y confiado, ritmo relajado, como un vendedor de autos cordobés charlando con un cliente',
   knowledge: DEFAULT_KNOWLEDGE,
   contract: '',            // contrato de consignación (privado: solo para responder dudas y objeciones)
   contractName: '',
@@ -163,6 +163,8 @@ export function getSettings() {
   const def = JSON.parse(JSON.stringify(DEFAULTS)); // copia: nunca modificar los valores por defecto
   if (String(process.env.GEMINI_API_KEY || '').trim()) def.model = 'gemini-auto'; // con clave de Gemini, responde Gemini por defecto
   if (saved.stockMinutes === 30) saved.stockMinutes = 720;
+  // 17/12/2026: Lolo con voz de hombre cordobés bien distinta de ARA y Laila
+  if (!saved.loloVozV2) { saved.loloVozV2 = true; if (!saved.loloVoiceName || saved.loloVoiceName === 'Puck') saved.loloVoiceName = 'Charon'; if (!saved.loloVoiceStyle || saved.loloVoiceStyle === 'Hablá en español de Argentina, con acento cordobés, voz de hombre joven, tono cálido, canchero y seguro, como un vendedor de autos con mucha experiencia') saved.loloVoiceStyle = 'Hombre adulto cordobés, de unos 35 años, con voz grave y bien masculina. Hablá en español de Córdoba, Argentina, con la tonada cordobesa bien marcada: el cantito típico de Córdoba, estirando la sílaba anterior a la acentuada (como en Cór-doo-ba), con voseo. Tono canchero, cálido y confiado, ritmo relajado, como un vendedor de autos cordobés charlando con un cliente'; try { q.setSetting.run('ara', JSON.stringify(saved)); } catch {} }
   // 17/12/2026: el recordatorio de la visita sale 3 horas antes (antes 2)
   if (!saved.remV3) { saved.remV3 = true; if (!saved.reminderHours || +saved.reminderHours === 2) saved.reminderHours = 3; try { q.setSetting.run('ara', JSON.stringify(saved)); } catch {} }
   // 14/12/2026: turnos de peritaje cada media hora, uno por horario
@@ -904,14 +906,14 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
 
   // Texto -> audio (WAV) con la voz de Gemini
   async speak(text, s, agente) {
-    if (agente === 'lolo') s = { ...s, voiceName: s.loloVoiceName || 'Puck', voiceStyle: s.loloVoiceStyle || s.voiceStyle };
+    if (agente === 'lolo') s = { ...s, voiceName: s.loloVoiceName || 'Charon', voiceStyle: s.loloVoiceStyle || DEFAULTS.loloVoiceStyle };
     const key = this.geminiKey();
     if (!key) throw new Error('Falta GEMINI_API_KEY para que ARA hable');
     const model = await this.geminiTtsModel();
     const style = String(s.voiceStyle || '').trim().replace(/[:.\s]+$/, '');
     // Formato de "notas del director": el modelo lee SOLO lo que está bajo TRANSCRIPT
     const prompt = style
-      ? `# AUDIO PROFILE: ${agente === 'lolo' ? 'LOLO\n## Vendedor de autos' : 'ARA\n## Vendedora de autos'} en Córdoba, Argentina\n\n### DIRECTOR'S NOTES\nStyle: ${style}.\nOnly speak the words under TRANSCRIPT. Never read these notes aloud.\n\n### TRANSCRIPT\n${text}`
+      ? `# AUDIO PROFILE: ${agente === 'lolo' ? 'LOLO\n## Hombre, vendedor de autos cordobés (voz masculina, tonada de Córdoba)' : 'ARA\n## Vendedora de autos'} en Córdoba, Argentina\n\n### DIRECTOR'S NOTES\nStyle: ${style}.\nOnly speak the words under TRANSCRIPT. Never read these notes aloud.\n\n### TRANSCRIPT\n${text}`
       : text;
     const body = {
       contents: [{ parts: [{ text: prompt }] }],

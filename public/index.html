@@ -994,7 +994,8 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
       <label class="switch"><input type="checkbox" id="loloOn"><div><b>Lolo atiende sus celulares</b><div class="small">Usa el mismo interruptor general de "ARA responde" y el mismo modo prueba.</div></div></label>
       <div class="field"><span>Celulares donde atiende Lolo</span><div class="checks" id="loloSessions"></div><div class="small" id="loloAuto"></div></div>
       <label class="field"><span>Número de Lolo (Laila se lo pasa a quien quiere dejar el auto en consignación)</span><input class="inp" id="loloNum" inputmode="tel" placeholder="3517673090"></label>
-      <label class="field"><span>Voz de Lolo para los audios</span><select class="inp" id="loloVoz"><option value="Puck">Puck (joven, con onda)</option><option value="Orus">Orus (firme)</option><option value="Charon">Charon (informativo)</option><option value="Fenrir">Fenrir (enérgico)</option></select></label>
+      <label class="field"><span>Voz de Lolo para los audios</span><select class="inp" id="loloVoz"><option value="Charon">Charon (hombre, voz grave)</option><option value="Algieba">Algieba (hombre, suave)</option><option value="Achird">Achird (hombre, amable)</option><option value="Orus">Orus (hombre, firme)</option><option value="Iapetus">Iapetus (hombre, claro)</option><option value="Umbriel">Umbriel (hombre, relajado)</option><option value="Fenrir">Fenrir (hombre, enérgico)</option><option value="Puck">Puck (joven, con onda)</option></select></label>
+      <label class="field"><span>Cómo habla Lolo (acento y tono)</span><textarea class="inp" id="loloVozEstilo" rows="3"></textarea></label>
       <div class="field"><span>Personalidad e instrucciones de Lolo <button class="btn sm ghost" data-reset="loloInstructions">Restaurar ejemplo</button></span><textarea class="inp big" id="loloInstr" aria-label="Instrucciones de Lolo"></textarea>
         <div class="small">Los pasos de la consignación, la visita de peritaje, los beneficios y el manejo de objeciones ya están incorporados: acá ajustás el tono y lo que sabe. El conocimiento, las habilidades de venta y el contrato (confidencial) los comparte con lo cargado en las otras pestañas.</div></div>
     </div>
@@ -2912,7 +2913,7 @@ async function openAra(tab = 'general') {
   $('#lailaSessions').innerHTML = S.sessions.map(x => `<label><input type="checkbox" value="${x.id}" ${(a.lailaSessions || []).includes(x.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('') || '<span class="small">No hay celulares conectados.</span>';
   const autoL = S.sessions.filter(x => (a.agentes || {})[x.id] === 'laila').map(x => x.name);
   $('#lailaAuto').textContent = (a.lailaSessions || []).length ? '' : (autoL.length ? `Sin marcar: atiende en el celular de Tutu Match (${autoL.join(', ')}).` : 'Sin marcar: atiende en el celular cuyo número sea el de Tutu Match. Todavía no hay ninguno conectado con ese número.');
-  $('#loloOn').checked = a.loloEnabled !== false; $('#loloNum').value = a.loloNumero || ''; $('#loloInstr').value = a.loloInstructions || ''; $('#loloVoz').value = a.loloVoiceName || 'Puck';
+  $('#loloOn').checked = a.loloEnabled !== false; $('#loloNum').value = a.loloNumero || ''; $('#loloInstr').value = a.loloInstructions || ''; $('#loloVoz').value = a.loloVoiceName || 'Charon'; $('#loloVozEstilo').value = a.loloVoiceStyle || '';
   $('#loloSessions').innerHTML = S.sessions.map(x => `<label><input type="checkbox" value="${x.id}" ${(a.loloSessions || []).includes(x.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('') || '<span class="small">No hay celulares conectados.</span>';
   const autoLo = S.sessions.filter(x => (a.agentes || {})[x.id] === 'lolo').map(x => x.name);
   $('#loloAuto').textContent = (a.loloSessions || []).length ? '' : (autoLo.length ? `Sin marcar: atiende en el celular de Lolo (${autoLo.join(', ')}).` : 'Sin marcar: atiende en el celular cuyo número sea el de Lolo. Todavía no hay ninguno conectado con ese número.');
@@ -2981,7 +2982,7 @@ function araForm() {
     lailaEnabled: $('#lailaOn').checked, lailaSessions: [...document.querySelectorAll('#lailaSessions input:checked')].map(i => i.value),
     tutuMatchNumero: $('#tmNum').value.replace(/\D/g, '') || '3512485401', lailaInstructions: $('#lailaInstr').value,
     loloEnabled: $('#loloOn').checked, loloSessions: [...document.querySelectorAll('#loloSessions input:checked')].map(i => i.value),
-    loloNumero: $('#loloNum').value.replace(/\D/g, '') || '3517673090', loloInstructions: $('#loloInstr').value, loloVoiceName: $('#loloVoz').value,
+    loloNumero: $('#loloNum').value.replace(/\D/g, '') || '3517673090', loloInstructions: $('#loloInstr').value, loloVoiceName: $('#loloVoz').value, loloVoiceStyle: $('#loloVozEstilo').value.trim(),
     pauseHours: +$('#araPause').value, handoffHours: +$('#araHandoff').value || 4, delaySec: +$('#araDelay').value, model: $('#araModel').value, maxPerSlot: +$('#araSlot').value,
     horarios, instructions: $('#araInstr').value, knowledge: $('#araKnow').value, contract: $('#ctText').value.trim(),
     skills: S.ara.skills,
