@@ -132,7 +132,7 @@ const DEFAULTS = {
   consignFollowMinutes: 60, // si no responde la oferta de consignación, mensaje de cierre a los X minutos
   consignFollowText: '¡Genial, {nombre}! 🙌 Tu auto ya está cargado en Tutu Market. Cuando tengamos un comprador nos comunicamos con vos.',   // ubicación del Polo 52 en Google Maps
   reminderEnabled: true,   // recordatorio por WhatsApp antes de cada cita
-  reminderHours: 2,
+  reminderHours: 3,
   reminderText: '¡Hola {nombre}! 👋 Te recuerdo que {cuando} a las {hora} te esperamos en el Polo 52, Autopista Córdoba–Rosario.\n\n📍 Cómo llegar: {mapa}\n\nSi te surge algo y no podés venir, avisame por acá y lo reprogramamos 😊',
   creditEnabled: true,     // calificar clientes con Ruthina
   ruthinaUrl: 'https://compara-conejo-production.up.railway.app',
@@ -163,6 +163,8 @@ export function getSettings() {
   const def = JSON.parse(JSON.stringify(DEFAULTS)); // copia: nunca modificar los valores por defecto
   if (String(process.env.GEMINI_API_KEY || '').trim()) def.model = 'gemini-auto'; // con clave de Gemini, responde Gemini por defecto
   if (saved.stockMinutes === 30) saved.stockMinutes = 720;
+  // 17/12/2026: el recordatorio de la visita sale 3 horas antes (antes 2)
+  if (!saved.remV3) { saved.remV3 = true; if (!saved.reminderHours || +saved.reminderHours === 2) saved.reminderHours = 3; try { q.setSetting.run('ara', JSON.stringify(saved)); } catch {} }
   // 14/12/2026: turnos de peritaje cada media hora, uno por horario
   if (!saved.slotV2) { saved.slotV2 = true; saved.maxPerSlot = 1; try { q.setSetting.run('ara', JSON.stringify(saved)); } catch {} }
   // 12/12/2026: la ubicación pasa a ser la entrada del Polo 52 (con aviso en la guardia); el pin viejo se borra
@@ -221,7 +223,7 @@ export function saveSettings(patch) {
   cur.maxPerSlot = Math.max(1, +cur.maxPerSlot || 1);
   cur.resetMinutes = Math.min(1440, Math.max(1, +cur.resetMinutes || 30));
   cur.consignFollowMinutes = Math.min(1440, Math.max(10, +cur.consignFollowMinutes || 60));
-  cur.reminderHours = Math.min(48, Math.max(0.5, +cur.reminderHours || 2));
+  cur.reminderHours = Math.min(48, Math.max(0.5, +cur.reminderHours || 3));
   cur.mapsUrl = String(cur.mapsUrl || '').trim().replace(/[?&]g_st=[^&]*/, '');
   cur.ubicacionAuto = cur.ubicacionAuto !== false;
   for (const k of ['ubicLat', 'ubicLng']) { const n = parseFloat(String(cur[k] ?? '').replace(',', '.')); cur[k] = Number.isFinite(n) && Math.abs(n) <= 180 ? String(n) : ''; }
