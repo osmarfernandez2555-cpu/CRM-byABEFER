@@ -10,6 +10,7 @@ import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import db, { q, DATA_DIR } from './db.js';
+import * as limpieza from './limpieza.js';
 import wa from './wa.js';
 import ara, { getSettings, saveSettings, DEFAULT_INSTRUCTIONS, DEFAULT_LAILA, DEFAULT_LOLO, DEFAULT_KNOWLEDGE, DEFAULT_SKILLS, startStockSync } from './ara.js';
 import * as stock from './stock.js';
@@ -775,6 +776,7 @@ server.listen(PORT, () => {
   recontacto.startRecontacto(ara);
   kommoBot.startKommoBot();
   informe.startInforme();
+  limpieza.startLimpieza();   // borra fotos/audios de los chats con más de 30 días
   setTimeout(() => kommo.pasarVisitasLolo().catch(e => console.warn('📨 Kommo visitas Lolo:', e.message)), 60e3);   // informe diario a Adrián a las 23
   embudo.start({ getEtapas });
   { const c = credito.ruthinaConfig(getSettings()); console.log(c.listo ? `💳 Crédito: ARA califica clientes con Ruthina (${c.url})` : `💳 Crédito: ${c.key ? 'apagado en el panel' : 'falta RUTHINA_BOT_KEY'} — ARA no califica`); }

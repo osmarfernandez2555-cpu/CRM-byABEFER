@@ -1636,7 +1636,7 @@ function msgHtml(m) {
 }
 function bindMsgs(root) {
   root.querySelectorAll('img.media:not(.sticker)').forEach(img => img.onclick = () => { $('#lightbox img').src = img.src; $('#lightbox').classList.remove('hidden'); });
-  root.querySelectorAll('img.media').forEach(img => img.onerror = () => { img.replaceWith(Object.assign(document.createElement('div'), { className: 'txt', textContent: '⚠️ No se pudo descargar el archivo' })); });
+  root.querySelectorAll('img.media').forEach(img => img.onerror = () => { img.replaceWith(Object.assign(document.createElement('div'), { className: 'txt', textContent: '⚠️ Archivo no disponible (los archivos se borran a los 30 días)' })); });
   root.querySelectorAll('.player').forEach(bindPlayer);
   root.querySelectorAll('[data-tx]').forEach(b => b.onclick = async () => {
     const m = S.msgs.find(x => x.id === b.dataset.tx); if (!m) return;

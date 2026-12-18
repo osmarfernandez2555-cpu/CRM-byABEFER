@@ -502,6 +502,7 @@ class WAManager extends EventEmitter {
 
   // Descarga (si hace falta) y devuelve la fila del mensaje con media_file
   downloadMedia(sid, msgId) {
+    if (q.getMsg.get(sid, msgId)?.media_file === '') return Promise.reject(new Error('Archivo vencido: se borró en la limpieza automática'));
     const ch = this.canal(sid); if (ch) return ch.downloadMedia(sid, msgId);
     const k = sid + '|' + msgId;
     if (this.downloads.has(k)) return this.downloads.get(k);
