@@ -16,6 +16,14 @@ export function espacioDisco() {
 const esp = espacioDisco();
 if (esp) console.log(`💾 Disco de datos: ${esp.libreMB} MB libres de ${esp.totalMB} MB`);
 if (esp && esp.libreMB < 200) console.log('⚠️ El disco de datos está casi lleno: agrandá el volumen en Railway o borrá archivos viejos de media.');
+// Si está casi lleno, mostrar qué ocupa más (solo lectura, no borra nada)
+if (esp && esp.libreMB < 500) {
+  const pesoDe = (p) => { try { const st = fs.statSync(p); if (!st.isDirectory()) return st.size; let t = 0; for (const f of fs.readdirSync(p)) t += pesoDe(path.join(p, f)); return t; } catch { return 0; } };
+  try {
+    const items = fs.readdirSync(DATA_DIR).map(f => [f, pesoDe(path.join(DATA_DIR, f))]).sort((a, b) => b[1] - a[1]).slice(0, 8);
+    console.log('📦 Lo que más ocupa: ' + items.map(([f, b]) => `${f} ${Math.round(b / 1048576)} MB`).join(' · '));
+  } catch {}
+}
 
 // Abrir la base con reintentos: en un redeploy el contenedor viejo puede tardar unos segundos en soltar el volumen
 const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
