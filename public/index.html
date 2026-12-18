@@ -96,6 +96,9 @@ body.rail-open{--railw:220px}
 .tag{font-size:11px;padding:1px 7px;border-radius:6px;background:#eef1f4;color:var(--muted);flex:none;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .badge{background:var(--green);color:#fff;border-radius:999px;font-size:11px;font-weight:700;min-width:20px;height:20px;padding:0 6px;display:inline-grid;place-items:center;flex:none}
 .empty{padding:40px 24px;text-align:center;color:var(--muted)}
+.busq-head{padding:10px 16px 6px;font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);border-top:1px solid var(--line);background:var(--bg2,transparent)}
+.chat-prev mark{background:#fde68a;color:inherit;border-radius:3px;padding:0 1px}
+.busq-n{font-size:11px;color:var(--muted);white-space:nowrap}
 
 /* ---------- Conversación ---------- */
 #conv{display:flex;flex-direction:column;min-width:0;background:var(--chatbg)}
@@ -614,7 +617,7 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
         <button class="btn sm ghost hidden" id="visDerBtn" title="Derivar las visitas agendadas por el bot de este celular" aria-label="Derivar visitas agendadas">📅 Visitas</button>
         <button class="btn sm ghost" id="newChatBtn" title="Nuevo chat">+ Nuevo</button>
       </div>
-      <label class="search"><svg class="icon"><use href="#i-search"/></svg><input class="inp" id="search" placeholder="Buscar nombre o número"></label>
+      <label class="search"><svg class="icon"><use href="#i-search"/></svg><input class="inp" id="search" placeholder="Buscar nombre, número o palabra…" autocomplete="off" aria-label="Buscar chats por nombre, número o palabra de los mensajes"></label>
       <div class="filters">
         <button class="chip on" data-f="all">Todos</button>
         <button class="chip" data-f="unread">No leídos</button>
@@ -1356,7 +1359,7 @@ function renderRail() {
     </div>`;
   $('#rail').querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
     if (!S.me.admin) return;
-    S.current = b.dataset.s; renderRail(); loadChats();
+    S.current = b.dataset.s; S.busq = null; buscarPalabra(); renderRail(); loadChats();
     if (document.body.classList.contains('board-open')) openBoard();
     if (matchMedia('(max-width:860px)').matches) setRail(false);   // en el celular, al elegir se cierra
   });
@@ -1433,7 +1436,8 @@ function renderChats() {
     if (q && !(displayName(c).toLowerCase().includes(q) || numOf(c.jid).includes(q.replace(/\D/g, '') || '§'))) return false;
     return true;
   });
-  if (!list.length) {
+  const bq = busqActiva();
+  if (!list.length && !bq) {
     $('#chats').innerHTML = `<div class="empty">${S.sessions.length ? (S.chats.length ? 'No hay chats con ese filtro.' : 'Todavía no hay mensajes. Cuando llegue uno lo vas a ver acá.') : 'Conectá tu primer celular con el botón +'}</div>`;
     return;
   }
@@ -1453,7 +1457,7 @@ function renderChats() {
           ${c.unread ? `<span class="badge">${c.unread}</span>` : ''}
         </div>
       </div></div>`;
-  }).join('');
+  }).join('') + (bq ? htmlBusq(bq, multi) : '');
   $('#chats').querySelectorAll('.chat').forEach(el => {
     el.onclick = () => openChat(el.dataset.sid, el.dataset.jid);
     el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } };
@@ -1467,7 +1471,58 @@ function asigTag(c) {
   const txt = c.respondido_at ? '✓ Contactado · ' + (c.vendedor_nombre || '') : '→ ' + (c.vendedor_nombre || '');
   return `<span class="tag asig ${c.respondido_at ? '' : 'esperando'}" title="${c.respondido_at ? 'Contactado por ' + esc(c.vendedor_nombre || '') + ': ya le escribió al cliente' : 'Se le mandó el resumen a ' + esc(c.vendedor_nombre || '') + ', todavía no le escribió al cliente'}">${esc(txt)}</span>`;
 }
-$('#search').oninput = (e) => { S.search = e.target.value; renderChats(); };
+// ---------- Búsqueda por palabras dentro de los mensajes ----------
+const sinTilde = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+let busqTimer = null, busqSeq = 0;
+S.busq = null; // { q, res, cargando }
+function busqActiva() {
+  const q = S.search.trim();
+  if (q.length < 3 || /^[\d\s+()-]+$/.test(q) || !S.busq || S.busq.q !== q) return null;
+  return S.busq;
+}
+function buscarPalabra() {
+  clearTimeout(busqTimer);
+  const q = S.search.trim();
+  if (q.length < 3 || /^[\d\s+()-]+$/.test(q)) { S.busq = null; return; }
+  if (S.busq && S.busq.q === q && !S.busq.cargando) return;
+  S.busq = { q, res: S.busq?.q === q ? S.busq.res : [], cargando: true };
+  const seq = ++busqSeq;
+  busqTimer = setTimeout(async () => {
+    const res = await api('/api/buscar?q=' + encodeURIComponent(q) + (S.current !== 'all' ? '&session=' + S.current : '')).catch(() => []);
+    if (seq !== busqSeq) return;
+    S.busq = { q, res, cargando: false };
+    renderChats();
+  }, 350);
+}
+// Recorte del mensaje alrededor de la palabra, con la palabra resaltada (sin importar tildes ni mayúsculas)
+function recorteMarcado(texto, q) {
+  texto = String(texto || '').replace(/\s+/g, ' ');
+  let n = '', pos = [];
+  for (let i = 0; i < texto.length; i++) { const t = sinTilde(texto[i]); for (const ch of t) { n += ch; pos.push(i); } }
+  const k = n.indexOf(sinTilde(q).trim());
+  if (k < 0) return esc(texto.slice(0, 90));
+  const ini = pos[k], fin = pos[k + sinTilde(q).trim().length - 1] + 1;
+  const desde = Math.max(0, ini - 28), hasta = Math.min(texto.length, fin + 60);
+  return (desde ? '…' : '') + esc(texto.slice(desde, ini)) + '<mark>' + esc(texto.slice(ini, fin)) + '</mark>' + esc(texto.slice(fin, hasta)) + (hasta < texto.length ? '…' : '');
+}
+function htmlBusq(bq, multi) {
+  const head = `<div class="busq-head" aria-live="polite">${bq.cargando && !bq.res.length ? 'Buscando en los mensajes…' : `Mensajes con «${esc(bq.q)}» · ${bq.res.length >= 200 ? 'más de 200' : bq.res.length} chat${bq.res.length === 1 ? '' : 's'}`}</div>`;
+  if (!bq.res.length) return head + (bq.cargando ? '' : '<div class="empty" style="padding:16px">Ningún cliente escribió esa palabra.</div>');
+  return head + bq.res.map(c => {
+    const name = displayName(c);
+    return `<div class="chat" data-sid="${c.session_id}" data-jid="${esc(c.jid)}" data-busq="1" role="button" tabindex="0" aria-label="Abrir chat con ${esc(name)}">
+      <div class="av" style="background:${colorOf(c.jid)}">${esc(initials(name))}</div>
+      <div class="chat-main">
+        <div class="row"><span class="chat-name">${esc(name)}</span><span class="chat-time">${fmtTime(c.match_ts, true)}</span></div>
+        <div class="row" style="margin-top:3px">
+          <span class="chat-prev">${c.match_from_me ? '<b>Vos:</b> ' : ''}${recorteMarcado(c.match_text, bq.q)}</span>
+          ${c.veces > 1 ? `<span class="busq-n" title="Mensajes de este chat que la tienen">${c.veces} msjs</span>` : ''}
+          ${multi && c.session_name ? `<span class="tag">${esc(c.session_name)}</span>` : ''}
+        </div>
+      </div></div>`;
+  }).join('');
+}
+$('#search').oninput = (e) => { S.search = e.target.value; buscarPalabra(); renderChats(); };
 document.querySelectorAll('.chip').forEach(ch => ch.onclick = () => {
   document.querySelectorAll('.chip').forEach(x => x.classList.remove('on')); ch.classList.add('on'); S.filter = ch.dataset.f; renderChats();
 });
@@ -1481,7 +1536,7 @@ async function openChat(sid, jid) {
   setHash('chat=' + encodeURIComponent(sid + '|' + jid));
   stopAllAudio();
   if (rec.active) cancelRec();
-  const chat = S.chats.find(c => c.session_id === sid && c.jid === jid) || { session_id: sid, jid, name: null };
+  const chat = S.chats.find(c => c.session_id === sid && c.jid === jid) || S.busq?.res?.find(c => c.session_id === sid && c.jid === jid) || { session_id: sid, jid, name: null };
   S.active = chat; S.msgs = []; S.noMore = false;
   document.body.classList.add('in-chat');
   $('#conv-empty').classList.add('hidden'); $('#conv-wrap').classList.remove('hidden');

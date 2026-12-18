@@ -173,6 +173,23 @@ app.get('/api/chats', guard, (req, res) => {
   if (session_id && privado.esPrivado(session_id) && !privado.desbloqueado(req.user, session_id)) return res.json([]);
   res.json(q.listChats.all({ session_id, limit: Math.min(+req.query.limit || 300, 2000) }).filter(c => !privado.esPrivado(c.session_id) || privado.desbloqueado(req.user, c.session_id)));
 });
+// Buscar palabras dentro de los mensajes: un resultado por chat (el mensaje más reciente que la tiene)
+app.get('/api/buscar', guard, (req, res) => {
+  const palabra = String(req.query.q || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  if (palabra.length < 3) return res.json([]);
+  const session_id = req.user.admin ? (req.query.session || null) : req.user.sid;
+  if (session_id && privado.esPrivado(session_id) && !privado.desbloqueado(req.user, session_id)) return res.json([]);
+  const like = '%' + palabra.replace(/[\\%_]/g, '\\$&') + '%';
+  const filas = db.prepare(`SELECT m.session_id, m.jid, m.ts, m.text, m.from_me, COUNT(*) AS veces
+      FROM messages m
+      WHERE (@sid IS NULL OR m.session_id = @sid) AND m.text IS NOT NULL AND m.jid NOT LIKE '%@g.us'
+        AND m.jid != 'status@broadcast' AND norm(m.text) LIKE @like ESCAPE '\\'
+      GROUP BY m.session_id, m.jid HAVING m.ts = MAX(m.ts)
+      ORDER BY m.ts DESC LIMIT 200`).all({ sid: session_id, like });
+  const chats = new Map(q.listChats.all({ session_id, limit: 5000 }).map(c => [c.session_id + '|' + c.jid, c]));
+  res.json(filas.filter(f => !privado.esPrivado(f.session_id) || privado.desbloqueado(req.user, f.session_id))
+    .map(f => ({ ...(chats.get(f.session_id + '|' + f.jid) || { session_id: f.session_id, jid: f.jid }), match_ts: f.ts, match_text: f.text, match_from_me: f.from_me, veces: f.veces })));
+});
 app.get('/api/messages', guard, wrap(async (req, res) => {
   const { session, jid } = req.query;
   propio(req, session, jid);

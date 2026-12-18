@@ -129,6 +129,9 @@ try { db.exec('ALTER TABLE asignaciones ADD COLUMN externo INTEGER DEFAULT 0'); 
 try { db.exec('ALTER TABLE asignaciones ADD COLUMN resumen TEXT'); } catch {}
 try { db.exec('ALTER TABLE citas ADD COLUMN recordatorio INTEGER DEFAULT 0'); } catch {} // 0 pendiente, 1 enviado, -1 no corresponde
 
+// Texto sin tildes y en minúscula, para buscar palabras en los mensajes
+db.function('norm', { deterministic: true }, (t) => t == null ? null : String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+
 export const q = {
   listSessions: db.prepare('SELECT * FROM sessions ORDER BY created_at'),
   getSession: db.prepare('SELECT * FROM sessions WHERE id = ?'),
