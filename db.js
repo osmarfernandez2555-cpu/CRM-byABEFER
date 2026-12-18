@@ -8,8 +8,43 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(path.join(DATA_DIR, 'media'), { recursive: true });
 fs.mkdirSync(path.join(DATA_DIR, 'auth'), { recursive: true });
 
-const db = new Database(path.join(DATA_DIR, 'crm.db'));
-db.pragma('journal_mode = WAL');
+// Espacio libre del disco (volumen de Railway): si se llena, SQLite tira "disk I/O error"
+export function espacioDisco() {
+  try { const st = fs.statfsSync(DATA_DIR); return { libreMB: Math.round(st.bavail * st.bsize / 1048576), totalMB: Math.round(st.blocks * st.bsize / 1048576) }; }
+  catch { return null; }
+}
+const esp = espacioDisco();
+if (esp) console.log(`💾 Disco de datos: ${esp.libreMB} MB libres de ${esp.totalMB} MB`);
+if (esp && esp.libreMB < 200) console.log('⚠️ El disco de datos está casi lleno: agrandá el volumen en Railway o borrá archivos viejos de media.');
+
+// Abrir la base con reintentos: en un redeploy el contenedor viejo puede tardar unos segundos en soltar el volumen
+const dormir = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function abrirBase() {
+  const archivo = path.join(DATA_DIR, 'crm.db');
+  let ultimo;
+  for (let i = 1; i <= 6; i++) {
+    let d;
+    try {
+      d = new Database(archivo);
+      d.pragma('journal_mode = WAL');
+      return d;
+    } catch (e) {
+      ultimo = e;
+      try { d?.close(); } catch {}
+      console.log(`⚠️ No pude abrir la base (intento ${i}/6): ${e.message}`);
+      if (i === 5) {
+        // Último recurso: modo sin WAL (más lento pero no necesita el archivo -shm)
+        try { d = new Database(archivo); d.pragma('journal_mode = DELETE'); console.log('↩️ Base abierta en modo DELETE (sin WAL)'); return d; }
+        catch (e2) { ultimo = e2; try { d?.close(); } catch {} }
+      }
+      dormir(4000);
+    }
+  }
+  const e2 = espacioDisco();
+  console.log(`💥 No se pudo abrir la base. Disco: ${e2 ? e2.libreMB + ' MB libres de ' + e2.totalMB + ' MB' : 'sin dato'}`);
+  throw ultimo;
+}
+const db = abrirBase();
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS sessions (
