@@ -148,11 +148,13 @@ class WAManager extends EventEmitter {
   diagnostico(id) {
     const l = this.cortes?.get(id) || [], hora = Date.now() - 3600 * 1000;
     const u = l[l.length - 1] || null;
-    const nd = (this.noDescifrados?.get(id) || []).filter(t => t > hora);
+    // Solo cuentan los que siguen sin leerse después de 3 minutos (WhatsApp reintenta y muchos se recuperan solos)
+    const nd = (this.noDescifrados?.get(id) || []).filter(x => x.at > hora && Date.now() - x.at > 3 * 60 * 1000);
     const ok = (this.descifrados?.get(id) || []).filter(t => t > hora).length;
-    // Algunos mensajes sin poder leer son normales (otro dispositivo, reintentos): está dañada solo si son muchos
-    // y casi no entra nada legible
-    const danada = nd.length >= 5 && nd.length > ok;
+    const remitentes = new Set(nd.map(x => x.jid)).size;
+    // Algunos mensajes sin poder leer son normales (un contacto con la sesión rota, otro dispositivo): está dañada
+    // solo si son muchos, de varias personas distintas, y entra bastante menos legible que ilegible
+    const danada = nd.length >= 8 && remitentes >= 4 && nd.length > ok * 2;
     const raros = l.filter(c => c.at > hora && !CORTES_NORMALES.has(c.code));
     // Último mensaje que le entró (de cualquiera): si hace mucho y figura conectado, puede estar "sordo"
     const ultEnt = q.getSetting ? (db.prepare('SELECT MAX(ts) AS ts FROM messages WHERE session_id = ? AND from_me = 0').get(id)?.ts || 0) : 0;
@@ -423,11 +425,14 @@ class WAManager extends EventEmitter {
     const key = m.key || {};
     const rawJid = key.remoteJid;
     // Mensaje que llegó cifrado y no se pudo leer (stub CIPHERTEXT): señal de vinculación dañada
-    if (!m.message && m.messageStubType === 2 && !key.fromMe && live) {
+    // Se guarda id y remitente: si WhatsApp lo reenvía y después se lee bien (reintento), deja de contar
+    if (!m.message && m.messageStubType === 2 && !key.fromMe && live && rawJid && !rawJid.endsWith('@broadcast') && !rawJid.endsWith('@g.us') && !rawJid.endsWith('@newsletter')) {
       (this.noDescifrados ||= new Map());
-      const l = (this.noDescifrados.get(sid) || []).filter(t => Date.now() - t < 3600 * 1000);
-      l.push(Date.now()); this.noDescifrados.set(sid, l);
-      if (l.length === 5) { console.error(`🔐 ${q.getSession.get(sid)?.name || sid}: llegan mensajes que no se pueden leer (vinculación dañada): hay que volver a vincular`); this.emitState(sid); }
+      const l = (this.noDescifrados.get(sid) || []).filter(x => Date.now() - x.at < 3600 * 1000 && x.id !== key.id);
+      l.push({ id: key.id, jid: key.participant || rawJid, at: Date.now() }); this.noDescifrados.set(sid, l.slice(-300));
+    }
+    if (rawJid && m.message && key.id && this.noDescifrados?.get(sid)?.some(x => x.id === key.id)) {
+      this.noDescifrados.set(sid, this.noDescifrados.get(sid).filter(x => x.id !== key.id));   // el reintento llegó bien
     }
     if (!rawJid || !m.message) return;
     if (live && !key.fromMe && !rawJid.endsWith('@broadcast')) {

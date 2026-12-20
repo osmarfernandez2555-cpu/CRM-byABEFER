@@ -717,7 +717,7 @@ derivacion.eventos.on('asignacion', (d) => {
 derivacion.eventos.on('config', () => io.emit('derivacion', {}));
 
 // ---------- Alerta si se cae un celular donde viven los agentes (ARA / Laila) ----------
-// Si el celular queda desvinculado, con la vinculación dañada, "sordo" o más de 3 min sin conectar,
+// Si el celular queda desvinculado, "sordo", más de 10 min sin conectar o 15 min seguidos con la vinculación dañada,
 // le llega un WhatsApp al admin (desde otro celular que esté conectado). Una alerta cada 30 min por celular.
 const caidas = new Map();     // sid -> { desde, avisado }
 function esCelularDeAgente(sid) {
@@ -740,11 +740,12 @@ setInterval(() => {
     if (s.red || !esCelularDeAgente(s.id)) continue;
     const reg = caidas.get(s.id) || {};
     const mal = s.status === 'logged_out' ? 'WhatsApp desvinculó el celular: hay que escanear el QR de nuevo.'
-      : s.status !== 'open' ? (Date.now() - (reg.desde || Date.now()) > 3 * 60 * 1000 ? `Hace más de 3 minutos que no conecta (${s.ultimoCorte?.motivo || s.status}).` : null)
+      : s.status !== 'open' ? (Date.now() - (reg.desde || Date.now()) > 10 * 60 * 1000 ? `Hace más de 10 minutos que no conecta (${s.ultimoCorte?.motivo || s.status}).` : null)
       : s.sordo ? 'Figura conectado pero no le llegan los mensajes.'
-      : s.danada ? `Le llegan mensajes que no puede leer (${s.noDescifrados} en la última hora, contra ${s.legibles} que sí): la vinculación se dañó.` : null;
+      : s.danada ? (Date.now() - (reg.danadaDesde || Date.now()) > 15 * 60 * 1000 ? `Le llegan mensajes que no puede leer (${s.noDescifrados} en la última hora, contra ${s.legibles} que sí): la vinculación se dañó.` : null) : null;
     if (s.status !== 'open' && !reg.desde) caidas.set(s.id, { ...reg, desde: Date.now() });
-    if (s.status === 'open' && !s.sordo && !s.danada) { if (reg.desde || reg.avisado) caidas.delete(s.id); continue; }
+    if (s.status === 'open' && s.danada && !reg.danadaDesde) caidas.set(s.id, { ...reg, danadaDesde: Date.now() });
+    if (s.status === 'open' && !s.sordo && !s.danada) { if (reg.desde || reg.avisado || reg.danadaDesde) caidas.delete(s.id); continue; }
     if (mal) alertarCaida(s, mal);
   }
 }, 60 * 1000);
