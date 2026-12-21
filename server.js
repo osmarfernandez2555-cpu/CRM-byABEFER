@@ -11,6 +11,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import db, { q, DATA_DIR } from './db.js';
 import * as limpieza from './limpieza.js';
+import * as aprobaciones from './aprobaciones.js';
 import wa from './wa.js';
 import ara, { getSettings, saveSettings, DEFAULT_INSTRUCTIONS, DEFAULT_LAILA, DEFAULT_LOLO, DEFAULT_KNOWLEDGE, DEFAULT_SKILLS, startStockSync } from './ara.js';
 import * as stock from './stock.js';
@@ -191,6 +192,11 @@ app.get('/api/buscar', guard, (req, res) => {
   res.json(filas.filter(f => !privado.esPrivado(f.session_id) || privado.desbloqueado(req.user, f.session_id))
     .map(f => ({ ...(chats.get(f.session_id + '|' + f.jid) || { session_id: f.session_id, jid: f.jid }), match_ts: f.ts, match_text: f.text, match_from_me: f.from_me, veces: f.veces })));
 });
+// Cierres de venta que manda la web "Cierre de venta TUTU" para que Adrián los apruebe por WhatsApp
+app.post('/api/externo/cierre', wrap(async (req, res) => {
+  if (!aprobaciones.claveOk(req.get('x-arm-key'))) return res.status(401).json({ error: 'Clave inválida' });
+  res.json(await aprobaciones.recibir(req.body || {}));
+}));
 app.get('/api/messages', guard, wrap(async (req, res) => {
   const { session, jid } = req.query;
   propio(req, session, jid);
@@ -777,7 +783,8 @@ server.listen(PORT, () => {
   recontacto.startRecontacto(ara);
   kommoBot.startKommoBot();
   informe.startInforme();
-  limpieza.startLimpieza();   // borra fotos/audios de los chats con más de 30 días
+  limpieza.startLimpieza();
+  aprobaciones.startAprobaciones();   // cierres de venta: aviso a Abel/Adrián y 'ok' de Adrián   // borra fotos/audios de los chats con más de 30 días
   setTimeout(() => kommo.pasarVisitasLolo().catch(e => console.warn('📨 Kommo visitas Lolo:', e.message)), 60e3);   // informe diario a Adrián a las 23
   embudo.start({ getEtapas });
   { const c = credito.ruthinaConfig(getSettings()); console.log(c.listo ? `💳 Crédito: ARA califica clientes con Ruthina (${c.url})` : `💳 Crédito: ${c.key ? 'apagado en el panel' : 'falta RUTHINA_BOT_KEY'} — ARA no califica`); }
