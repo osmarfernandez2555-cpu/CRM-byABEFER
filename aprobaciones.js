@@ -3,7 +3,9 @@
 // 2) El ARM lo manda por WhatsApp a Abel y a Adrián desde el celular de los avisos (el del Vigilante).
 // 3) Cuando Adrián contesta "ok" (citando el cierre o no), el ARM avisa a los números de "aprobado".
 import crypto from 'crypto';
-import db, { q } from './db.js';
+import fs from 'fs';
+import path from 'path';
+import db, { q, DATA_DIR } from './db.js';
 import wa from './wa.js';
 import { sesionEmisora } from './vigilante.js';
 
@@ -12,6 +14,8 @@ const ENVIAR_A = () => (process.env.CIERRE_ENVIAR_A || '3704415138,3513454412').
 const APRUEBA = () => (process.env.CIERRE_APRUEBA || '3513454412').replace(/\D/g, '');
 const AVISAR_OK = () => (process.env.CIERRE_AVISAR_OK || '3704415138,3517452616').split(',').map(s => s.trim()).filter(Boolean);
 const OK = /^\s*(ok+|okey|okay|oka|ok\s*dale|dale\s*ok)\s*[.!👍✅]*\s*$|^\s*[👍✅]+\s*$/i;
+const DIR_PDF = () => path.join(DATA_DIR, 'cierres');
+const pdfDe = (id) => path.join(DIR_PDF(), id + '.pdf');
 const now = () => Math.floor(Date.now() / 1000);
 const dig = (s) => String(s || '').replace(/\D/g, '');
 const mismoNum = (a, b) => { a = dig(a); b = dig(b); return a && b && a.slice(-10) === b.slice(-10); };
@@ -61,6 +65,8 @@ export async function recibir({ id, resumen, pdf, archivo }) {
   const actualizado = !!prev;
   const texto = `🧾 *${actualizado ? 'CIERRE ACTUALIZADO' : 'NUEVO CIERRE DE VENTA'}*\n\n${resumen}\n\n👉 Adrián: respondé *ok* a este mensaje para aprobarlo.`;
   const buf = pdf ? Buffer.from(String(pdf), 'base64') : null;
+  // Se guarda el PDF para mandarlo después, cuando Adrián apruebe, a los que no lo recibieron
+  if (buf?.length) { try { fs.mkdirSync(DIR_PDF(), { recursive: true }); fs.writeFileSync(pdfDe(id), buf); fs.writeFileSync(pdfDe(id) + '.nombre', archivo || `Cierre ${id}.pdf`); } catch (e) { console.warn('🧾 No pude guardar el PDF:', e.message); } }
   const ids = [];
   for (const n of ENVIAR_A()) {
     const jid = await jidDe(ses.id, n);
@@ -112,8 +118,17 @@ async function onMessage({ message: m }) {
   const ses = sesiones.find(s => s.id === elegido.sesion && s.status === 'open') || sesionEmisora();
   if (!ses || ses.status !== 'open') return console.error('🧾 No hay celular conectado para avisar la aprobación');
   const texto = `✅ *Adrián dio el ok al siguiente cierre:*\n\n${elegido.resumen}`;
+  let pdf = null, nombre = `Cierre ${elegido.cierre_id}.pdf`;
+  try { pdf = fs.readFileSync(pdfDe(elegido.cierre_id)); nombre = fs.readFileSync(pdfDe(elegido.cierre_id) + '.nombre', 'utf8') || nombre; } catch {}
   for (const n of AVISAR_OK()) {
-    try { await wa.sendText(ses.id, await jidDe(ses.id, n), texto, { byBot: true }); }
+    try {
+      const jid = await jidDe(ses.id, n);
+      // El PDF va a los que no lo recibieron con el primer aviso (por ejemplo 3517452616)
+      if (pdf && !ENVIAR_A().some(x => mismoNum(x, n))) {
+        try { await wa.sendFile(ses.id, jid, pdf, 'application/pdf', nombre, undefined, { byBot: true }); } catch (e) { console.warn('🧾 No pude mandar el PDF a', n, e.message); }
+      }
+      await wa.sendText(ses.id, jid, texto, { byBot: true });
+    }
     catch (e) { console.error('🧾 No pude avisar la aprobación a', n, e.message); }
   }
 }

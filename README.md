@@ -152,4 +152,4 @@ Cada usuario (admin o vendedor) tiene su agenda: barra de celulares → **Tareas
 
 ## Aprobación de cierres de venta
 
-La web "Cierre de venta TUTU" manda cada cierre completo a `POST /api/externo/cierre` (header `x-arm-key` = `CIERRE_ARM_KEY`). El ARM lo envía (PDF + resumen) desde el celular de los avisos del Vigilante a 3704415138 y 3513454412. Cuando Adrián (3513454412) contesta **ok** (citando el cierre, o si no al último pendiente), se avisa a 3704415138 y 3517452616: "Adrián dio el ok al siguiente cierre". Números configurables con `CIERRE_ENVIAR_A`, `CIERRE_APRUEBA` y `CIERRE_AVISAR_OK`.
+La web "Cierre de venta TUTU" manda cada cierre completo a `POST /api/externo/cierre` (header `x-arm-key` = `CIERRE_ARM_KEY`). El ARM lo envía (PDF + resumen) desde el celular de los avisos del Vigilante a 3704415138 y 3513454412. Cuando Adrián (3513454412) contesta **ok** (citando el cierre, o si no al último pendiente), se avisa a 3704415138 y 3517452616: "Adrián dio el ok al siguiente cierre" (a 3517452616 también le llega el PDF). Números configurables con `CIERRE_ENVIAR_A`, `CIERRE_APRUEBA` y `CIERRE_AVISAR_OK`.
