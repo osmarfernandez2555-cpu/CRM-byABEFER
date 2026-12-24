@@ -666,7 +666,10 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
         // Groq gratis permite 10 audios por minuto: si se pasa (429) se espera lo que indica y se reintenta;
         // si igual no se puede, se transcribe con Gemini (que también entiende audio)
         let text = null, quien = prov.name, ultimoErr = null;
-        for (let intento = 1; intento <= 3 && text === null; intento++) {
+        // Si Groq ya agotó el cupo del día, no se lo llama hasta que se libere: se va directo a Gemini
+        const groqAgotado = this.groqAgotadoHasta && Date.now() < this.groqAgotadoHasta;
+        if (groqAgotado) ultimoErr = new Error(`${prov.name}: cupo diario agotado`);
+        for (let intento = 1; intento <= 3 && text === null && !groqAgotado; intento++) {
           const fd = new FormData();
           fd.append('file', new Blob([buf], { type: mime }), archivo);
           fd.append('model', prov.model);
@@ -678,6 +681,15 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
           const d = await res.json().catch(() => ({}));
           if (res.ok) { text = (d.text || '').trim(); break; }
           ultimoErr = new Error(`${prov.name} (${res.status}): ${d?.error?.message || 'error al transcribir'}`);
+          const msj = String(d?.error?.message || '');
+          if (res.status === 429 && /per day|RPD|ASPD/i.test(msj)) {
+            // Límite diario: esperar no sirve. Se marca hasta cuándo y se pasa a Gemini
+            const t = msj.match(/try again in\s*(?:(\d+)h)?\s*(?:(\d+)m)?\s*(?:([\d.]+)s)?/i) || [];
+            const ms = ((+t[1] || 0) * 3600 + (+t[2] || 0) * 60 + (+t[3] || 0)) * 1000 || 3600e3;
+            this.groqAgotadoHasta = Date.now() + ms;
+            console.log(`🎧 ${prov.name} llegó al límite diario de audios: uso Gemini por ${Math.ceil(ms / 60000)} min`);
+            break;
+          }
           if ((res.status !== 429 && res.status < 500) || intento === 3) break;
           const seg = Math.min(30, +(String(d?.error?.message || '').match(/try again in ([\d.]+)s/i) || [])[1] || 6 * intento);
           console.log(`🎧 ${prov.name} con límite por minuto: espero ${Math.ceil(seg)} s y reintento`);
@@ -712,9 +724,33 @@ ${ctx.derivado ? `IMPORTANTE (CLIENTE DERIVADO): ya le pasaste este cliente a un
   }
 
   // Respaldo para escuchar audios: Gemini con el audio adjunto
+  // Modelos de Gemini para escuchar audios: el configurado, el que funcionó la última vez y los Flash disponibles
+  // (Google da de baja modelos viejos, como gemini-2.5-flash, así que no se deja uno fijo)
+  async modelosAudioGemini() {
+    const ver = (id) => { const m = id.match(/^gemini-(\d+(?:\.\d+)?)/); return m ? +m[1] : 0; };
+    let flash = [];
+    try { flash = (await this.geminiModels()).map(m => m.id).filter(id => /^gemini-[\d.]+-flash(-lite)?$|^gemini-flash(-lite)?-latest$/.test(id)).sort((a, b) => ver(b) - ver(a) || (/lite/.test(b) - /lite/.test(a))); } catch {}
+    return [...new Set([process.env.GEMINI_AUDIO_MODEL, this.audioGeminiOk, ...flash, 'gemini-3.5-flash-lite', 'gemini-flash-latest'].filter(Boolean))];
+  }
+
   async transcribirConGemini(buf, mime) {
+    let ultimo;
+    for (const modelo of (await this.modelosAudioGemini()).slice(0, 5)) {
+      try {
+        const t = await this.transcribirConGeminiModelo(buf, mime, modelo);
+        if (this.audioGeminiOk !== modelo) { this.audioGeminiOk = modelo; console.log('🎧 Gemini escucha audios con', modelo); }
+        return t;
+      } catch (e) {
+        ultimo = e;
+        if (!/\((404|400|403)\)/.test(e.message)) throw e;   // modelo dado de baja o no habilitado: se prueba el siguiente
+        if (this.audioGeminiOk === modelo) this.audioGeminiOk = null;
+      }
+    }
+    throw ultimo || new Error('Gemini no tiene modelos para escuchar audios');
+  }
+
+  async transcribirConGeminiModelo(buf, mime, modelo) {
     const base = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta';
-    const modelo = process.env.GEMINI_AUDIO_MODEL || 'gemini-2.5-flash';
     const res = await fetch(`${base}/models/${modelo}:generateContent?key=${this.geminiKey()}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(60000),
       body: JSON.stringify({ contents: [{ role: 'user', parts: [
