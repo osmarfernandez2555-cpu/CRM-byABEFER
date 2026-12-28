@@ -166,6 +166,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS asignaciones (
 
 // Migraciones simples para bases creadas con la versión anterior
 try { db.exec('ALTER TABLE messages ADD COLUMN by_bot INTEGER DEFAULT 0'); } catch {}
+try { db.exec('ALTER TABLE messages ADD COLUMN enviado_por TEXT'); } catch {}   // quién lo mandó desde el panel (usuarios.js)
 try { db.exec('ALTER TABLE leads ADD COLUMN visita TEXT'); } catch {}   // visita acordada sin hora exacta (día y mañana/tarde)
 try { db.exec('ALTER TABLE chat_bot ADD COLUMN recordado INTEGER DEFAULT 0'); } catch {} // ya le recordó al cliente que lo derivó
 try { db.exec('ALTER TABLE asignaciones ADD COLUMN externo INTEGER DEFAULT 0'); } catch {}   // ya derivado por fuera (sin avisos)
@@ -231,7 +232,7 @@ export const q = {
   setMsgMedia: db.prepare('UPDATE messages SET media_file = ?, media_mime = ? WHERE session_id = ? AND id = ?'),
   setMsgStatus: db.prepare('UPDATE messages SET status = MAX(COALESCE(status, 0), ?) WHERE session_id = ? AND id = ?'),
   setMsgText: db.prepare('UPDATE messages SET text = ? WHERE session_id = ? AND id = ?'),
-  listMsgs: db.prepare(`SELECT m.session_id, m.id, m.jid, m.from_me, m.sender_name, m.ts, m.type, m.text, m.media_file, m.media_mime, m.file_name, m.seconds, m.ptt, m.status, m.by_bot,
+  listMsgs: db.prepare(`SELECT m.session_id, m.id, m.jid, m.from_me, m.sender_name, m.ts, m.type, m.text, m.media_file, m.media_mime, m.file_name, m.seconds, m.ptt, m.status, m.by_bot, m.enviado_por,
       f.estado AS market_estado, f.detalle AS market_detalle
     FROM messages m LEFT JOIN fotos_market f ON f.session_id = m.session_id AND f.msg_id = m.id
     WHERE m.session_id = ? AND m.jid = ? AND m.ts < ? ORDER BY m.ts DESC LIMIT ?`),

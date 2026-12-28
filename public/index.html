@@ -314,6 +314,7 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .dv-est{font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;background:#eef1f4;color:var(--muted)}
 .dv-est.on{background:var(--green-l);color:var(--green-d)}
 .dv-act{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
+.por{font-size:10.5px;font-weight:700;color:#4a5b6b;margin-right:2px}
 .bot-tag{font-size:10.5px;font-weight:700;color:#5b3fd6;margin-right:2px}
 .mkst{font-size:11.5px;margin-top:4px;color:var(--muted)}
 .mkst.ok{color:var(--green-d)}.mkst.bad{color:var(--red)}
@@ -595,10 +596,13 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
 <div id="login" class="hidden">
   <form id="loginForm">
     <h1>CRM WhatsApp</h1>
-    <p>Ingresá tu contraseña (vendedores: el nombre de su celular)</p>
-    <input class="inp" type="password" id="pass" placeholder="Contraseña" autocomplete="current-password" autofocus>
-    <div class="err" id="loginErr"></div>
-    <button class="btn" type="submit">Entrar</button>
+    <p id="loginTxt">Entrá con tu mail de la empresa y la misma clave de los accesos de TUTU.</p>
+    <a class="btn" id="loginMail" href="/entrar" style="justify-content:center;text-align:center;text-decoration:none">Entrar con mi mail</a>
+    <div class="err" id="loginErr" role="alert"></div>
+    <div id="loginAntes" class="hidden" style="display:grid;gap:10px">
+      <input class="inp" type="password" id="pass" placeholder="Contraseña de antes" aria-label="Contraseña de antes" autocomplete="current-password">
+      <button class="btn sec" type="submit">Entrar con la contraseña de antes</button>
+    </div>
   </form>
 </div>
 
@@ -867,6 +871,17 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
   </div>
 </div>
 
+<div class="modal hidden" id="usuModal">
+  <div class="box" style="width:min(680px,100%)">
+    <div class="box-head"><h3>Usuarios</h3><button type="button" class="c-btn" data-close aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="box-body" style="display:grid;gap:12px">
+      <p class="small" style="margin:0">Cada persona aparece acá después de entrar por primera vez con su mail. Elegí qué ve: el cambio vale enseguida.</p>
+      <div id="usuLista" style="display:grid;gap:8px"></div>
+      <h4 style="margin:6px 0 0">Últimos cambios</h4>
+      <div id="usuReg" class="small" style="display:grid;gap:4px;max-height:30vh;overflow:auto"></div>
+    </div>
+  </div>
+</div>
 <div class="modal hidden" id="visModal">
   <div class="box" style="width:min(680px,100%)">
     <div class="box-head"><h3 id="visTit">Derivar visitas agendadas</h3><button type="button" class="c-btn" data-close aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button></div>
@@ -1130,7 +1145,16 @@ const D = { enabled: true, slaMin: 15, vendedores: [], yo: null };   // derivaci
 const enVista = (c) => S.current === 'all' || S.current === c.session_id;
 
 // ================== Login ==================
-function showLogin() { $('#app').classList.add('hidden'); $('#login').classList.remove('hidden'); $('#pass').focus(); }
+function showLogin(me = {}) {
+  $('#app').classList.add('hidden'); $('#login').classList.remove('hidden');
+  const ir = location.hash.length > 1 ? '?ir=' + encodeURIComponent('/' + location.hash) : '';
+  $('#loginMail').href = '/entrar' + ir;
+  $('#loginAntes').classList.toggle('hidden', me.soloMail !== false);
+  if (me.sinCelular) {
+    $('#loginTxt').textContent = `${me.nombre || 'Tu usuario'}, todavía no tenés un celular asignado en el ARM. Pedile a un administrador que te lo asigne en ☰ → Usuarios.`;
+    $('#loginMail').textContent = 'Entrar con otro mail'; $('#loginMail').href = '/entrar?otro=1';
+  } else if (me.error) $('#loginErr').textContent = me.error;
+}
 $('#loginForm').onsubmit = async (e) => {
   e.preventDefault();
   try { await api('/api/login', { method: 'POST', body: { password: $('#pass').value } }); S.me = await api('/api/me'); $('#login').classList.add('hidden'); boot(); }
@@ -1144,9 +1168,9 @@ $('#railToggle').onclick = () => setRail(!document.body.classList.contains('rail
 $('#celActual').onclick = () => { if (S.me.admin) setRail(!document.body.classList.contains('rail-open')); };
 
 async function init() {
-  const me = await api('/api/me').catch(() => ({}));
+  const me = await api('/api/me').catch((e) => ({ error: e.message }));
   if (me.ok) S.me = me;
-  me.ok ? boot() : showLogin();
+  me.ok ? boot() : showLogin(me);
 }
 
 async function boot() {
@@ -1161,7 +1185,7 @@ async function boot() {
   renderRail();
   await loadChats();
   connectSocket();
-  if (!S.sessions.length && S.me.admin) openSessModal();
+  if (!S.sessions.length && S.me.config) openSessModal();
   contarTareas(); setInterval(contarTareas, 5 * 60 * 1000);
   const h = location.hash.slice(1);
   if (h === 'tareas') openTasks();
@@ -1247,6 +1271,11 @@ function connectSocket() {
     m.market_estado = estado; m.market_detalle = detalle;
     const el = document.querySelector(`[data-mid="${CSS.escape(id)}"]`);
     if (el) { el.querySelector('.mkst')?.remove(); el.querySelector('.meta').insertAdjacentHTML('beforebegin', mkHtml(m)); }
+  });
+  socket.on('enviadopor', ({ sessionId, id, nombre }) => {
+    const m = S.msgs.find(x => x.session_id === sessionId && x.id === id); if (!m || m.enviado_por) return;
+    m.enviado_por = nombre;
+    document.querySelector(`[data-mid="${CSS.escape(id)}"] .meta`)?.insertAdjacentHTML('afterbegin', `<span class="por">${esc(nombre.split(' ')[0])}</span> `);
   });
   socket.on('msgupdate', ({ sessionId, id, text }) => {
     const m = S.msgs.find(x => x.session_id === sessionId && x.id === id);
@@ -1344,18 +1373,19 @@ function renderRail() {
         </button>
         <span class="rail-name">${esc(s.name)}${sessSub(s) ? `<br><span style="font-weight:400;font-size:11px;color:#8fa1b2">${esc(sessSub(s))}</span>` : ''}</span>
       </div>`).join('')}
-    ${S.me.admin ? `<div class="rail-row" id="railAdd"><button class="rail-btn" title="Conectar celular">${icon('plus')}</button>Conectar celular</div>` : ''}
+    ${S.me.config ? `<div class="rail-row" id="railAdd"><button class="rail-btn" title="Conectar celular">${icon('plus')}</button>Conectar celular</div>` : ''}
     <div class="rail-bottom">
-      ${S.me.admin ? `<div class="rail-row" id="railAra"><button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>ARA y Laila ${S.ara.enabled ? '(prendidas)' : '(apagadas)'}</div>
+      ${S.me.config ? `<div class="rail-row" id="railAra"><button class="rail-btn ara ${S.ara.enabled ? 'on' : ''}" title="ARA (bot de IA)">ARA<span class="dot ${S.ara.enabled ? 'open' : ''}"></span></button>ARA y Laila ${S.ara.enabled ? '(prendidas)' : '(apagadas)'}</div>
       <div class="rail-row" id="railRc"><button class="rail-btn" title="Recontacto automático" aria-label="Recontacto">${icon('refresh')}</button>Recontacto</div>
       <div class="rail-row" id="railDeriv"><button class="rail-btn" title="Derivación de consultas a vendedores" aria-label="Derivación">${icon('route')}</button>Derivación</div>
       <div class="rail-row" id="railVig"><button class="rail-btn" title="Vigilante: clientes sin respuesta" aria-label="Vigilante">${icon('eye')}</button>Vigilante</div>
+      <div class="rail-row" id="railUsu"><button class="rail-btn" title="Usuarios: qué ve cada persona" aria-label="Usuarios">${icon('user')}</button>Usuarios</div>
       <div class="rail-row" id="railGear"><button class="rail-btn" title="Celulares">${icon('phone')}</button>Celulares</div>` : ''}
       ${!S.me.admin && D.yo ? `<div class="rail-row" id="railDisp" role="switch" aria-checked="${D.yo.disponible}" tabindex="0" title="Si lo apagás, no te llegan consultas nuevas por turno"><button class="rail-btn" tabindex="-1" aria-hidden="true">${icon('route')}<span class="dot ${D.yo.disponible ? 'open' : ''}"></span></button>${D.yo.disponible ? 'Recibo consultas' : 'No recibo consultas'}</div>` : ''}
       <div class="rail-row" id="railBoard"><button class="rail-btn" title="Embudo: conversaciones en columnas" aria-label="Embudo">${icon('board')}</button>Embudo</div>
       <div class="rail-row" id="railTasks"><button class="rail-btn" title="Tareas y calendario" aria-label="Tareas">${icon('cal')}</button>Tareas${T.pendHoy ? `<span class="cnt">${T.pendHoy}</span>` : ''}</div>
       ${S.me?.admin ? `<div class="rail-row" id="railReports"><button class="rail-btn" title="Informes" aria-label="Informes">📊</button>Informes</div>` : ''}
-      <div class="rail-row" id="railOut"><button class="rail-btn" title="Salir">${icon('out')}</button>Salir</div>
+      <div class="rail-row" id="railOut"><button class="rail-btn" title="Salir">${icon('out')}</button>Salir${S.me?.nombre ? ' · ' + esc(S.me.nombre.split(' ')[0]) : ''}</div>
     </div>`;
   $('#rail').querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
     if (!S.me.admin) return;
@@ -1366,7 +1396,8 @@ function renderRail() {
   $('#railTasks').onclick = () => { closeReports(); openTasks(); if (matchMedia('(max-width:860px)').matches) setRail(false); };
   if ($('#railReports')) $('#railReports').onclick = () => { openReports(); if (matchMedia('(max-width:860px)').matches) setRail(false); };
   $('#railBoard').onclick = () => { openBoard(); if (matchMedia('(max-width:860px)').matches) setRail(false); };
-  if (S.me.admin) {
+  if (S.me.config) {
+    $('#railUsu').onclick = openUsuarios;
     $('#railAdd').onclick = () => { openSessModal(); $('#addName').focus(); };
     $('#railGear').onclick = openSessModal;
     $('#railAra').onclick = () => openAra();
@@ -1632,7 +1663,7 @@ function msgHtml(m) {
   }
   return `<div class="msg ${m.from_me ? 'out' : 'in'}" data-mid="${esc(m.id)}">
     ${m.sender_name && !m.from_me ? `<div class="who" style="color:${colorOf(m.sender_name)}">${esc(m.sender_name)}</div>` : ''}
-    ${body}<div class="meta">${m.by_bot ? `<span class="bot-tag">${ic('bot', agenteNombre(m.session_id))}</span>` : ''}${fmtTime(m.ts)} ${ticks(m)}</div></div>`;
+    ${body}<div class="meta">${m.by_bot ? `<span class="bot-tag">${ic('bot', agenteNombre(m.session_id))}</span>` : m.from_me && m.enviado_por ? `<span class="por">${esc(m.enviado_por.split(' ')[0])}</span> ` : ''}${fmtTime(m.ts)} ${ticks(m)}</div></div>`;
 }
 function bindMsgs(root) {
   root.querySelectorAll('img.media:not(.sticker)').forEach(img => img.onclick = () => { $('#lightbox img').src = img.src; $('#lightbox').classList.remove('hidden'); });
@@ -1869,7 +1900,7 @@ function openSessModal() { $('#sessModal').classList.remove('hidden'); renderSes
 // Bloque "Redes sociales": conectar Instagram y Facebook con el login oficial de Meta
 async function renderRedes() {
   const box = $('#redesBox'); if (!box) return;
-  if (!S.me.admin) { box.hidden = true; return; }
+  if (!S.me.config) { box.hidden = true; return; }
   let m; try { m = await api('/api/meta'); } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
   box.innerHTML = `<b>${icon('ig')} ${icon('fb')} Redes sociales</b>
     <span class="small">Los mensajes privados y los comentarios de Instagram y de la página de Facebook entran acá como un celular más: ARA responde los privados, se derivan y van al embudo.</span>
@@ -2489,7 +2520,7 @@ function openBoard() {
   document.body.classList.add('board-open'); $('#board').classList.remove('hidden'); setHash('embudo');
   const cur = S.sessions.find(x => x.id === S.current);
   $('#bCel').textContent = cur ? '· ' + cur.name : (S.me.admin ? '· Todos los celulares' : '');
-  $('#bEditBtn').hidden = !S.me.admin; $('#bOrigEditBtn').hidden = !S.me.admin;
+  $('#bEditBtn').hidden = !S.me.config; $('#bOrigEditBtn').hidden = !S.me.config;
   renderOrigenFiltro();
   $('#bCols').innerHTML = '<div class="b-empty" style="margin:auto">Cargando…</div>';
   loadBoard().catch(e => toast('✗ ' + e.message));
@@ -2882,6 +2913,21 @@ function renderCol() {
 }
 
 // ---- Vigilante ----
+// ---- Usuarios: qué ve cada persona (los mails y las claves se manejan en los accesos de TUTU) ----
+const ACCIONES = [[/api\/send|api\/voice|api\/audio/, 'mandó un mensaje'], [/api\/tareas/, 'cambió una tarea'], [/api\/etapa/, 'movió una conversación'], [/derivacion|derivar/, 'cambió una derivación'], [/ara\/chat/, 'pausó o activó a ARA'], [/api\/sessions/, 'cambió un celular'], [/api\/usuarios/, 'cambió un usuario'], [/settings|vigilante|recontacto|kommo|informe|privado/, 'cambió la configuración']];
+async function openUsuarios() {
+  $('#usuModal').classList.remove('hidden');
+  const box = $('#usuLista'); box.innerHTML = '<span class="small">Cargando…</span>';
+  let r, reg; try { [r, reg] = await Promise.all([api('/api/usuarios'), api('/api/registro?limit=100')]); } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
+  const nom = (v) => ({ administra: 'Todo, con la configuración', todo: 'Todos los celulares', nada: 'Sin acceso' })[v] || 'Celular ' + (r.celulares.find(c => c.id === v)?.name || '');
+  box.innerHTML = r.personas.map(p => `<label class="field"><span><b>${esc(p.nombre)}</b> · ${esc(p.mail)}</span>${p.fijo ? '<span class="small">Administrador de los accesos: ve y configura todo</span>'
+    : `<select class="inp" data-usu="${esc(p.mail)}"><option value="">Automático (${esc(nom(p.elegido ? 'nada' : p.ve))})</option>${['todo', 'administra', ...r.celulares.map(c => c.id), 'nada'].map(v => `<option value="${esc(v)}" ${p.elegido === v ? 'selected' : ''}>${esc(nom(v))}</option>`).join('')}</select>`}</label>`).join('') || '<span class="small">Todavía no entró nadie con su mail.</span>';
+  box.querySelectorAll('[data-usu]').forEach(s => {
+    if (s.value) s.options[0].textContent = 'Automático, según su usuario';
+    s.onchange = async () => { try { await api('/api/usuarios/' + encodeURIComponent(s.dataset.usu), { method: 'PUT', body: { acceso: s.value } }); toast('✓ Guardado'); openUsuarios(); } catch (e) { toast('✗ ' + e.message); } };
+  });
+  $('#usuReg').innerHTML = reg.map(x => `<div>${new Date(x.ts * 1000).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · <b>${esc(x.nombre)}</b> ${esc((ACCIONES.find(([re]) => re.test(x.accion)) || [, 'hizo un cambio'])[1])}${x.session_id ? ' · ' + esc(r.celulares.find(c => c.id === x.session_id)?.name || '') : ''}</div>`).join('') || 'Todavía no hay cambios.';
+}
 async function openVig() {
   $('#vigModal').classList.remove('hidden');
   let v; try { v = await api('/api/vigilante'); } catch (e) { toast('✗ ' + e.message); return; }
@@ -2932,7 +2978,7 @@ $('#vigNow').onclick = async () => { try { await vigGuardar(); const r = await a
 $('#araPill').onclick = async () => {
   const a = $('#araPill').dataset.a, c = S.active;
   if (!a || !c) return;
-  if (a === 'open') return S.me.admin ? openAra() : toast('La configuración de ARA la maneja el administrador');
+  if (a === 'open') return S.me.config ? openAra() : toast('La configuración de ARA la maneja el administrador');
   try { const b = await api('/api/ara/chat', { method: 'POST', body: { session: c.session_id, jid: c.jid, action: a } }); Object.assign(c, b); renderPill(); renderChats(); }
   catch (e) { toast(e.message); }
 };

@@ -22,7 +22,7 @@ const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/, RE_HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const momento = (t) => Math.floor(Date.parse(`${t.fecha}T${t.hora || HORA_SIN_HORA}:00-03:00`) / 1000);
 
 export const creadorDe = (user) => user.admin ? 'admin' : user.sid;
-const nombreDe = (user) => user.admin ? 'Admin' : (q.getSession.get(user.sid)?.name || 'Vendedor');
+const nombreDe = (user) => user.nombre ? user.nombre : user.admin ? 'Admin' : (q.getSession.get(user.sid)?.name || 'Vendedor');
 
 const st = {
   lista: db.prepare(`SELECT * FROM tareas WHERE (@todos = 1 OR creador = @creador) AND fecha BETWEEN @desde AND @hasta ORDER BY fecha, COALESCE(NULLIF(hora,''),'99:99'), id`),
