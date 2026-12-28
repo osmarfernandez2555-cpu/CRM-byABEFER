@@ -106,9 +106,13 @@ export function montar({ app, soloConfig, cerrarSockets }) {
     }),
   }));
   app.put('/api/usuarios/:mail', soloConfig, (req, res) => {
-    const p = st.ver.get(req.params.mail), a = String(req.body?.acceso || '');
-    if (!p) return res.status(404).json({ error: 'Esa persona todavía no entró' });
+    const mail = String(req.params.mail).trim().toLowerCase(), a = String(req.body?.acceso || '');
+    let p = st.ver.get(mail);
     if (a && !['administra', 'todo', 'nada'].includes(a) && !q.getSession.get(a)) return res.status(400).json({ error: 'No existe ese celular' });
+    if (!p) {   // se puede dejar elegido antes de que entre por primera vez
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return res.status(400).json({ error: 'Escribí el mail completo' });
+      st.visto.run(mail, String(req.body?.nombre || mail.split('@')[0]).slice(0, 60), '{}', null); p = { mail };
+    }
     st.acceso.run(a || null, p.mail); cerrarSockets(p.mail);
     res.json({ ok: true });
   });

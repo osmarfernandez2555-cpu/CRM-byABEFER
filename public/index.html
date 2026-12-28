@@ -875,8 +875,9 @@ button:disabled,.btn:disabled{opacity:.55;cursor:not-allowed}
   <div class="box" style="width:min(680px,100%)">
     <div class="box-head"><h3>Usuarios</h3><button type="button" class="c-btn" data-close aria-label="Cerrar"><svg class="icon"><use href="#i-x"/></svg></button></div>
     <div class="box-body" style="display:grid;gap:12px">
-      <p class="small" style="margin:0">Cada persona aparece acá después de entrar por primera vez con su mail. Elegí qué ve: el cambio vale enseguida.</p>
+      <p class="small" style="margin:0">Elegí qué ve cada persona: el cambio vale enseguida. Quien todavía no entró se puede agregar abajo con su mail.</p>
       <div id="usuLista" style="display:grid;gap:8px"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><input class="inp" id="usuMail" type="email" placeholder="Mail de la empresa" aria-label="Mail de la persona a agregar" style="flex:1 1 220px"><button class="btn" id="usuAgregar">Agregar</button></div>
       <h4 style="margin:6px 0 0">Últimos cambios</h4>
       <div id="usuReg" class="small" style="display:grid;gap:4px;max-height:30vh;overflow:auto"></div>
     </div>
@@ -2920,12 +2921,13 @@ async function openUsuarios() {
   const box = $('#usuLista'); box.innerHTML = '<span class="small">Cargando…</span>';
   let r, reg; try { [r, reg] = await Promise.all([api('/api/usuarios'), api('/api/registro?limit=100')]); } catch (e) { box.innerHTML = `<span class="bad">${esc(e.message)}</span>`; return; }
   const nom = (v) => ({ administra: 'Todo, con la configuración', todo: 'Todos los celulares', nada: 'Sin acceso' })[v] || 'Celular ' + (r.celulares.find(c => c.id === v)?.name || '');
-  box.innerHTML = r.personas.map(p => `<label class="field"><span><b>${esc(p.nombre)}</b> · ${esc(p.mail)}</span>${p.fijo ? '<span class="small">Administrador de los accesos: ve y configura todo</span>'
+  box.innerHTML = r.personas.map(p => `<label class="field"><span><b>${esc(p.nombre)}</b> · ${esc(p.mail)}${p.visto ? '' : ' · todavía no entró'}</span>${p.fijo ? '<span class="small">Administrador de los accesos: ve y configura todo</span>'
     : `<select class="inp" data-usu="${esc(p.mail)}"><option value="">Automático (${esc(nom(p.elegido ? 'nada' : p.ve))})</option>${['todo', 'administra', ...r.celulares.map(c => c.id), 'nada'].map(v => `<option value="${esc(v)}" ${p.elegido === v ? 'selected' : ''}>${esc(nom(v))}</option>`).join('')}</select>`}</label>`).join('') || '<span class="small">Todavía no entró nadie con su mail.</span>';
   box.querySelectorAll('[data-usu]').forEach(s => {
     if (s.value) s.options[0].textContent = 'Automático, según su usuario';
     s.onchange = async () => { try { await api('/api/usuarios/' + encodeURIComponent(s.dataset.usu), { method: 'PUT', body: { acceso: s.value } }); toast('✓ Guardado'); openUsuarios(); } catch (e) { toast('✗ ' + e.message); } };
   });
+  $('#usuAgregar').onclick = async () => { try { await api('/api/usuarios/' + encodeURIComponent($('#usuMail').value.trim()), { method: 'PUT', body: { acceso: 'nada' } }); $('#usuMail').value = ''; toast('✓ Agregado: elegí qué celular ve'); openUsuarios(); } catch (e) { toast('✗ ' + e.message); } };
   $('#usuReg').innerHTML = reg.map(x => `<div>${new Date(x.ts * 1000).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · <b>${esc(x.nombre)}</b> ${esc((ACCIONES.find(([re]) => re.test(x.accion)) || [, 'hizo un cambio'])[1])}${x.session_id ? ' · ' + esc(r.celulares.find(c => c.id === x.session_id)?.name || '') : ''}</div>`).join('') || 'Todavía no hay cambios.';
 }
 async function openVig() {
