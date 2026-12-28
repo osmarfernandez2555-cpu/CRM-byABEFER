@@ -34,6 +34,7 @@ import * as privado from './privado.js';
 import * as informe from './informe.js';
 import * as informes from './informes.js';
 import { enviarA } from './vigilante.js';
+import * as usuarios from './usuarios.js';
 // Qué agente atiende cada celular (para mostrar "ARA" o "Laila" en el panel)
 const agentesPorCelular = () => Object.fromEntries(wa.list().map(x => [x.id, agenteDe(x.id)]));
 
@@ -54,7 +55,7 @@ function usuarioDe(token) {
   const esperado = firmar('panel|' + (sid || 'admin'));
   if (!crypto.timingSafeEqual(Buffer.from(m[2]), Buffer.from(esperado))) return null;
   if (sid && !q.getSession.get(sid)) return null;          // se borró el celular: chau acceso
-  return { admin: !sid, sid };
+  return { admin: !sid, config: !sid, sid };
 }
 const cookiesDe = (h) => Object.fromEntries((h || '').split(';').map(c => c.trim().split('=').map(decodeURIComponent)));
 
@@ -68,8 +69,17 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 
 app.use(express.json({ limit: '5mb', verify: (req, res, buf) => { if (req.originalUrl.startsWith('/webhooks/')) req.rawBody = buf; } }));
 app.use(cookieParser());
 
-const guard = (req, res, next) => {
-  req.user = usuarioDe(req.cookies?.crm_token);
+// Quién es: el que entró con su mail (usuarios.js) o, solo con SOLO_MAIL=0, la contraseña de antes
+async function identificar(cookies) {
+  const persona = await usuarios.personaDe(cookies);
+  if (persona) return { persona, user: usuarios.usuarioDePersona(persona) };
+  return { persona: null, user: usuarios.soloMail() ? null : usuarioDe(cookiesDe(cookies).crm_token) };
+}
+const guard = async (req, res, next) => {
+  let quien; try { quien = await identificar(req.headers.cookie); } catch (e) { return res.status(e.status || 500).json({ error: e.message }); }
+  if (quien.persona && !quien.user) return res.status(403).json({ error: 'Tu usuario todavía no tiene un celular asignado en el ARM', sinCelular: true });
+  req.user = quien.user;
+  if (req.user && req.method !== 'GET') res.on('finish', () => { if (res.statusCode < 400) usuarios.anotar(req); });
   if (req.user) req.user.dev = /^[a-f0-9]{32}$/.test(req.cookies?.crm_dev || '') ? req.cookies.crm_dev : null;   // navegador (para celulares protegidos)
   req.user ? next() : res.status(401).json({ error: 'No autorizado' });
 };
@@ -77,7 +87,9 @@ const guard = (req, res, next) => {
 const asegurarDispositivo = (req, res) => {
   if (!req.user.dev) { req.user.dev = crypto.randomBytes(16).toString('hex'); res.cookie('crm_dev', req.user.dev, { httpOnly: true, sameSite: 'lax', secure: req.secure || req.headers['x-forwarded-proto'] === 'https', maxAge: 365 * 86400e3 }); }
 };
-const soloAdmin = (req, res, next) => guard(req, res, () => req.user.admin ? next() : res.status(403).json({ error: 'Solo el administrador puede hacer esto' }));
+// soloAdmin: la configuración. veTodo: además, quien ve todos los celulares sin poder configurar
+const soloAdmin = (req, res, next) => guard(req, res, () => req.user.config ? next() : res.status(403).json({ error: 'Solo el administrador puede hacer esto' }));
+const veTodo = (req, res, next) => guard(req, res, () => req.user.admin ? next() : res.status(403).json({ error: 'Solo el administrador puede hacer esto' }));
 // El vendedor solo puede tocar su propio celular
 // (o un chat de otro celular que le derivaron a él: bandeja compartida)
 const propio = (req, sid, jid) => {
@@ -98,6 +110,7 @@ const wrap = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch(e => {
 
 // ---------- Login ----------
 app.post('/api/login', (req, res) => {
+  if (usuarios.soloMail()) return res.status(403).json({ error: 'Ahora se entra con el mail de la empresa' });
   const pw = String(req.body?.password || '');
   let token = null;
   if (pw === PASSWORD) token = tokenDe(null);
@@ -109,8 +122,12 @@ app.post('/api/login', (req, res) => {
   res.cookie('crm_token', token, { httpOnly: true, sameSite: 'lax', maxAge: 30 * 24 * 3600 * 1000, secure: req.secure || req.headers['x-forwarded-proto'] === 'https' });
   res.json({ ok: true });
 });
-app.post('/api/logout', (req, res) => { res.clearCookie('crm_token'); res.json({ ok: true }); });
-app.get('/api/me', (req, res) => { const u = usuarioDe(req.cookies?.crm_token); res.json({ ok: !!u, admin: !!u?.admin, session: u?.sid || null }); });
+app.post('/api/logout', (req, res) => { res.clearCookie('crm_token'); res.clearCookie('sesion'); res.json({ ok: true }); });
+app.get('/api/me', wrap(async (req, res) => {
+  const { persona, user: u } = await identificar(req.headers.cookie);
+  res.json({ ok: !!u, admin: !!u?.admin, config: !!u?.config, session: u?.sid || null, nombre: persona?.nombre || null, sinCelular: !!persona && !u, soloMail: usuarios.soloMail() });
+}));
+usuarios.montar({ app, soloConfig: soloAdmin, cerrarSockets: (mail) => io.in('m:' + mail).disconnectSockets(true) });
 
 // ---------- Celulares ----------
 app.get('/api/sessions', guard, (req, res) => res.json(wa.list().filter(x => req.user.admin || x.id === req.user.sid)
@@ -128,14 +145,14 @@ app.post('/api/privado/:sid/verificar', guard, wrap(async (req, res) => {
 }));
 app.post('/api/privado/:sid/bloquear', guard, wrap(async (req, res) => { privado.bloquear(req.user, req.params.sid); res.json({ ok: true }); }));
 // ---------- Sección Informes (solo admin) ----------
-app.get('/api/informes', soloAdmin, (req, res) => res.json(informes.rango(req.query.desde, req.query.hasta, { sid: String(req.query.session || '') })));
+app.get('/api/informes', veTodo, (req, res) => res.json(informes.rango(req.query.desde, req.query.hasta, { sid: String(req.query.session || '') })));
 app.get('/api/informes.csv', soloAdmin, (req, res) => {
   const r = informes.rango(req.query.desde, req.query.hasta, { sid: String(req.query.session || '') });
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="leads_${r.desde}_a_${r.hasta}.csv"`);
   res.send(informes.csv(r));
 });
-app.post('/api/informes/preguntar', soloAdmin, wrap(async (req, res) => {
+app.post('/api/informes/preguntar', veTodo, wrap(async (req, res) => {
   try { res.json(await informes.preguntar(ara, req.body?.pregunta, { desde: req.body?.desde, hasta: req.body?.hasta, sid: String(req.body?.session || '') })); }
   catch (e) { res.status(400).json({ error: e.message }); }
 }));
@@ -214,20 +231,26 @@ app.post('/api/new-chat', guard, wrap(async (req, res) => {
 }));
 
 // ---------- Enviar ----------
+// Deja en el mensaje quién lo mandó desde el panel y avisa a las pantallas abiertas
+function firmado(req, sid, enviado) {
+  const id = enviado?.id || enviado?.key?.id;
+  if (id && req.user.nombre) { enviado.enviado_por = req.user.nombre; usuarios.firmarMensaje(sid, id, req.user.nombre); emitir('enviadopor', { sessionId: sid, jid: req.body.jid, id, nombre: req.user.nombre }); }
+  return enviado;
+}
 app.post('/api/send/text', guard, wrap(async (req, res) => {
   const { session, jid, text } = req.body;
   propio(req, session, jid);
   if (!text?.trim()) throw new Error('Mensaje vacío');
-  res.json(await wa.sendText(session, jid, text));
+  res.json(firmado(req, session, await wa.sendText(session, jid, text)));
 }));
 app.post('/api/send/voice', guard, upload.single('audio'), wrap(async (req, res) => {
   if (!req.file) throw new Error('Falta el audio');
-  res.json(await wa.sendVoice(propio(req, req.body.session, req.body.jid), req.body.jid, req.file.buffer));
+  res.json(firmado(req, req.body.session, await wa.sendVoice(propio(req, req.body.session, req.body.jid), req.body.jid, req.file.buffer)));
 }));
 app.post('/api/send/file', guard, upload.single('file'), wrap(async (req, res) => {
   if (!req.file) throw new Error('Falta el archivo');
   const name = Buffer.from(req.file.originalname, 'latin1').toString('utf8');
-  res.json(await wa.sendFile(propio(req, req.body.session, req.body.jid), req.body.jid, req.file.buffer, req.file.mimetype || 'application/octet-stream', name, req.body.caption || undefined));
+  res.json(firmado(req, req.body.session, await wa.sendFile(propio(req, req.body.session, req.body.jid), req.body.jid, req.file.buffer, req.file.mimetype || 'application/octet-stream', name, req.body.caption || undefined)));
 }));
 
 // ---------- Media (descarga a demanda + soporte de adelantar/atrasar el audio) ----------
@@ -241,7 +264,7 @@ app.get('/media/:sid/:id', guard, wrap(async (req, res) => {
 // ---------- ARA (bot de IA) ----------
 app.get('/api/ara/settings', guard, (req, res) => {
   // El vendedor solo recibe lo que necesita el panel para mostrar si ARA atiende su chat (nada de instrucciones ni contrato)
-  if (!req.user.admin) { const st = getSettings(); return res.json({ enabled: st.enabled, sessions: st.sessions, testNumbers: st.testNumbers, resetNumbers: st.resetNumbers, agentes: agentesPorCelular(), limitado: true }); }
+  if (!req.user.config) { const st = getSettings(); return res.json({ enabled: st.enabled, sessions: st.sessions, testNumbers: st.testNumbers, resetNumbers: st.resetNumbers, agentes: agentesPorCelular(), limitado: true }); }
   res.json({
   ...getSettings(),
   status: { marketKey: !!String(process.env.MARKET_KEY || '').trim(), ruthinaKey: !!credito.ruthinaConfig(getSettings()).key, anthropic: !!process.env.ANTHROPIC_API_KEY, gemini: !!ara.geminiKey(), audio: ara.audioProvider()?.name || null, openai: !!ara.audioProvider(), audioError: ara.lastAudioError || null },
@@ -257,7 +280,7 @@ app.put('/api/ara/settings', soloAdmin, wrap(async (req, res) => {
 app.post('/api/ara/test', soloAdmin, wrap(async (req, res) => res.json(await ara.simulate(req.body?.conversation, { voz: !!req.body?.voz, agente: req.body?.agente }))));
 app.post('/api/ara/chat', guard, wrap(async (req, res) => res.json(ara.setChat(propio(req, req.body.session, req.body.jid), req.body.jid, req.body.action))));
 app.get('/api/ara/chat', guard, wrap(async (req, res) => res.json(q.getBot.get(propio(req, req.query.session, req.query.jid), req.query.jid) || { paused_until: 0, needs_human: 0 })));
-app.get('/api/ara/citas', soloAdmin, (req, res) => res.json(q.listCitas.all()));
+app.get('/api/ara/citas', veTodo, (req, res) => res.json(q.listCitas.all()));
 app.patch('/api/ara/citas/:id', soloAdmin, wrap(async (req, res) => {
   const estados = ['pendiente', 'confirmada', 'asistio', 'no_vino', 'cancelada'];
   if (!estados.includes(req.body?.estado)) throw new Error('Estado inválido');
@@ -265,7 +288,7 @@ app.patch('/api/ara/citas/:id', soloAdmin, wrap(async (req, res) => {
   io.emit('citas', {});
   res.json(q.getCita.get(req.params.id));
 }));
-app.get('/api/ara/stock', soloAdmin, (req, res) => {
+app.get('/api/ara/stock', veTodo, (req, res) => {
   const c = stock.getStock();
   res.json({ total: c.autos.length, updatedAt: c.updatedAt, error: c.error, errorAt: c.errorAt, source: c.source, autos: c.autos });
 });
@@ -301,10 +324,10 @@ app.post('/api/ara/contract', soloAdmin, upload.single('file'), wrap(async (req,
   res.json({ ok: true, chars: st.contract.length, name: st.contractName });
 }));
 // Derivar visitas agendadas (solo admin): lista de visitas próximas de un celular de agente y envío al celular elegido
-app.get('/api/visitas', guard, soloAdmin, (req, res) => {
+app.get('/api/visitas', veTodo, (req, res) => {
   res.json({ visitas: derivacion.visitasPendientes(String(req.query.session || '')), destinos: q.listSessions.all().map(s => ({ id: s.id, name: s.name, phone: s.phone || '' })) });
 });
-app.post('/api/visitas/derivar', guard, soloAdmin, wrap(async (req, res) => {
+app.post('/api/visitas/derivar', veTodo, wrap(async (req, res) => {
   const ids = (Array.isArray(req.body.ids) ? req.body.ids : []).map(Number).filter(Boolean);
   if (!ids.length) return res.status(400).json({ error: 'Elegí al menos una visita' });
   if (!req.body.destino) return res.status(400).json({ error: 'Elegí a qué celular derivarlas' });
@@ -438,8 +461,8 @@ app.post('/api/ruthina/auto-actual', guard, wrap(async (req, res) => {
   q.setAutoChat.run(session, jid, parseInt(stock_id), String(auto || ''), Date.now());
   res.json({ ok: true });
 }));
-app.get('/api/ara/creditos', soloAdmin, (req, res) => res.json(credito.creditos.todos.all()));
-app.get('/api/ara/leads', soloAdmin, (req, res) => res.json(q.listLeads.all()));
+app.get('/api/ara/creditos', veTodo, (req, res) => res.json(credito.creditos.todos.all()));
+app.get('/api/ara/leads', veTodo, (req, res) => res.json(q.listLeads.all()));
 
 // ---------- Embudo (columnas de conversaciones) ----------
 const COLORES_ETAPA = ['green', 'blue', 'violet', 'amber', 'red', 'gray', 'teal', 'rose'];
@@ -534,10 +557,10 @@ app.patch('/api/tareas/:id', guard, wrap(async (req, res) => {
 app.delete('/api/tareas/:id', guard, wrap(async (req, res) => res.json(tareas.borrar(req.user, req.params.id))));
 
 // ---------- Derivación de consultas (bandeja compartida + repartidor por turno) ----------
-const quienEs = (req) => req.user.admin ? 'admin' : (q.getSession.get(req.user.sid)?.name || 'vendedor');
+const quienEs = (req) => req.user.nombre ? req.user.nombre : req.user.admin ? 'admin' : (q.getSession.get(req.user.sid)?.name || 'vendedor');
 app.get('/api/derivacion', soloAdmin, (req, res) => res.json(derivacion.estado()));
 app.put('/api/derivacion', soloAdmin, wrap(async (req, res) => { derivacion.saveConfig(req.body || {}); res.json(derivacion.estado()); }));
-app.get('/api/derivacion/activas', soloAdmin, (req, res) => res.json(derivacion.activas(Math.min(+req.query.horas || 48, 720))));
+app.get('/api/derivacion/activas', veTodo, (req, res) => res.json(derivacion.activas(Math.min(+req.query.horas || 48, 720))));
 // Lo que necesita cualquier usuario: a quién se le puede derivar y si él mismo está recibiendo consultas
 app.get('/api/derivacion/opciones', guard, (req, res) => {
   const c = derivacion.getConfig(), yo = req.user.admin ? null : c.vendedores.find(v => v.sid === req.user.sid);
@@ -661,7 +684,7 @@ app.get('/api/vigilante', soloAdmin, (req, res) => {
   res.json({ ...c, emisora: em ? { id: em.id, name: em.name, phone: em.phone, status: em.status } : null, enHorario: vigilante.enHorario(c) });
 });
 app.put('/api/vigilante', soloAdmin, wrap(async (req, res) => res.json(vigilante.saveConfig(req.body || {}))));
-app.get('/api/vigilante/esperando', soloAdmin, (req, res) => res.json(vigilante.esperando().map(({ last_text, ...r }) => ({ ...r, last_text: String(last_text || '').slice(0, 140) }))));
+app.get('/api/vigilante/esperando', veTodo, (req, res) => res.json(vigilante.esperando().map(({ last_text, ...r }) => ({ ...r, last_text: String(last_text || '').slice(0, 140) }))));
 app.post('/api/vigilante/probar', soloAdmin, wrap(async (req, res) => res.json(await vigilante.probar())));
 app.get('/api/vigilante/celulares', soloAdmin, (req, res) => res.json(vigilante.ultimaRevisionCelulares() || {}));
 app.post('/api/vigilante/celulares', soloAdmin, wrap(async (req, res) => res.json(await vigilante.revisarCelulares({ forzar: true }) || {})));
@@ -672,9 +695,10 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // ---------- Tiempo real ----------
 // Cada conexión entra a una sala: "admin" (ve todo) o "s:<celular>" (el vendedor solo recibe lo de su celular)
-io.use((socket, next) => {
-  const u = usuarioDe(cookiesDe(socket.handshake.headers.cookie).crm_token);
+io.use(async (socket, next) => {
+  let u = null; try { u = (await identificar(socket.handshake.headers.cookie)).user; } catch {}
   if (!u) return next(new Error('No autorizado'));
+  if (u.mail) socket.join('m:' + u.mail);
   socket.join(u.admin ? 'admin' : 's:' + u.sid);
   const dev = cookiesDe(socket.handshake.headers.cookie).crm_dev;
   socket.data.user = { ...u, dev: /^[a-f0-9]{32}$/.test(dev || '') ? dev : null };
