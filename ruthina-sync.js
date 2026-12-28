@@ -21,6 +21,11 @@ const ruthinaUrl = () => {
   let s = {}; try { s = JSON.parse(q.getSetting.get('ara')?.value || '{}'); } catch {}
   return String(process.env.RUTHINA_URL || s.ruthinaUrl || 'https://compara-conejo-production.up.railway.app').replace(/\/+$/, '');
 };
+// Ruthina pide clave en todas sus rutas de datos: vale cualquiera de las dos que ya comparten las dos webs.
+const conClave = (h = {}) => {
+  const bot = String(process.env.RUTHINA_BOT_KEY || '').trim().replace(/^["']|["']$/g, ''), market = String(process.env.MARKET_KEY || '').trim();
+  return { ...h, ...(bot ? { 'x-api-key': bot } : {}), ...(market ? { 'x-market-key': market } : {}) };
+};
 // Teléfono como lo guardan los bots viejos: solo dígitos, sin el 54 del país
 export const telDe = (jid) => String(jid || '').split('@')[0].split(':')[0].replace(/\D/g, '').replace(/^54/, '');
 const telValido = (t) => t.length >= 9 && t.length <= 13;
@@ -107,7 +112,7 @@ export async function cargarAutoAStock({ stockId, tel, nombre, marca, modelo, ve
     // Sin MARKET_KEY queda el método viejo (/api/stock), que junta los autos de igual marca, modelo y año.
     const r = key
       ? await fetch(ruthinaUrl() + '/api/market/auto-wa', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-market-key': key }, body: JSON.stringify({ ...body, stock_id: stockId || null }), signal: AbortSignal.timeout(30000) })
-      : await fetch(ruthinaUrl() + '/api/stock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+      : await fetch(ruthinaUrl() + '/api/stock', { method: 'POST', headers: conClave({ 'Content-Type': 'application/json' }), body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
     const d = await r.json().catch(() => ({}));
     if (d.ok) { console.log(`[Ruthina] Auto de ${tel} cargado al stock (${d.accion}${d.id ? ' #' + d.id : ''}): ${body.marca} ${body.modelo}`); return { ok: true, accion: d.accion, id: d.id || null }; }
     console.error('[Ruthina] Error al cargar el auto:', d.error || r.status);
@@ -155,7 +160,7 @@ export function datosCompletos(sid, jid) {
 async function ponerObservaciones(id, lineas, visita = '') {
   if (!id) return;
   try {
-    await fetch(`${ruthinaUrl()}/api/clientes/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ obs_ara: (lineas || []).join('\n'), visita_ara: visita }), signal: AbortSignal.timeout(30000) });
+    await fetch(`${ruthinaUrl()}/api/clientes/${id}`, { method: 'PATCH', headers: conClave({ 'Content-Type': 'application/json' }), body: JSON.stringify({ obs_ara: (lineas || []).join('\n'), visita_ara: visita }), signal: AbortSignal.timeout(30000) });
   } catch (e) { console.error('[Ruthina] No se pudieron poner las observaciones:', e.message); }
 }
 
@@ -200,7 +205,7 @@ export async function enviarClienteCompra(sid, jid, d, nombreWa) {
   try {
     const previo = db.prepare('SELECT ruthina_id FROM ruthina_envios WHERE session_id=? AND jid=? AND tipo=?').get(sid, jid, 'compra');
     if (previo?.ruthina_id) {
-      const pr = await fetch(`${ruthinaUrl()}/api/clientes/${previo.ruthina_id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+      const pr = await fetch(`${ruthinaUrl()}/api/clientes/${previo.ruthina_id}`, { method: 'PATCH', headers: conClave({ 'Content-Type': 'application/json' }), body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
       const pd = await pr.json().catch(() => ({}));
       if (pr.ok && pd.updated !== 0) {
         db.prepare('UPDATE ruthina_envios SET updated_at=? WHERE session_id=? AND jid=? AND tipo=?').run(Date.now(), sid, jid, 'compra');
@@ -208,7 +213,7 @@ export async function enviarClienteCompra(sid, jid, d, nombreWa) {
         return true;
       }
     }
-    const r = await fetch(ruthinaUrl() + '/api/clientes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+    const r = await fetch(ruthinaUrl() + '/api/clientes', { method: 'POST', headers: conClave({ 'Content-Type': 'application/json' }), body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
     const dd = await r.json().catch(() => ({}));
     if (!r.ok) { console.error('[Ruthina] Error al cargar el cliente:', dd.error || r.status); return false; }
     db.prepare(`INSERT INTO ruthina_envios (session_id, jid, tipo, ruthina_id, updated_at) VALUES (?,?,?,?,?)
@@ -257,7 +262,7 @@ setInterval(barridoLeads, 10 * 60 * 1000);
 export async function autoEnRuthina(jid) {
   const t = telDe(jid).slice(-10);
   try {
-    const r = await fetch(ruthinaUrl() + '/api/stock', { signal: AbortSignal.timeout(20000) });
+    const r = await fetch(ruthinaUrl() + '/api/stock', { headers: conClave(), signal: AbortSignal.timeout(20000) });
     const rows = await r.json();
     if (!Array.isArray(rows)) return null;
     const a = rows.find(x => String(x.telefono || '').replace(/\D/g, '').slice(-10) === t && !/vendid|baja/i.test(x.estado || ''));
