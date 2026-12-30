@@ -625,7 +625,7 @@ app.post('/api/meta/privado', guard, wrap(async (req, res) => {
 
 // ---------- Link de la conversación (solo lectura, para el vendedor / Kommo) ----------
 // ---------- Avisos de otras apps de Abel (por ejemplo Consulta Créditos: "Bancor pide el captcha en la PC robot") ----------
-// POST /api/externo/aviso con el encabezado x-aviso-key = variable AVISO_KEY · cuerpo { texto, numeros? }
+// POST /api/externo/aviso con el encabezado x-aviso-key = variable AVISO_KEY · cuerpo { texto, numeros?, pdf? (base64), archivo? (nombre) }
 // Sale desde el celular que manda los avisos del Vigilante; si no se pasan números, va al destino del Vigilante.
 app.post('/api/externo/aviso', wrap(async (req, res) => {
   const clave = String(process.env.AVISO_KEY || '').trim();
@@ -636,7 +636,13 @@ app.post('/api/externo/aviso', wrap(async (req, res) => {
   if (!texto) return res.status(400).json({ error: 'Falta el texto' });
   const numeros = String(req.body?.numeros || vigilante.getConfig().destino || '').split(/[,\s]+/).map(n => n.replace(/\D/g, '')).filter(n => n.length >= 10);
   if (!numeros.length) return res.status(400).json({ error: 'No hay número de destino (pasalo en "numeros" o configuralo en el Vigilante)' });
-  res.json(await enviarA(numeros, texto));
+  let adjunto = null;
+  if (req.body?.pdf) {
+    const buf = Buffer.from(String(req.body.pdf), 'base64');
+    if (buf.subarray(0, 5).toString('latin1') !== '%PDF-') return res.status(400).json({ error: 'El archivo no es un PDF' });
+    adjunto = { buf, mime: 'application/pdf', nombre: String(req.body.archivo || 'Archivo.pdf').replace(/[\\/:*?"<>|\r\n]/g, '').slice(0, 120) || 'Archivo.pdf' };
+  }
+  res.json(await enviarA(numeros, texto, adjunto));
 }));
 
 app.get('/c/:token', (req, res) => { const h = conversacion.pagina(req.params.token); if (!h) return res.status(404).send('Este link venció o no existe.'); res.set('X-Robots-Tag', 'noindex').type('html').send(h); });
