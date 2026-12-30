@@ -112,21 +112,27 @@ function destinos(c) {
 }
 
 // Mandar un WhatsApp desde el celular del Vigilante a uno o varios números (lo usan también las Tareas)
-export async function enviarA(numeros, texto) {
-  return enviar(texto, { ...getConfig(), destino: Array.isArray(numeros) ? numeros.join(',') : numeros });
+// archivo (opcional): { buf, nombre, mime } sale después del texto. Si falla, el texto ya salió: se informa en "archivo: false" y no se corta
+export async function enviarA(numeros, texto, archivo = null) {
+  return enviar(texto, { ...getConfig(), destino: Array.isArray(numeros) ? numeros.join(',') : numeros }, archivo);
 }
-async function enviar(texto, c) {
+async function enviar(texto, c, archivo = null) {
   const ses = sesionEmisora(c);
   if (!ses) throw new Error('No encuentro el celular que manda los avisos (EX ARA). Elegilo en la configuración del Vigilante.');
   if (ses.status !== 'open') throw new Error(`El celular ${ses.name} no está conectado`);
   const ds = destinos(c);
   if (!ds.length) throw new Error('Falta el número al que hay que avisar');
+  let conArchivo = true;
   for (const n of ds) {
     let jid = n + '@s.whatsapp.net';
     try { jid = await wa.checkNumber(ses.id, n); } catch {}
     await wa.sendText(ses.id, jid, texto, { byBot: true });
+    if (archivo) {
+      try { await wa.sendFile(ses.id, jid, archivo.buf, archivo.mime, archivo.nombre, undefined, { byBot: true }); }
+      catch (e) { conArchivo = false; console.warn('📎 No pude mandar el archivo del aviso:', e.message); }
+    }
   }
-  return { desde: ses.name, a: ds };
+  return { desde: ses.name, a: ds, ...(archivo ? { archivo: conArchivo } : {}) };
 }
 
 let corriendo = false;
