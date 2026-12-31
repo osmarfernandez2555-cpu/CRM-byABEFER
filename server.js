@@ -12,6 +12,7 @@ import { fileURLToPath } from 'url';
 import db, { q, DATA_DIR } from './db.js';
 import * as limpieza from './limpieza.js';
 import * as aprobaciones from './aprobaciones.js';
+import { crearPapeles } from './papeles.js';
 import wa from './wa.js';
 import ara, { getSettings, saveSettings, DEFAULT_INSTRUCTIONS, DEFAULT_LAILA, DEFAULT_LOLO, DEFAULT_KNOWLEDGE, DEFAULT_SKILLS, startStockSync } from './ara.js';
 import * as stock from './stock.js';
@@ -659,6 +660,10 @@ app.post('/kommo/bot/:linea/:secreto', express.urlencoded({ extended: true, limi
 app.get('/api/kommo/bot', soloAdmin, (req, res) => res.json(kommoBot.estado()));
 app.put('/api/kommo/bot', soloAdmin, wrap(async (req, res) => { kommoBot.saveConfig(req.body || {}); res.json(kommoBot.estado()); }));
 
+// Papeles por WhatsApp (papeles.js): el panel viene a buscar el mensaje con un código de un solo uso
+const papeles = crearPapeles({ wa, sesionEmisora: vigilante.sesionEmisora, panel: process.env.PANEL_URL });
+app.get('/api/externo/papel/:codigo', (req, res) => { const m = papeles.entregar(req.params.codigo); res.set('cache-control', 'no-store'); m ? res.json(m) : res.status(404).json({ error: 'Código vencido' }); });
+
 // ---------- Kommo: aviso de derivación (ClikData) ----------
 app.get('/api/kommo', soloAdmin, (req, res) => res.json(kommo.estado()));
 // Mandar el aviso a mano desde un chat (por si el bot no lo mandó)
@@ -788,8 +793,12 @@ setInterval(() => {
 // Una persona le contestó a un cliente derivado: la consulta quedó atendida (frena la reasignación)
 wa.on('message', ({ message }) => { if (message?.from_me && !message.by_bot) derivacion.marcarRespuesta(message.session_id, message.jid); });
 // Origen automático: anuncio de Facebook/Instagram o palabras clave en los primeros mensajes del cliente
-wa.on('message', ({ message }) => { if (message && !message.from_me) origenes.detectar(message); });
-wa.on('message', (data) => { try { ara.onMessage(data); } catch (e) { console.error('ARA onMessage', e); } });
+const alBot = (data) => {
+  if (data.message && !data.message.from_me) origenes.detectar(data.message);
+  try { ara.onMessage(data); } catch (e) { console.error('ARA onMessage', e); }
+};
+// Papeles de los autos que mandan los teléfonos autorizados al celular de los avisos: los atiende la web de documentación, no los bots
+wa.on('message', (data) => { const p = papeles.atiende(data.message); if (p) p.then(si => { if (!si) alBot(data); }).catch(e => console.error('📄 Papeles:', e.message)); else alBot(data); });
 
 server.listen(PORT, () => {
   console.log(`CRM WhatsApp en http://localhost:${PORT}  (datos en ${DATA_DIR})`);

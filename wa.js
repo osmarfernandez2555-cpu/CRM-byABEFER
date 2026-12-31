@@ -524,6 +524,12 @@ class WAManager extends EventEmitter {
     return p;
   }
 
+  // Los bytes de una foto o un PDF que llegó
+  async leerArchivo(sid, msgId) {
+    const row = await this.downloadMedia(sid, msgId);
+    return fs.promises.readFile(path.join(DATA_DIR, 'media', row.media_file));
+  }
+
   async storeMedia(sid, row, buf) {
     let out = buf, mime = (row.media_mime || 'application/octet-stream').split(';')[0];
     if (row.type === 'audio') {
