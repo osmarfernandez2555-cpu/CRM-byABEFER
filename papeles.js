@@ -13,12 +13,12 @@ export function crearPapeles({ wa, sesionEmisora, panel, esperaMs = 8000 }) {
   const pendientes = new Map(), autorizados = new Map(), colas = new Map();
   const URL_PANEL = String(panel || 'https://tutu-appshet-production.up.railway.app').replace(/\/+$/, '');
 
-  // El panel busca el mensaje una sola vez
+  // El panel busca el mensaje una sola vez. La consulta corta a los 8 s: si el panel no anda, los bots no pueden quedar esperando.
   const entregar = (codigo) => { const p = pendientes.get(codigo); pendientes.delete(codigo); return p || null; };
   async function mandar(mensaje) {
     const codigo = crypto.randomBytes(32).toString('hex'); pendientes.set(codigo, mensaje);
     try {
-      const r = await fetch(URL_PANEL + '/api/documentacion/whatsapp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ codigo }), signal: AbortSignal.timeout(180000) });
+      const r = await fetch(URL_PANEL + '/api/documentacion/whatsapp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ codigo }), signal: AbortSignal.timeout(mensaje.consulta ? 8000 : 180000) });
       if (!r.ok) throw new Error('El panel contestó ' + r.status);
       return await r.json();
     } finally { pendientes.delete(codigo); }
