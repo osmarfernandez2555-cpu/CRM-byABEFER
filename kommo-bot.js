@@ -175,7 +175,7 @@ async function enviar(sid, jid) {
   let ok = 0, err = null;
   for (let intento = 1; intento <= 2 && !ok; intento++) {
     try {
-      const r = await fetch(p.returnUrl, { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN(), 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { message } }), signal: AbortSignal.timeout(20000) });
+      const r = await fetch(p.returnUrl, { method: 'POST', headers: { ...(esDeKommo(p.returnUrl) ? { Authorization: 'Bearer ' + TOKEN() } : {}), 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { message } }), signal: AbortSignal.timeout(20000) });
       if (!r.ok) { err = new Error('Kommo respondió ' + r.status + ' ' + (await r.text().catch(() => '')).slice(0, 200)); if (r.status < 500) break; }
       else ok = 1;
     } catch (e) { err = e; }
@@ -231,6 +231,8 @@ function unirLid(sid, lid, pn) {
     wa.emit('refresh', { sessionId: sid });
   } catch (e) { console.warn('🤝 Kommo: no pude unir el chat @lid:', e.message); }
 }
+// El token de Kommo viaja solo a Kommo: se mira el dominio real, no si la dirección contiene la palabra.
+function esDeKommo(u) { try { const x = new URL(u); return x.protocol === 'https:' && /(^|\.)(kommo\.com|amocrm\.(com|ru))$/i.test(x.hostname); } catch { return false; } }
 function urlsDe(o, out = []) {
   for (const [kk, v] of Object.entries(o || {})) {
     if (kk === 'return_url' || kk === 'token') continue;
@@ -249,7 +251,7 @@ async function mediaDelMensaje(sid, jid, body, leadId) {
   // a) Link del archivo en el llamado de Kommo
   for (const url of urlsDe(body)) {
     try {
-      const r = await fetch(url, { headers: url.includes('kommo.com') ? { Authorization: 'Bearer ' + TOKEN() } : {}, signal: AbortSignal.timeout(30000) });
+      const r = await fetch(url, { headers: esDeKommo(url) ? { Authorization: 'Bearer ' + TOKEN() } : {}, signal: AbortSignal.timeout(30000) });
       if (!r.ok) continue;
       const mime = (r.headers.get('content-type') || '').split(';')[0] || 'application/octet-stream';
       if (/json|html/.test(mime)) continue;

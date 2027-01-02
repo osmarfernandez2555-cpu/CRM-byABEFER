@@ -41,7 +41,7 @@ const agentesPorCelular = () => Object.fromEntries(wa.list().map(x => [x.id, age
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
-const PASSWORD = process.env.PANEL_PASSWORD || 'cambiar123';
+const PASSWORD = process.env.PANEL_PASSWORD || crypto.randomBytes(24).toString('hex');   // sin la variable, nadie entra con contraseña
 const SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update('crm-wa|' + PASSWORD).digest('hex');
 // Usuarios del panel:
 //  - Admin: contraseña PANEL_PASSWORD (variable de Railway) -> ve todos los celulares y la configuración de ARA.
@@ -69,6 +69,14 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 64 
 // Los avisos de Meta se firman sobre el cuerpo crudo: se guarda para verificar la firma
 app.use(express.json({ limit: '5mb', verify: (req, res, buf) => { if (req.originalUrl.startsWith('/webhooks/')) req.rawBody = buf; } }));
 app.use(cookieParser());
+app.use((req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'same-origin'); next(); });
+// El tipo de un archivo lo dice quien lo mandó por WhatsApp. Se abren en pantalla solo fotos, audios y videos; el resto (HTML, SVG, etc.) siempre se descarga.
+const tipoSeguro = (res, mime, pred = 'application/octet-stream') => {
+  const m = String(mime || pred).split(';')[0].trim().toLowerCase();
+  const seguro = /^(image\/(jpeg|png|webp|gif|heic|heif|bmp)|audio\/[\w.+-]+|video\/[\w.+-]+|application\/pdf)$/.test(m);
+  res.type(seguro ? m : 'application/octet-stream'); if (!seguro) res.attachment();
+  return res;
+};
 
 // Quién es: el que entró con su mail (usuarios.js) o, solo con SOLO_MAIL=0, la contraseña de antes
 async function identificar(cookies) {
@@ -257,7 +265,7 @@ app.post('/api/send/file', guard, upload.single('file'), wrap(async (req, res) =
 // ---------- Media (descarga a demanda + soporte de adelantar/atrasar el audio) ----------
 app.get('/media/:sid/:id', guard, wrap(async (req, res) => {
   const row = await wa.downloadMedia(propio(req, req.params.sid, jidDeMsg(req.params.sid, req.params.id)), req.params.id);
-  res.type(row.media_mime || 'application/octet-stream');
+  tipoSeguro(res, row.media_mime);
   if (req.query.dl) res.attachment(row.file_name || path.basename(row.media_file));
   res.sendFile(path.join(DATA_DIR, 'media', row.media_file), { maxAge: '7d' });
 }));
@@ -647,7 +655,7 @@ app.post('/api/externo/aviso', wrap(async (req, res) => {
 }));
 
 app.get('/c/:token', (req, res) => { const h = conversacion.pagina(req.params.token); if (!h) return res.status(404).send('Este link venció o no existe.'); res.set('X-Robots-Tag', 'noindex').type('html').send(h); });
-app.get('/c/:token/m/:id', (req, res) => { const m = conversacion.mediaDe(req.params.token, req.params.id); if (!m) return res.sendStatus(404); res.type(m.mime || 'image/jpeg').sendFile(m.path); });
+app.get('/c/:token/m/:id', (req, res) => { const m = conversacion.mediaDe(req.params.token, req.params.id); if (!m) return res.sendStatus(404); tipoSeguro(res, m.mime, 'image/jpeg').sendFile(m.path); });
 
 // ---------- Kommo: ARA y Laila como bot externo (Salesbot de ClikData) ----------
 // El Salesbot manda form-urlencoded; contestamos 200 al toque y la respuesta va después por return_url
@@ -684,7 +692,7 @@ app.delete('/api/recontacto/media/:id', soloAdmin, (req, res) => res.json({ ok: 
 app.get('/api/recontacto/media/:id', soloAdmin, (req, res) => {
   const m = recontacto.archivoMedia(+req.params.id);
   if (!m) return res.sendStatus(404);
-  res.type(m.mime || 'image/jpeg').sendFile(m.path);
+  tipoSeguro(res, m.mime, 'image/jpeg').sendFile(m.path);
 });
 app.post('/api/recontacto/prueba/reiniciar', soloAdmin, wrap(async (req, res) => res.json({ ok: true, borrados: recontacto.reiniciarPrueba() })));
 app.post('/api/recontacto/probar', soloAdmin, wrap(async (req, res) => { await recontacto.revisar(); res.json({ ok: true }); }));
@@ -808,7 +816,7 @@ server.listen(PORT, () => {
   const st = getSettings();
   console.log(ara.geminiKey() ? `🗣️ Voz: si el cliente manda audio, ARA responde con audio (voz ${st.voiceName})${st.voiceReplies ? '' : ' [apagado]'}` : '🗣️ Voz: falta GEMINI_API_KEY para responder con audio');
   console.log(`🧠 ARA responde con: ${/^gemini/.test(st.model) ? 'Gemini (' + st.model + ')' : 'Claude (' + st.model + ')'}`);
-  if (!process.env.PANEL_PASSWORD) console.warn('⚠️  Falta PANEL_PASSWORD: se usa la contraseña por defecto "cambiar123"');
+  if (!process.env.PANEL_PASSWORD) console.warn('⚠️  Falta PANEL_PASSWORD: no se puede entrar con contraseña, solo con el mail');
   social.startSocial();
   origenes.completarOrigenes();
   wa.startAll();
